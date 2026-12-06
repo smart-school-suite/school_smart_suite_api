@@ -2,6 +2,7 @@
 
 namespace App\Schedular\SemesterTimetable\Constraints\Core;
 
+use App\Schedular\SemesterTimetable\Grid\BreakSchedule;
 use Carbon\Carbon;
 use Carbon\CarbonInterval;
 use Illuminate\Support\Collection;
@@ -48,6 +49,7 @@ class ConstraintContext
             'bpEndTime'       => $hc['break_period']['end_time']            ?? null,
             'noBp'            => $hc['break_period']['no_break_exceptions'] ?? false,
             'bpDayExceptions' => $hc['break_period']['day_exceptions'] ?? [],
+            'breakSchedule'   => BreakSchedule::fromHardConstraints($hc),
 
             'jointCourses'    => self::indexByDay(
                 $hc['required_joint_course_periods'] ?? [],
@@ -233,6 +235,26 @@ class ConstraintContext
             'start' => Carbon::createFromFormat('H:i', $w['start']),
             'end'   => Carbon::createFromFormat('H:i', $w['end']),
         ];
+    }
+
+    /**
+     * Every break of the day (main break and additional breaks), sorted.
+     *
+     * @return array<int, array{start: Carbon, end: Carbon, name: string}>
+     */
+    public function breakWindows(string $day): array
+    {
+        return array_map(fn(array $window) => [
+            'start' => Carbon::createFromFormat('H:i', $window['start_time']),
+            'end'   => Carbon::createFromFormat('H:i', $window['end_time']),
+            'name'  => $window['name'],
+        ], $this->resolveBreakWindows($day));
+    }
+
+    /** @return array<int, array{start_time: string, end_time: string, name: string}> */
+    public function resolveBreakWindows(string $day): array
+    {
+        return $this->parsed['hard']['breakSchedule']->windowsFor(strtolower($day));
     }
 
     public function jointCourses(string $day): Collection
@@ -432,32 +454,12 @@ class ConstraintContext
             : (int) $hard['periodDuration'];
     }
 
+    /** The main break of the day (with its day exception), or null. */
     public function resolveBreakWindow(string $day): ?array
     {
-        $hard = $this->parsed['hard'];
-        $bpDayExceptions = collect($hard["bpDayExceptions"] ?? []);
-        $day = strtolower($day);
+        $main = $this->parsed['hard']['breakSchedule']->mainFor(strtolower($day));
 
-        if ($this->dayHasNoBreak($day)) {
-            return null;
-        }
-
-        if ($bpDayExceptions->contains(fn($value) => strtolower($value['day']) === strtolower($day))) {
-            $ex = $bpDayExceptions->firstWhere(fn($value) => strtolower($value['day']) === strtolower($day));
-            return [
-                'start' => $ex['start_time'],
-                'end'   => $ex['end_time']
-            ];
-        }
-
-        if (!empty($hard['bpStartTime']) && !empty($hard['bpEndTime'])) {
-            return [
-                'start' => $hard['bpStartTime'],
-                'end'   => $hard['bpEndTime']
-            ];
-        }
-
-        return null;
+        return $main ? ['start' => $main['start_time'], 'end' => $main['end_time']] : null;
     }
 
     private function dayHasNoBreak(string $day): bool

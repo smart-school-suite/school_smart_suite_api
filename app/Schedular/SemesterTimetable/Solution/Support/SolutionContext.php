@@ -2,6 +2,7 @@
 
 namespace App\Schedular\SemesterTimetable\Solution\Support;
 
+use App\Schedular\SemesterTimetable\Grid\DayPeriodGenerator;
 use App\Schedular\SemesterTimetable\Constraints\Core\ConstraintContext;
 use App\Schedular\SemesterTimetable\Solution\DTO\Subject;
 use App\Schedular\SemesterTimetable\DTO\GridSlotDTO;
@@ -51,6 +52,15 @@ class SolutionContext
         return $window ? [Time::toMinutes($window['start']), Time::toMinutes($window['end'])] : null;
     }
 
+    /** @return array<int, array{0: int, 1: int}> every break of the day (main and additional), in minutes */
+    public function breakWindows(string $day): array
+    {
+        return array_map(
+            fn(array $window) => [Time::toMinutes($window['start_time']), Time::toMinutes($window['end_time'])],
+            $this->constraints->resolveBreakWindows(strtolower($day))
+        );
+    }
+
     public function jointCourses(string $day): Collection
     {
         return $this->constraints->jointCourses($day)->map(fn($course) => [
@@ -87,25 +97,14 @@ class SolutionContext
         return $this->periodCache[$day] = $fromGrid ?: $this->generatePeriods($day);
     }
 
+    /** The same periods the timetable is generated with (DayPeriodGenerator). */
     private function generatePeriods(string $day): array
     {
         [$start, $end] = $this->window($day);
-        $duration = $this->periodDuration($day);
-        $break = $this->breakWindow($day);
-        $periods = [];
-        $cursor = $start;
+        $breaks = array_map(fn(array $window) => ['start' => $window[0], 'end' => $window[1]], $this->breakWindows($day));
+        $layout = app(DayPeriodGenerator::class)->generate($start, $end, $this->periodDuration($day), $breaks);
 
-        while ($cursor + $duration <= $end) {
-            if ($break && Time::overlaps($cursor, $cursor + $duration, $break[0], $break[1])) {
-                $cursor = max($cursor + 1, $break[1]);
-                continue;
-            }
-
-            $periods[] = [$cursor, $cursor + $duration];
-            $cursor += $duration;
-        }
-
-        return $periods;
+        return array_map(fn(array $period) => [$period['start'], $period['end']], $layout['periods']);
     }
 
     public function isBlockedTime(string $day, int $start, int $end, array $ignore = []): bool
@@ -116,9 +115,12 @@ class SolutionContext
             return true;
         }
 
-        $break = $this->breakWindow($day);
-        if (!in_array('break', $ignore, true) && $break && Time::overlaps($start, $end, $break[0], $break[1])) {
-            return true;
+        if (!in_array('break', $ignore, true)) {
+            foreach ($this->breakWindows($day) as $break) {
+                if (Time::overlaps($start, $end, $break[0], $break[1])) {
+                    return true;
+                }
+            }
         }
 
         if (!in_array('joint', $ignore, true) && $this->jointCourses($day)->contains(fn($course) => Time::overlaps($start, $end, $course['start'], $course['end']))) {

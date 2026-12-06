@@ -397,6 +397,7 @@ class TimetableInsightService
                 'operational_period' => $request['operational_period'] ?? null,
                 'schedule_period_duration_minutes' => $request['schedule_period_duration_minutes'] ?? null,
                 'break_period' => $request['break_period'] ?? null,
+                'additional_breaks' => $request['additional_breaks'] ?? null,
             ]),
         ];
     }

@@ -2,6 +2,7 @@
 
 namespace App\Services\SemesterTimetable;
 
+use App\Schedular\SemesterTimetable\Grid\DayPeriodGenerator;
 use App\Exceptions\AppException;
 use App\Models\Courses;
 use App\Models\Hall;
@@ -47,8 +48,13 @@ class SlotRecommendationService
         $recommended = [];
         $unavailable = [];
 
-        for ($start = $windowStart; $start + $duration->minutes <= $windowEnd; $start += $duration->minutes) {
-            $end = $start + $duration->minutes;
+        // Candidate times are the periods of the day laid out around its breaks, as in the timetable grid.
+        $breaks = collect($params['breaks'] ?? [])
+            ->map(fn(array $break) => ['start' => Time::toMinutes($break['start_time']), 'end' => Time::toMinutes($break['end_time'])])
+            ->all();
+        $periods = app(DayPeriodGenerator::class)->generate($windowStart, $windowEnd, (int) $duration->minutes, $breaks)['periods'];
+
+        foreach ($periods as ['start' => $start, 'end' => $end]) {
             $reasons = [];
 
             $freeTeachers = $teachers

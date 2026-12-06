@@ -2,6 +2,7 @@
 
 namespace App\Services\SemesterTimetable;
 
+use App\Schedular\SemesterTimetable\Grid\DayPeriodGenerator;
 use App\Exceptions\AppException;
 use App\Models\InstructorAvailability;
 use App\Models\PeriodDuration\PeriodDuration;
@@ -340,24 +341,28 @@ class SemesterTimetableHelperService
             );
         }
 
-        $slots = [];
-        $currentStart = clone $start;
+        // Periods are laid out around the breaks, the same way as the timetable grid.
+        $breaks = collect($params['breaks'] ?? [])
+            ->map(fn(array $break) => [
+                'start' => (int) Carbon::parse($break['start_time'])->format('G') * 60 + (int) Carbon::parse($break['start_time'])->format('i'),
+                'end' => (int) Carbon::parse($break['end_time'])->format('G') * 60 + (int) Carbon::parse($break['end_time'])->format('i'),
+            ])
+            ->all();
+        $layout = app(DayPeriodGenerator::class)->generate(
+            (int) $start->format('G') * 60 + (int) $start->format('i'),
+            (int) $end->format('G') * 60 + (int) $end->format('i'),
+            (int) $minutes,
+            $breaks,
+        );
 
-        while ($currentStart->copy()->addMinutes($minutes) <= $end) {
-            $slotEnd = clone $currentStart;
-            $slotEnd->addMinutes($minutes);
-
-            $slots[] = [
-                'start_time' => $currentStart->format('H:i'),
-                'end_time' => $slotEnd->format('H:i'),
-                'day' => $day,
-                'duration_minutes' => $minutes,
-                'period_duration_id' => $periodDurationId,
-                'period_duration_name' => $periodDuration->name
-            ];
-
-            $currentStart->addMinutes($minutes);
-        }
+        $slots = array_map(fn(array $period) => [
+            'start_time' => sprintf('%02d:%02d', intdiv($period['start'], 60), $period['start'] % 60),
+            'end_time' => sprintf('%02d:%02d', intdiv($period['end'], 60), $period['end'] % 60),
+            'day' => $day,
+            'duration_minutes' => $minutes,
+            'period_duration_id' => $periodDurationId,
+            'period_duration_name' => $periodDuration->name
+        ], $layout['periods']);
 
         if (empty($slots)) {
             throw new AppException(

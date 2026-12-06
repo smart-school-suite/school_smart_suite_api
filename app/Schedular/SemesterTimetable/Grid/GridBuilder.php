@@ -54,6 +54,9 @@ class GridBuilder
                 $hc['break_period']['day_exceptions'] ?? []
             ),
 
+            // Every break of each day (main break + additional breaks).
+            'breakSchedule'   => BreakSchedule::fromHardConstraints($hc),
+
             'jointCourses'    => $this->indexByDay(
                 $hc['required_joint_course_periods'] ?? [],
                 valueKey: null,
@@ -82,6 +85,24 @@ class GridBuilder
             $duration = $this->resolvePeriodDuration($day, $constraints);
             $span     = $window['end'] - $window['start'];
 
+            if ($span >= $duration && empty($this->dayLayout($day, $constraints)['periods'])) {
+                // The day is long enough, but its breaks leave no stretch a full period fits in.
+                $reasons[] = [
+                    'constraint_failed' => [
+                        'key'      => PeriodDurationConstraint::KEY,
+                        'day'      => $day,
+                        'duration' => $duration,
+                    ],
+                    'blockers' => array_map(fn(array $break) => [
+                        'key'        => BreakPeriodViolation::KEY,
+                        'start_time' => $this->toTime($break['start']),
+                        'end_time'   => $this->toTime($break['end']),
+                        'day'        => $day,
+                    ], $this->resolveBreakWindows($day, $constraints)),
+                ];
+                continue;
+            }
+
             if ($span < $duration) {
                 $reasons[] = [
                     'constraint_failed' => [
@@ -108,16 +129,15 @@ class GridBuilder
         $reasons = [];
 
         foreach ($constraints['opDays'] as $rawDay) {
-            $day      = strtolower($rawDay);
-            $breakWin = $this->resolveBreakWindow($day, $constraints);
-
-            if ($breakWin === null) {
-                continue;
-            }
-
+            $day   = strtolower($rawDay);
             $opWin = $this->resolveOperationalWindow($day, $constraints);
 
-            if (!$this->overlapsBreak($opWin['start'], $opWin['end'], $breakWin)) {
+            foreach ($this->resolveBreakWindows($day, $constraints) as $breakWin) {
+                // A break partly outside the school day is clipped; one entirely outside it is an error.
+                if ($this->overlapsBreak($opWin['start'], $opWin['end'], $breakWin)) {
+                    continue;
+                }
+
                 $reasons[] = [
                     'constraint_failed' => [
                         'key'        => BreakPeriodConstraint::KEY,
@@ -144,9 +164,8 @@ class GridBuilder
         $reasons = [];
 
         foreach ($constraints['jointCourses'] as $day => $courses) {
-            $opWin    = $this->resolveOperationalWindow($day, $constraints);
-            $breakWin = $this->resolveBreakWindow($day, $constraints);
-            $duration = $this->resolvePeriodDuration($day, $constraints);
+            $opWin     = $this->resolveOperationalWindow($day, $constraints);
+            $breakWins = $this->resolveBreakWindows($day, $constraints);
 
             foreach ($courses as $jc) {
                 $jcStart    = $this->toMinutes($jc['start_time']);
@@ -164,7 +183,8 @@ class GridBuilder
                     ];
                 }
 
-                if ($breakWin && $this->overlapsBreak($jcStart, $jcEnd, $breakWin)) {
+                $overlappedBreaks = array_filter($breakWins, fn(array $breakWin) => $this->overlapsBreak($jcStart, $jcEnd, $breakWin));
+                foreach ($overlappedBreaks as $breakWin) {
                     $violations[] = [
                         'key'     => BreakPeriodViolation::KEY,
                         'start_time' => $this->toTime($breakWin['start']),
@@ -174,10 +194,10 @@ class GridBuilder
                     ];
                 }
 
-                if (!$this->fitsWholePeriods($day, $jcStart, $jcEnd, $opWin, $duration, $breakWin)) {
+                if (!$this->fitsWholePeriods($day, $jcStart, $jcEnd, $constraints)) {
                     $violations[] = [
                         'key'      => PeriodDurationViolation::KEY,
-                        'expected_duration' => $duration,
+                        'expected_duration' => $this->resolvePeriodDuration($day, $constraints),
                         'actual_duration'   => $jcDuration,
                         "day"               => $day,
 
@@ -202,8 +222,16 @@ class GridBuilder
         }
         return $reasons;
     }
-    private function fitsWholePeriods(string $day, int $start, int $end, array $opWindow, int $duration, ?array $breakWindow): bool
+    /**
+     * A joint course must cover whole generated periods: start where a period
+     * starts and end where one ends, with nothing but whole periods between.
+     * Times outside the day or over a break are reported by their own checks.
+     */
+    private function fitsWholePeriods(string $day, int $start, int $end, array $constraints): bool
     {
+        $opWindow = $this->resolveOperationalWindow($day, $constraints);
+        $duration = $this->resolvePeriodDuration($day, $constraints);
+
         if ($end <= $start || ($end - $start) % $duration !== 0) {
             return false;
         }
@@ -212,31 +240,52 @@ class GridBuilder
             return true;
         }
 
-        if ($breakWindow && $this->overlapsBreak($start, $end, $breakWindow)) {
-            return true;
+        foreach ($this->resolveBreakWindows($day, $constraints) as $breakWindow) {
+            if ($this->overlapsBreak($start, $end, $breakWindow)) {
+                return true;
+            }
         }
 
-        $periods = collect($this->generateRegularSlots($day, $opWindow, $duration, $breakWindow))
-            ->map(fn(GridSlotDTO $slot) => [$this->toMinutes($slot->start_time), $this->toMinutes($slot->end_time)]);
+        $periods = collect($this->dayLayout($day, $constraints)['periods']);
 
-        return $periods->contains(fn($period) => $period[0] === $start)
-            && $periods->contains(fn($period) => $period[1] === $end);
+        return $periods->contains(fn(array $period) => $period['start'] === $start)
+            && $periods->contains(fn(array $period) => $period['end'] === $end);
     }
 
+    /**
+     * The day's periods and breaks: breaks stay at their clock times and
+     * full periods fill the time around them (DayPeriodGenerator).
+     */
     public function buildDaySlots(string $day, array $constraints): array
     {
-        $opWindow = $this->resolveOperationalWindow($day, $constraints);
-        $duration = $this->resolvePeriodDuration($day, $constraints);
-        $breakWin = $this->resolveBreakWindow($day, $constraints);
+        $layout = $this->dayLayout($day, $constraints);
+        $slots = [];
 
-        $slots = $this->generateRegularSlots($day, $opWindow, $duration, $breakWin);
-
-        if ($breakWin !== null) {
-            $slots = $this->insertBreakSlot($slots, $day, $breakWin);
+        foreach ($layout['periods'] as $period) {
+            $slots[] = $this->makeSlot($day, $period['start'], $period['end'], GridSlotDTO::TYPE_REGULAR);
         }
+        foreach ($layout['breaks'] as $break) {
+            $slots[] = $this->makeSlot($day, $break['start'], $break['end'], GridSlotDTO::TYPE_BREAK);
+        }
+
+        usort($slots, fn(GridSlotDTO $a, GridSlotDTO $b) => strcmp($a->start_time, $b->start_time));
 
         return $this->overlayJointCourses($slots, $day, $constraints['jointCourses']);
     }
+
+    /** @return array{periods: array, breaks: array, idle: array} the generated layout of a day, in minutes */
+    public function dayLayout(string $day, array $constraints): array
+    {
+        $opWindow = $this->resolveOperationalWindow($day, $constraints);
+
+        return app(DayPeriodGenerator::class)->generate(
+            $opWindow['start'],
+            $opWindow['end'],
+            $this->resolvePeriodDuration($day, $constraints),
+            $this->resolveBreakWindows($day, $constraints),
+        );
+    }
+
     public function resolveOperationalWindow(string $day, array $constraints): array
     {
         if (isset($constraints['opDayExceptions'][$day])) {
@@ -258,92 +307,22 @@ class GridBuilder
             ? (int) $constraints['pdExceptions'][$day]
             : (int) $constraints['periodDuration'];
     }
+
+    /** @return array<int, array{start: int, end: int, name: string}> every break of the day, in minutes */
+    public function resolveBreakWindows(string $day, array $constraints): array
+    {
+        $schedule = $constraints['breakSchedule'] ?? BreakSchedule::fromHardConstraints([]);
+
+        return $schedule->minutesFor($day);
+    }
+
+    /** The main break of the day, kept for callers that read a single break. */
     public function resolveBreakWindow(string $day, array $constraints): ?array
     {
-        if ($this->dayHasNoBreak($day, $constraints['noBp'])) {
-            return null;
-        }
+        $schedule = $constraints['breakSchedule'] ?? BreakSchedule::fromHardConstraints([]);
+        $main = $schedule->mainFor($day);
 
-        if (isset($constraints['bpDayExceptions'][$day])) {
-            $ex = $constraints['bpDayExceptions'][$day];
-            return [
-                'start' => $this->toMinutes($ex['start_time']),
-                'end'   => $this->toMinutes($ex['end_time']),
-            ];
-        }
-
-        if ($constraints['bpStartTime'] && $constraints['bpEndTime']) {
-            return [
-                'start' => $this->toMinutes($constraints['bpStartTime']),
-                'end'   => $this->toMinutes($constraints['bpEndTime']),
-            ];
-        }
-
-        return null;
-    }
-    public function generateRegularSlots(
-        string $day,
-        array  $opWindow,
-        int    $duration,
-        ?array $breakWindow
-    ): array {
-        $slots  = [];
-        $cursor = $opWindow['start'];
-
-        while ($cursor + $duration <= $opWindow['end']) {
-            $slotStart = $cursor;
-            $slotEnd   = $cursor + $duration;
-
-            if ($breakWindow && $this->overlapsBreak($slotStart, $slotEnd, $breakWindow)) {
-                // Capture the whole overlapping slot as the break slot and stop
-                // advancing into the break — insertBreakSlot will add it with
-                // the correct slot boundaries.
-                $cursor = $slotEnd; // skip past this slot entirely
-                continue;
-            }
-
-            $slots[] = $this->makeSlot($day, $slotStart, $slotEnd, GridSlotDTO::TYPE_REGULAR);
-            $cursor  = $slotEnd;
-        }
-
-        return $slots;
-    }
-    public function insertBreakSlot(array $slots, string $day, array $breakWindow): array
-    {
-        // Find the slot whose boundaries contain the break start
-        $capturedStart = null;
-        $capturedEnd   = null;
-        $insertAt      = null;
-
-        foreach ($slots as $i => $slot) {
-            $sStart = $this->toMinutes($slot->start_time);
-            $sEnd   = $this->toMinutes($slot->end_time);
-
-            if ($sStart <= $breakWindow['start'] && $sEnd >= $breakWindow['start']) {
-                // This is the slot the break falls within — capture its boundaries
-                $capturedStart = $sStart;
-                $capturedEnd   = $sEnd;
-                $insertAt      = $i;
-                break;
-            }
-        }
-
-        // If no regular slot was found that contains the break start (e.g. break
-        // lands exactly on a slot boundary), fall back to the raw break window
-        $breakSlotStart = $capturedStart ?? $breakWindow['start'];
-        $breakSlotEnd   = $capturedEnd   ?? $breakWindow['end'];
-
-        $breakSlot = $this->makeSlot($day, $breakSlotStart, $breakSlotEnd, GridSlotDTO::TYPE_BREAK);
-
-        if ($insertAt !== null) {
-            // Replace the captured regular slot with the break slot
-            array_splice($slots, $insertAt, 1, [$breakSlot]);
-        } else {
-            // Break falls after all regular slots — append
-            $slots[] = $breakSlot;
-        }
-
-        return $slots;
+        return $main ? ['start' => $this->toMinutes($main['start_time']), 'end' => $this->toMinutes($main['end_time'])] : null;
     }
     public function overlayJointCourses(array $slots, string $day, array $jointByDay): array
     {
