@@ -131,7 +131,8 @@ class GenerateSemesterTimetableRequest extends FormRequest
             "schedule_periods_per_day.min_periods" => [
                 "required_with:schedule_periods_per_day",
                 "integer",
-                "min:0"
+                "min:0",
+                "lte:schedule_periods_per_day.max_periods"
             ],
             "schedule_periods_per_day.day_exceptions" => [
                 "nullable",
@@ -151,7 +152,8 @@ class GenerateSemesterTimetableRequest extends FormRequest
             "schedule_periods_per_day.day_exceptions.*.min_periods" => [
                 "required_with:schedule_periods_per_day.day_exceptions",
                 "integer",
-                "min:0"
+                "min:0",
+                "lte:schedule_periods_per_day.day_exceptions.*.max_periods"
             ],
 
             //requested assignments validation
