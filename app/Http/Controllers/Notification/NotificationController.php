@@ -39,6 +39,35 @@ class NotificationController extends Controller
     }
 
 
+    public function markNotificationAsRead(Request $request, $notificationId)
+    {
+        $user = $this->authenticatedUser();
+        $notification = $this->notificationService->markAsRead($user, $notificationId);
+        return ApiResponseService::success("Notification Marked As Read Successfully", $notification, null, 200);
+    }
+
+    public function deleteNotification(Request $request, $notificationId)
+    {
+        $user = $this->authenticatedUser();
+        $deleted = $this->notificationService->deleteNotification($user, $notificationId);
+        return ApiResponseService::success("Notification Deleted Successfully", $deleted, null, 200);
+    }
+
+    public function deleteAllNotifications(Request $request)
+    {
+        $user = $this->authenticatedUser();
+        $deleted = $this->notificationService->deleteAllNotifications($user);
+        return ApiResponseService::success("All Notifications Deleted Successfully", $deleted, null, 200);
+    }
+
+    /** The signed-in user, or a 401 when nobody is signed in. */
+    protected function authenticatedUser()
+    {
+        $user = $this->resolveUser();
+        abort_if($user === null, 401, 'Unauthenticated.');
+        return $user;
+    }
+
     protected function resolveUser()
     {
         foreach (['student', 'teacher', 'schooladmin'] as $guard) {

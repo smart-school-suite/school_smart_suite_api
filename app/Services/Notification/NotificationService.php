@@ -45,10 +45,10 @@ class NotificationService
 
     public function markAsRead($user, $id)
     {
-        $notification = $user->notifications()->findOrFail($id);
+        $notification = $user->notifications()->whereKey($id)->firstOrFail();
         $notification->markAsRead();
 
-        return ['message' => 'Notification marked as read'];
+        return ['id' => $id, 'read_at' => $notification->read_at];
     }
 
     public function markAllAsRead($user)
@@ -56,9 +56,20 @@ class NotificationService
         $user->unreadNotifications->markAsRead();
     }
 
+    /**
+     * Deletes one of the user's notifications. (notifications()->delete($id)
+     * ignored the id and removed every notification the user had.)
+     */
     public function deleteNotification($user, $id)
     {
-        $user->notifications()->delete($id);
-        return ['message' => 'Notification Deleted Successfully'];
+        $notification = $user->notifications()->whereKey($id)->firstOrFail();
+        $notification->delete();
+        return ['id' => $id];
+    }
+
+    /** Deletes all of the user's notifications and returns how many went. */
+    public function deleteAllNotifications($user)
+    {
+        return ['deleted' => $user->notifications()->delete()];
     }
 }
