@@ -63,11 +63,23 @@ class BreakPeriodDefinition extends AbstractDefinition
 
     private function relocate(Subject $target, string $day, array $avoid, SolutionContext $context): array
     {
-        $window = $this->window($target) ?? $context->breakWindow($day);
+        $main = $context->breakWindow($day);
+        $window = $this->window($target) ?? $main;
 
         if (!$window) {
             return [];
         }
+
+        // Remedies change the main break (day exception or no break). An
+        // additional break in the way is left for the school to change.
+        if (!$main || $window[0] !== $main[0] || $window[1] !== $main[1]) {
+            return [];
+        }
+
+        $otherBreaks = array_values(array_filter(
+            $context->breakWindows($day),
+            fn(array $break) => $break[0] !== $main[0] || $break[1] !== $main[1]
+        ));
 
         [$opStart, $opEnd] = $context->window($day);
         $length = $window[1] - $window[0];
@@ -88,6 +100,7 @@ class BreakPeriodDefinition extends AbstractDefinition
             ->filter(fn($start) => $start > $opStart && $start + $length < $opEnd && $start !== $window[0])
             ->reject(fn($start) => $joints->contains(fn($course) => Time::overlaps($start, $start + $length, $course['start'], $course['end'])))
             ->reject(fn($start) => collect($avoid)->contains(fn($blocked) => Time::overlaps($start, $start + $length, $blocked[0], $blocked[1])))
+            ->reject(fn($start) => collect($otherBreaks)->contains(fn($break) => Time::overlaps($start, $start + $length, $break[0], $break[1])))
             ->sortBy(fn($start) => abs($start - $window[0]))
             ->take(2)
             ->map(fn($start) => new Remedy(

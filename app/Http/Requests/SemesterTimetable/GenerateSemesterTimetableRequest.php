@@ -23,6 +23,14 @@ class GenerateSemesterTimetableRequest extends FormRequest
             "break_period.day_exceptions.*.end_time" => ["required_with:break_period.day_exceptions", "date_format:H:i", "after:break_period.day_exceptions.*.start_time"],
             "break_period.day_exceptions.*.day" => ["required_with:break_period.day_exceptions", "string", "in:monday,tuesday,wednesday,thursday,friday,saturday,sunday"],
 
+            // More breaks the same day (morning break, lunch...). Without days a break applies to every school day.
+            "additional_breaks" => ["sometimes", "nullable", "array", "max:10"],
+            "additional_breaks.*.name" => ["sometimes", "nullable", "string", "max:60"],
+            "additional_breaks.*.start_time" => ["required", "date_format:H:i"],
+            "additional_breaks.*.end_time" => ["required", "date_format:H:i", "after:additional_breaks.*.start_time"],
+            "additional_breaks.*.days" => ["sometimes", "nullable", "array"],
+            "additional_breaks.*.days.*" => ["required", "string", "in:monday,tuesday,wednesday,thursday,friday,saturday,sunday"],
+
             //operational period validation
             "operational_period" => ["required", "array"],
             "operational_period.start_time" => ["required", "date_format:H:i"],

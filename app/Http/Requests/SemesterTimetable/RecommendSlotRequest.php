@@ -11,6 +11,10 @@ class RecommendSlotRequest extends FormRequest
         return [
             'day' => ['required', 'string', 'in:monday,tuesday,wednesday,thursday,friday,saturday,sunday'],
             'period_duration_id' => ['required', 'string', 'exists:period_durations,id'],
+            // Breaks of the day: periods are laid out around them, as in the timetable grid.
+            'breaks' => ['sometimes', 'nullable', 'array', 'max:10'],
+            'breaks.*.start_time' => ['required', 'date_format:H:i'],
+            'breaks.*.end_time' => ['required', 'date_format:H:i', 'after:breaks.*.start_time'],
             'teacher_id' => ['nullable', 'string', 'required_without:course_id', 'exists:teachers,id'],
             'course_id' => ['nullable', 'string', 'required_without:teacher_id', 'exists:courses,id'],
             'hall_id' => ['nullable', 'string', 'exists:halls,id'],

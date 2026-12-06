@@ -190,6 +190,7 @@ class GeneratePreferenceSemesterTimetableService
         return array_filter([
             'required_joint_course_periods'    => $jointCourses,
             'break_period'                     => $requestPayload['break_period'] ?? null,
+            'additional_breaks'                => $requestPayload['additional_breaks'] ?? null,
             'operational_period'               => $requestPayload['operational_period'] ?? null,
             'schedule_period_duration_minutes' => $requestPayload['schedule_period_duration_minutes'] ?? null,
         ], fn($value) => !is_null($value));

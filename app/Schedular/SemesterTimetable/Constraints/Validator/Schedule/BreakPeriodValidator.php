@@ -15,20 +15,17 @@ class BreakPeriodValidator implements ValidatorInterface
         $start = Carbon::parse($params['start_time']);
         $end   = Carbon::parse($params['end_time']);
 
-        $breakWin = $context->breakWindow($day);
-        if ($breakWin === null) {
-            return [];
-        }
+        // Every break of the day: the main break and any additional ones.
+        foreach ($context->breakWindows($day) as $breakWin) {
+            if (!($start->lessThan($breakWin['end']) && $end->greaterThan($breakWin['start']))) {
+                continue;
+            }
 
-        $breakStart = Carbon::parse($breakWin['start']);
-        $breakEnd   = Carbon::parse($breakWin['end']);
-
-        if ($start->lessThan($breakEnd) && $end->greaterThan($breakStart)) {
             return [
                 'key'        => BreakPeriod::KEY,
                 'day'        => $day,
-                'start_time' => $breakWin['start'],
-                'end_time'   => $breakWin['end'],
+                'start_time' => $breakWin['start']->format('H:i'),
+                'end_time'   => $breakWin['end']->format('H:i'),
                 "conflict" => array_filter([
                     "course_id" => $params["course_id"] ?? null,
                     "hall_id" => $params["hall_id"] ?? null,
