@@ -4,19 +4,16 @@ namespace App\Jobs\SemesterTimetable;
 
 use App\Jobs\SemesterTimetable\Concerns\BroadcastsTimetableGeneration;
 use App\Jobs\SemesterTimetable\Concerns\CollectsUserErrors;
+use App\Jobs\SemesterTimetable\Concerns\GathersGenerationData;
 use App\Jobs\SemesterTimetable\Concerns\TracksVersionStatus;
 use App\Interpreter\SemesterTimetable\Core\DiagnosticResponseBuilder;
 use App\Interpreter\SemesterTimetable\DTOs\DiagnosticContext;
 use App\Exceptions\AppException;
-use App\Models\Course\CourseSpecialty;
 use App\Models\Job\SystemJob;
 use App\Models\SchoolSemester;
-use App\Services\JointCourse\JointCoursePeriods;
 use App\Services\SemesterTimetable\Support\ActiveCommitments;
 use App\Models\Hall;
 use App\Models\SemesterTimetable\SemesterTimetableVersion;
-use App\Models\SpecialtyHall;
-use App\Models\TeacherCoursePreference;
 use App\Models\Teacher;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
@@ -27,7 +24,6 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use App\Models\SemesterTimetable\SemesterTimetable;
-use App\Models\Teacher\TeacherSpecialty;
 use Illuminate\Support\Str;
 use App\Schedular\SemesterTimetable\Engine\SchedularEngine;
 use App\Schedular\SemesterTimetable\DTO\TimetableContext;
@@ -35,7 +31,7 @@ use Throwable;
 
 class GenerateFixedSemesterTimetable implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, BroadcastsTimetableGeneration, TracksVersionStatus, CollectsUserErrors;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, BroadcastsTimetableGeneration, TracksVersionStatus, CollectsUserErrors, GathersGenerationData;
     public int $tries = 3;
     public int $timeout = 120;
     public int $backoff = 30;
@@ -64,6 +60,7 @@ class GenerateFixedSemesterTimetable implements ShouldQueue
             $this->process($systemJob, $schoolSemester);
         } catch (AppException $e) {
             $this->failJob($systemJob, $e->getMessage(), $e->getCode(), SemesterTimetableVersion::STATUS_FAILED);
+            $this->recordFailureForDrawer($e);
             $this->broadcastFailure($systemJob, $e);
             $this->fail($e);
             Log::error('AppException in process method: ' . $e->getMessage());
@@ -76,6 +73,7 @@ class GenerateFixedSemesterTimetable implements ShouldQueue
             ]));
         } catch (Throwable $e) {
             $this->failJob($systemJob, $e->getMessage(), 500);
+            $this->recordFailureForDrawer($e);
             $this->broadcastFailure($systemJob, $e);
             $this->fail($e);
         }
@@ -108,6 +106,8 @@ class GenerateFixedSemesterTimetable implements ShouldQueue
         $jointCourses       = $this->getJointCourses($schoolSemester);
         $systemJob->systemJobEvent()->create(['event_type' => 'info', 'message' => 'Joint courses fetched']);
 
+        $this->failOnUserErrors($systemJob, $timetableVersionId, $schoolSemester->id);
+
         // getHalls returns Hall models, so their key is id.
         $busyPeriods        = app(ActiveCommitments::class)->busyPeriodsForGeneration(
             $branchId,
@@ -117,8 +117,6 @@ class GenerateFixedSemesterTimetable implements ShouldQueue
             $jointCourses ?? [],
         );
         $systemJob->systemJobEvent()->create(['event_type' => 'info', 'message' => 'Teacher and hall busy periods fetched']);
-
-        $this->failOnUserErrors($systemJob, $timetableVersionId, $schoolSemester->id);
 
         $body = $this->buildRequestBody(
             $teachers,
@@ -182,378 +180,6 @@ class GenerateFixedSemesterTimetable implements ShouldQueue
 
         $this->updateJobProgress($systemJob, $finalStatus, 'Done', 100);
         $this->broadcastCompletion($systemJob, $response, $timetableVersionId);
-    }
-    private function getTeachers(string $branchId, object $specialty): Collection
-    {
-        $teacherPreferences = TeacherSpecialty::where('school_branch_id', $branchId)
-            ->where('specialty_id', $specialty->id)
-            ->with(['teacher' => fn($q) => $q->where('status', 'active')])
-            ->get();
-
-        if ($teacherPreferences->isEmpty()) {
-            $this->addUserError(
-                'No Teachers Assigned',
-                "No teachers have been assigned to {$specialty->specialty_name} {$specialty->level->name}. Please assign teachers to this specialty before generating a timetable.",
-                [
-                    'specialty_name' => $specialty->specialty_name,
-                    'level_name' => $specialty->level->name,
-                    'specialty_id' => $specialty->id,
-                    'reason' => 'no_assignments',
-                    "path" => "/teacher-specialty"
-                ]
-            );
-            return collect();
-        }
-
-        $activeTeachers = $teacherPreferences->filter(function ($preference) {
-            return $preference->teacher && $preference->teacher->status === 'active';
-        });
-
-        $inactiveTeachers = $teacherPreferences->filter(function ($preference) {
-            return !$preference->teacher || $preference->teacher->status !== 'active';
-        });
-
-        if ($activeTeachers->isEmpty()) {
-            $inactiveCount = $inactiveTeachers->count();
-            $inactiveTeacherNames = $inactiveTeachers->pluck('teacher.name')->filter()->values()->toArray();
-
-            $this->addUserError(
-                'No Active Teachers Available',
-                "{$specialty->specialty_name} {$specialty->level->name} has {$inactiveCount} teacher(s) assigned, but none are active. Please activate at least one teacher before generating a timetable. Inactive teachers: {$inactiveTeacherNames}",
-                [
-                    'specialty_name' => $specialty->specialty_name,
-                    'level_name' => $specialty->level->name,
-                    'specialty_id' => $specialty->id,
-                    'total_assigned_teachers' => $teacherPreferences->count(),
-                    'inactive_teacher_count' => $inactiveCount,
-                    'inactive_teacher_names' => $inactiveTeacherNames,
-                    "path" => "/teacher-course"
-                ]
-            );
-            return collect();
-        }
-
-        return $activeTeachers;
-    }
-    private function getTeacherCourses(string $branchId, array $teacherIds, SchoolSemester $schoolSemester): Collection
-    {
-        $specialty = $schoolSemester->schoolYear->specialty;
-        $level = $schoolSemester->schoolYear->specialty->level;
-        $specialtyId = $schoolSemester->schoolYear->specialty->id;
-        $semesterId = $schoolSemester->semester_id;
-        $semester = $schoolSemester->semester;
-        $allCoursesForSpecialty = CourseSpecialty::where('school_branch_id', $branchId)
-            ->where('specialty_id', $specialtyId)
-            ->whereHas('course', fn($q) => $q->where('school_branch_id', $branchId)->where('semester_id', $semesterId))
-            ->with(['course'])
-            ->get();
-
-        if ($allCoursesForSpecialty->isEmpty()) {
-            $this->addUserError(
-                'No Courses Created',
-                "No courses have been created for {$specialty->specialty_name} {$level->name} in {$semester->name}. Please create and assign courses to this specialty before generating a timetable.",
-                [
-                    'specialty_name' => $specialty->specialty_name ?? null,
-                    'level_name' => $level->name ?? null,
-                    'semester_name' => $semester->name ?? null,
-                    'specialty_id' => $specialtyId ?? null,
-                    'semester_id' => $semesterId ?? null,
-                    'branch_id' => $branchId,
-                    'reason' => 'no_courses_created',
-                    'path' => "/courses"
-                ]
-            );
-            return collect();
-        }
-
-        // FIXED: Get active course IDs using a more reliable approach
-        // First, get all course IDs for this specialty that have active status
-        $activeCourseIds = CourseSpecialty::where('school_branch_id', $branchId)
-            ->where('specialty_id', $specialtyId)
-            ->whereHas(
-                'course',
-                fn($q) => $q
-                    ->where('school_branch_id', $branchId)
-                    ->where('semester_id', $semesterId)
-                    ->where('status', 'active')
-            )
-            ->pluck('course_id')
-            ->toArray();
-
-        // Then, filter out courses that are also assigned to other specialties
-        $courseIdsWithOtherSpecialties = CourseSpecialty::where('school_branch_id', $branchId)
-            ->whereIn('course_id', $activeCourseIds)
-            ->where('specialty_id', '!=', $specialtyId)
-            ->pluck('course_id')
-            ->unique()
-            ->toArray();
-
-        // Remove courses that belong to other specialties
-        $activeCourseIds = array_values(array_diff($activeCourseIds, $courseIdsWithOtherSpecialties));
-
-        $deactivatedCourses = $allCoursesForSpecialty->filter(function ($courseSpecialty) use ($activeCourseIds) {
-            return !in_array($courseSpecialty->course_id, $activeCourseIds);
-        });
-
-        if (empty($activeCourseIds) && $deactivatedCourses->isNotEmpty()) {
-            $deactivatedCourseNames = $deactivatedCourses->pluck('course.course_title')->filter()->values()->toArray();
-
-            $this->addUserError(
-                'All Courses Are Deactivated',
-                "There are " . $deactivatedCourses->count() . " course(s) assigned to {$specialty->specialty_name} {$level->name}, but all are deactivated. Please activate at least one course before generating a timetable. Deactivated courses: " . implode(', ', array_slice($deactivatedCourseNames, 0, 3)) . ($deactivatedCourses->count() > 3 ? " and " . ($deactivatedCourses->count() - 3) . " more" : ""),
-                [
-                    'specialty_name' => $specialty->specialty_name ?? null,
-                    'level_name' => $level->name ?? null,
-                    'semester_name' => $semester->name ?? null,
-                    'total_courses' => $allCoursesForSpecialty->count(),
-                    'deactivated_course_count' => $deactivatedCourses->count(),
-                    'deactivated_course_names' => $deactivatedCourseNames,
-                    'specialty_id' => $specialtyId,
-                    'semester_id' => $semesterId,
-                    'branch_id' => $branchId,
-                    'reason' => 'all_courses_deactivated',
-                    'path' => '/courses?status=inactive'
-                ]
-            );
-            return collect();
-        }
-
-        if (empty($activeCourseIds)) {
-            $this->addUserError(
-                'No Active Courses Available',
-                "No active courses found for {$specialty->specialty_name} {$level->name} in {$semester->name}. Please ensure courses are assigned to this specialty and are active.",
-                [
-                    'specialty_name' => $specialty->specialty_name ?? null,
-                    'level_name' => $level->name ?? null,
-                    'semester_name' => $semester->name ?? null,
-                    'specialty_id' => $specialtyId ?? null,
-                    'semester_id' => $semesterId ?? null,
-                    'branch_id' => $branchId,
-                    'reason' => 'no_active_courses',
-                    'path' => '/courses?status=active'
-                ]
-            );
-            return collect();
-        }
-
-        $teacherCourses = TeacherCoursePreference::where('school_branch_id', $branchId)
-            ->whereIn('teacher_id', $teacherIds)
-            ->whereIn('course_id', $activeCourseIds)
-            ->with(['course.courseSpecialties', 'teacher'])
-            ->get();
-
-        $assignedCourseIds = $teacherCourses->pluck('course_id')->unique()->toArray();
-        $unassignedCourses = collect($activeCourseIds)->filter(function ($courseId) use ($assignedCourseIds) {
-            return !in_array($courseId, $assignedCourseIds);
-        });
-
-        if ($teacherCourses->isEmpty() && $unassignedCourses->isNotEmpty()) {
-            $activeCourseNames = $allCoursesForSpecialty->filter(function ($courseSpecialty) use ($activeCourseIds) {
-                return in_array($courseSpecialty->course_id, $activeCourseIds);
-            })->pluck('course.course_title')->filter()->values()->toArray();
-
-            $teachers = Teacher::whereIn('id', $teacherIds)->get();
-            $activeTeachers = $teachers->filter(fn($teacher) => $teacher->status === 'active');
-            $inactiveTeachers = $teachers->filter(fn($teacher) => $teacher->status !== 'active');
-
-            if ($activeTeachers->isEmpty() && $inactiveTeachers->isNotEmpty()) {
-                $this->addUserError(
-                    'All Teachers Are Inactive',
-                    "There are " . count($teacherIds) . " teacher(s) assigned to {$specialty->specialty_name} {$level->name}, but all are inactive. Please activate at least one teacher before generating a timetable.",
-                    [
-                        'total_teachers' => count($teacherIds),
-                        'inactive_teacher_count' => $inactiveTeachers->count(),
-                        'inactive_teacher_names' => $inactiveTeachers->pluck('name')->values()->toArray(),
-                        'active_course_count' => count($activeCourseIds),
-                        'active_course_names' => $activeCourseNames,
-                        'specialty_id' => $specialtyId,
-                        'semester_id' => $semesterId,
-                        'branch_id' => $branchId,
-                        'reason' => 'all_teachers_inactive_for_courses',
-                        'path' => "/teacher-course"
-                    ]
-                );
-            } else {
-                $this->addUserError(
-                    'No Teachers Assigned to Courses',
-                    "There are " . count($activeCourseIds) . " active course(s) that need to be taught, but no teachers have been assigned to any of them. Please assign teachers to courses before generating a timetable.",
-                    [
-                        'active_course_count' => count($activeCourseIds),
-                        'active_course_names' => $activeCourseNames,
-                        'total_teachers_available' => count($teacherIds),
-                        'active_teachers_count' => $activeTeachers->count(),
-                        'specialty_id' => $specialtyId,
-                        'semester_id' => $semesterId,
-                        'branch_id' => $branchId,
-                        'reason' => 'no_teacher_course_assignments',
-                        'path' => "/teacher-course"
-                    ]
-                );
-            }
-            return collect();
-        }
-
-        if ($unassignedCourses->isNotEmpty()) {
-            $unassignedCourseNames = $allCoursesForSpecialty->filter(function ($courseSpecialty) use ($unassignedCourses) {
-                return in_array($courseSpecialty->course_id, $unassignedCourses->toArray());
-            })->pluck('course.course_title')->filter()->values()->toArray();
-
-            // Check if specific courses have teachers but they are inactive
-            $courseTeacherAssignments = TeacherCoursePreference::where('school_branch_id', $branchId)
-                ->whereIn('course_id', $unassignedCourses->toArray())
-                ->with(['teacher'])
-                ->get();
-
-            $coursesWithInactiveTeachers = [];
-            foreach ($unassignedCourses as $courseId) {
-                $assignments = $courseTeacherAssignments->where('course_id', $courseId);
-                if ($assignments->isNotEmpty()) {
-                    $hasActiveTeacher = $assignments->contains(fn($assignment) => $assignment->teacher && $assignment->teacher->status === 'active');
-                    if (!$hasActiveTeacher) {
-                        $course = $allCoursesForSpecialty->firstWhere('course_id', $courseId);
-                        if ($course) {
-                            $coursesWithInactiveTeachers[] = $course->course->course_title;
-                        }
-                    }
-                }
-            }
-
-            if (!empty($coursesWithInactiveTeachers)) {
-                $this->addUserError(
-                    'Teachers for Some Courses Are Inactive',
-                    count($coursesWithInactiveTeachers) . " course(s) have teachers assigned, but those teachers are inactive. Please activate the teachers or assign different teachers to these courses.",
-                    [
-                        'unassigned_course_count' => $unassignedCourses->count(),
-                        'unassigned_course_names' => $unassignedCourseNames,
-                        'courses_with_inactive_teachers' => $coursesWithInactiveTeachers,
-                        'specialty_id' => $specialtyId,
-                        'semester_id' => $semesterId,
-                        'branch_id' => $branchId,
-                        'reason' => 'courses_have_inactive_teachers',
-                        'is_warning' => true,
-                        'path' => "/courses"
-                    ]
-                );
-            } else {
-                $this->addUserError(
-                    'Some Courses Have No Teachers',
-                    count($unassignedCourses) . " active course(s) have no teachers assigned. These courses will be skipped during timetable generation. Please assign teachers to these courses.",
-                    [
-                        'total_active_courses' => count($activeCourseIds),
-                        'assigned_course_count' => count($assignedCourseIds),
-                        'unassigned_course_count' => $unassignedCourses->count(),
-                        'unassigned_course_names' => $unassignedCourseNames,
-                        'specialty_id' => $specialtyId,
-                        'semester_id' => $semesterId,
-                        'branch_id' => $branchId,
-                        'reason' => 'some_courses_unassigned',
-                        'is_warning' => true,
-                        'path' => '/teacher-course'
-                    ]
-                );
-            }
-        }
-
-        return $teacherCourses;
-    }
-    private function getHalls(string $branchId, object $specialty): Collection
-    {
-        $specialtyHalls = SpecialtyHall::where('school_branch_id', $branchId)
-            ->where('specialty_id', $specialty->id)
-            ->with([
-                'hall' => function ($query) {
-                    $query->where('status', 'available');
-                },
-                'hall.types'
-            ])
-            ->get();
-
-        if ($specialtyHalls->isEmpty()) {
-            $anyHalls = Hall::where('school_branch_id', $branchId)->exists();
-
-            if (!$anyHalls) {
-                $this->addUserError(
-                    'No Halls Created',
-                    "No halls have been created for this school branch. Please create halls before generating a timetable.",
-                    [
-                        'branch_id' => $branchId,
-                        'specialty_name' => $specialty->specialty_name ?? null,
-                        'level_name' => $specialty->level->name ?? null,
-                        'reason' => 'no_halls_created',
-                        'path' => "/hall"
-                    ]
-                );
-            } else {
-                $hallsNotAssigned = Hall::where('school_branch_id', $branchId)
-                    ->whereDoesntHave('specialtyHall', fn($q) => $q->where('specialty_id', $specialty->id))
-                    ->get();
-
-                if ($hallsNotAssigned->isNotEmpty()) {
-                    $hallNames = $hallsNotAssigned->pluck('name')->filter()->values()->toArray();
-
-                    $this->addUserError(
-                        'No Halls Assigned to Specialty',
-                        "There are " . $hallsNotAssigned->count() . " hall(s) available, but none are assigned to {$specialty->specialty_name} {$specialty->level->name}. Please assign halls to this specialty before generating a timetable.",
-                        [
-                            'specialty_name' => $specialty->specialty_name ?? null,
-                            'level_name' => $specialty->level->name ?? null,
-                            'specialty_id' => $specialty->id,
-                            'total_halls_available' => $hallsNotAssigned->count(),
-                            'available_hall_names' => $hallNames,
-                            'branch_id' => $branchId,
-                            'reason' => 'no_halls_assigned_to_specialty',
-                            'path' => "/specialty-hall"
-                        ]
-                    );
-                }
-            }
-
-            return collect();
-        }
-
-        $halls = $specialtyHalls->pluck('hall')->filter();
-
-        $availableHalls = $halls->filter(function ($hall) {
-            return $hall->types->isNotEmpty();
-        });
-
-        if ($availableHalls->isEmpty()) {
-            $this->addUserError(
-                'No Halls Available',
-                "All " . $halls->count() . " hall(s) assigned to {$specialty->specialty_name} {$specialty->level->name} have no available hall types. Please ensure at least one hall has a hall type with status 'available'.",
-                [
-                    'specialty_name' => $specialty->specialty_name ?? null,
-                    'level_name' => $specialty->level->name ?? null,
-                    'total_halls_assigned' => $halls->count(),
-                    'specialty_id' => $specialty->id,
-                    'branch_id' => $branchId,
-                    'reason' => 'no_halls_available',
-                    'path' => "/hall"
-                ]
-            );
-            return collect();
-        }
-
-        return $availableHalls;
-    }
-    private function getJointCourses(SchoolSemester $schoolSemester): ?array
-    {
-        $jointCourses = app(JointCoursePeriods::class)->forSchoolSemester($this->currentSchool->id, $schoolSemester->id);
-
-        foreach ($jointCourses['missing'] as $course) {
-            $this->addUserError(
-                'Joint Course Has No Time',
-                "{$course['course_title']} is shared with other specialties but has no time set yet. Set its time on the joint course timetable page, then generate again.",
-                [
-                    'course_id' => $course['course_id'],
-                    'semester_joint_course_id' => $course['semester_joint_course_id'],
-                    'reason' => 'joint_course_without_slots',
-                    'path' => '/joint-course-timetable',
-                ]
-            );
-        }
-
-        return $jointCourses['periods'] ?: null;
     }
     private function buildRequestBody(
         Collection $teachers,
@@ -707,6 +333,7 @@ class GenerateFixedSemesterTimetable implements ShouldQueue
 
         if ($systemJob) {
             $alreadyReported = $systemJob->status === 'FAILED';
+            $this->recordFailureForDrawer($exception);
             $this->failJob($systemJob, $exception->getMessage(), 500);
 
             if (!$alreadyReported) {

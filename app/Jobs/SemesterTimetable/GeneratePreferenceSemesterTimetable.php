@@ -4,21 +4,17 @@ namespace App\Jobs\SemesterTimetable;
 
 use App\Jobs\SemesterTimetable\Concerns\BroadcastsTimetableGeneration;
 use App\Jobs\SemesterTimetable\Concerns\CollectsUserErrors;
+use App\Jobs\SemesterTimetable\Concerns\GathersGenerationData;
 use App\Jobs\SemesterTimetable\Concerns\TracksVersionStatus;
 use App\Exceptions\AppException;
 use App\Interpreter\SemesterTimetable\Core\DiagnosticResponseBuilder;
 use App\Interpreter\SemesterTimetable\DTOs\DiagnosticContext;
-use App\Models\Course\CourseSpecialty;
 use App\Models\InstructorAvailabilitySlot;
 use App\Models\Job\SystemJob;
 use App\Models\SchoolSemester;
-use App\Services\JointCourse\JointCoursePeriods;
 use App\Services\SemesterTimetable\Support\ActiveCommitments;
 use App\Models\SemesterTimetable\SemesterTimetableVersion;
-use App\Models\SpecialtyHall;
 use App\Models\SemesterTimetable\SemesterTimetable;
-use App\Models\Teacher\TeacherSpecialty;
-use App\Models\TeacherCoursePreference;
 use App\Schedular\SemesterTimetable\Engine\SchedularEngine;
 use App\Schedular\SemesterTimetable\DTO\TimetableContext;
 use Carbon\Carbon;
@@ -34,7 +30,7 @@ use Throwable;
 
 class GeneratePreferenceSemesterTimetable implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, BroadcastsTimetableGeneration, TracksVersionStatus, CollectsUserErrors;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, BroadcastsTimetableGeneration, TracksVersionStatus, CollectsUserErrors, GathersGenerationData;
 
     public int $tries = 3;
     public int $timeout = 120;
@@ -67,10 +63,12 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
             $this->process($systemJob, $schoolSemester);
         } catch (AppException $e) {
             $this->failJob($systemJob, $e->getMessage(), $e->getCode(), SemesterTimetableVersion::STATUS_FAILED);
+            $this->recordFailureForDrawer($e);
             $this->broadcastFailure($systemJob, $e);
             $this->fail($e);
         } catch (Throwable $e) {
             $this->failJob($systemJob, $e->getMessage(), 500);
+            $this->recordFailureForDrawer($e);
             $this->broadcastFailure($systemJob, $e);
             $this->fail($e);
         }
@@ -107,12 +105,12 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
 
         $this->failOnUserErrors($systemJob, $timetableVersionId, $schoolSemester->id);
 
-        // getHalls returns SpecialtyHall rows, so the hall key is hall_id.
+        // getHalls returns Hall models, so their key is id.
         $busyPeriods        = app(ActiveCommitments::class)->busyPeriodsForGeneration(
             $branchId,
             $schoolSemester->id,
             $teacherIds,
-            $halls->pluck('hall_id')->all(),
+            $halls->pluck('id')->all(),
             $jointCourses ?? [],
         );
         $systemJob->systemJobEvent()->create(['event_type' => 'info', 'message' => 'Teacher and hall busy periods fetched']);
@@ -184,90 +182,6 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
         $this->updateJobProgress($systemJob, $finalStatus, 'Done', 100);
         $this->broadcastCompletion($systemJob, $response, $timetableVersionId);
     }
-    private function getTeachers(string $branchId,  object $specialty)
-    {
-        $teachers = TeacherSpecialty::where('school_branch_id', $branchId)
-            ->where('specialty_id', $specialty->id)
-            ->with(['teacher' => fn($q) => $q->where('status', 'active')])
-            ->get();
-
-        if ($teachers->isEmpty()) {
-            throw new AppException(
-                "No Teachers Found",
-                404,
-                "No Teachers Found",
-                "No teachers are assigned to {$specialty->specialty_name} {$specialty->level->name}. Please assign teachers before generating a timetable.",
-            );
-        }
-
-        return $teachers;
-    }
-    private function getTeacherCourses(string $branchId, array $teacherIds, SchoolSemester $schoolSemester): Collection
-    {
-        $courseIds = CourseSpecialty::where('school_branch_id', $branchId)
-            ->where('specialty_id', $schoolSemester->specialty_id)
-            ->whereHas(
-                'course',
-                fn($q) => $q
-                    ->where('school_branch_id', $branchId)
-                    ->where('semester_id', $schoolSemester->semester_id)
-                    ->where('status', 'active')
-            )
-            ->whereDoesntHave(
-                'course.courseSpecialties',
-                fn($q) => $q
-                    ->where('school_branch_id', $branchId)
-                    ->whereColumn('course_id', 'course_specialties.course_id')
-                    ->where('specialty_id', '!=', $schoolSemester->specialty_id)
-            )
-            ->pluck('course_id')
-            ->toArray();
-
-        if (empty($courseIds)) {
-            throw new AppException(
-                "No Courses Found",
-                404,
-                "No Courses Found",
-                "No active non-joint courses were found for this specialty and semester.",
-            );
-        }
-
-        $teacherCourses = TeacherCoursePreference::where('school_branch_id', $branchId)
-            ->whereIn('teacher_id', $teacherIds)
-            ->whereIn('course_id', $courseIds)
-            ->with(['course.courseSpecialties', 'teacher'])
-            ->get();
-
-        if ($teacherCourses->isEmpty()) {
-            throw new AppException(
-                "No Teacher-Course Assignments Found",
-                404,
-                "No Teacher-Course Assignments Found",
-                "None of the assigned teachers have been matched to any course in this specialty and semester. Please ensure teacher-course preferences are configured.",
-            );
-        }
-
-        return $teacherCourses;
-    }
-    private function getHalls(string $branchId, object $specialty)
-    {
-        $halls = SpecialtyHall::where('school_branch_id', $branchId)
-            ->where('specialty_id', $specialty->id)
-            ->with('hall.types')
-            ->get();
-
-        if ($halls->isEmpty()) {
-            throw new AppException(
-                "No Halls Found",
-                404,
-                "No Halls Found For This Specialty",
-                "No halls are assigned to {$specialty->specialty_name} {$specialty->level->name}. Please assign halls before generating a timetable.",
-            );
-
-        }
-
-        return $halls;
-    }
     private function getTeacherPreferredSchedule(string $branchId, object $schoolSemester, array $teacherIds)
     {
         return InstructorAvailabilitySlot::where('school_branch_id', $branchId)
@@ -276,25 +190,6 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
             ->whereIn('teacher_id', $teacherIds)
             ->with('teacher')
             ->get();
-    }
-    private function getJointCourses(SchoolSemester $schoolSemester): ?array
-    {
-        $jointCourses = app(JointCoursePeriods::class)->forSchoolSemester($this->currentSchool->id, $schoolSemester->id);
-
-        foreach ($jointCourses['missing'] as $course) {
-            $this->addUserError(
-                'Joint Course Has No Time',
-                "{$course['course_title']} is shared with other specialties but has no time set yet. Set its time on the joint course timetable page, then generate again.",
-                [
-                    'course_id' => $course['course_id'],
-                    'semester_joint_course_id' => $course['semester_joint_course_id'],
-                    'reason' => 'joint_course_without_slots',
-                    'path' => '/joint-course-timetable',
-                ]
-            );
-        }
-
-        return $jointCourses['periods'] ?: null;
     }
     private function buildRequestBody(
         Collection $teachers,
@@ -346,11 +241,11 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
     }
     private function formatHalls(Collection $halls): array
     {
-        return $halls->map(fn($h) => [
-            'hall_name'     => $h->hall->name,
-            'hall_id'       => $h->hall->id,
-            'hall_capacity' => $h->hall->capacity,
-            'hall_type'     => $h->hall->types->pluck('name')->all(),
+        return $halls->map(fn($hall) => [
+            'hall_name'     => $hall->name,
+            'hall_id'       => $hall->id,
+            'hall_capacity' => $hall->capacity,
+            'hall_type'     => $hall->types->pluck('name')->all(),
         ])->all();
     }
     private function buildSoftConstraints(array $requestPayload): array
@@ -426,6 +321,7 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
 
         if ($systemJob) {
             $alreadyReported = $systemJob->status === 'FAILED';
+            $this->recordFailureForDrawer($exception);
             $this->failJob($systemJob, $exception->getMessage(), 500);
 
             if (!$alreadyReported) {

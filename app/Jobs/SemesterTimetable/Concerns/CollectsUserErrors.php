@@ -8,6 +8,7 @@ use App\Models\SemesterTimetable\SemesterTimetableError;
 use App\Models\SemesterTimetable\SemesterTimetableVersion;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * Setup problems found while gathering generation data (for example a joint
@@ -20,6 +21,7 @@ use Illuminate\Support\Str;
 trait CollectsUserErrors
 {
     private ?Collection $collectedUserErrors = null;
+    private bool $userErrorsStored = false;
 
     protected function userErrors(): Collection
     {
@@ -43,6 +45,8 @@ trait CollectsUserErrors
     /** Stored in Mongo; the errors drawer reads them back for a failed version. */
     protected function storeUserErrors(string $versionId, string $schoolSemesterId, array $errors): void
     {
+        $this->userErrorsStored = true;
+
         SemesterTimetableError::create([
             'id' => Str::uuid()->toString(),
             'school_semester_id' => $schoolSemesterId,
@@ -89,5 +93,39 @@ trait CollectsUserErrors
             'Validation Error',
             'Please fix the following issues'
         );
+    }
+
+    /**
+     * A failure that was not a collected setup problem (a thrown AppException
+     * or an unexpected crash) is stored too, so the errors drawer explains why
+     * the version failed instead of showing nothing. Internal details of
+     * unexpected errors are not shown to the user.
+     */
+    protected function recordFailureForDrawer(Throwable $exception): void
+    {
+        $versionId = $this->versionId ?? ($this->payload['version_id'] ?? null);
+        $schoolSemesterId = $this->payload['school_semester_id'] ?? null;
+
+        if ($this->userErrorsStored || !$versionId || !$schoolSemesterId) {
+            return;
+        }
+
+        $error = $exception instanceof AppException
+            ? [
+                'title' => $exception->getTitle() ?: 'Timetable Generation Failed',
+                'description' => $exception->getDescription() ?: $exception->getMessage(),
+                'additional_params' => array_filter(['path' => $exception->getPath()]),
+            ]
+            : [
+                'title' => 'Timetable Generation Failed',
+                'description' => 'Something went wrong while generating the timetable. Please try again, and contact support if it keeps happening.',
+                'additional_params' => ['reason' => 'unexpected_error'],
+            ];
+
+        try {
+            $this->storeUserErrors($versionId, $schoolSemesterId, [$error]);
+        } catch (Throwable $storeException) {
+            report($storeException);
+        }
     }
 }

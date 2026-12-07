@@ -89,7 +89,8 @@ class TimetableInsightService
             ->orderBy('created_at', 'desc')
             ->first();
 
-        $setupErrors = $version->scheduler_status === SemesterTimetableVersion::STATUS_FAILED
+        // Setup problems, and any failure that stopped generation before a timetable existed.
+        $setupErrors = in_array($version->scheduler_status, [SemesterTimetableVersion::STATUS_FAILED, SemesterTimetableVersion::STATUS_ERROR], true)
             ? SemesterTimetableError::where('school_branch_id', $currentSchool->id)
                 ->where('timetable_version_id', $versionId)
                 ->orderBy('created_at', 'desc')
@@ -352,7 +353,12 @@ class TimetableInsightService
         $warnings = $run['issues']->where('severity', 'warning')->count();
         $days = $run['issues']->pluck('day_label')->filter()->unique()->values()->all();
 
-        [$headline, $message] = match ($run['status']) {
+        $onlySetup = $run['issues']->isNotEmpty() && $run['issues']->every(fn(array $issue) => $issue['type'] === 'setup');
+
+        [$headline, $message] = match (true) {
+            $run['status'] === SemesterTimetableVersion::STATUS_ERROR && $onlySetup => ['Generation stopped', 'The timetable could not be generated. See the problem below, then generate again.'],
+            default => null,
+        } ?? match ($run['status']) {
             SemesterTimetableVersion::STATUS_PENDING => ['Not generated yet', 'Generate this version to see its timetable and any problems.'],
             SemesterTimetableVersion::STATUS_GENERATING => ['Generating the timetable', 'This usually takes a few seconds. Problems and solutions will appear here when it finishes.'],
             SemesterTimetableVersion::STATUS_OPTIMAL => ['Timetable generated with no problems', 'Every rule and request was respected.'],
