@@ -22,7 +22,7 @@ class ActivationCode extends Model
 
     public $keyType = 'string';
     public $table = 'activation_codes';
-    public $incrementing = 'false';
+    public $incrementing = false;
 
     protected $casts = [
         'duration' => 'integer',

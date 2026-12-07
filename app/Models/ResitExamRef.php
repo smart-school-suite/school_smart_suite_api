@@ -16,7 +16,7 @@ class ResitExamRef extends Model
         'resit_exam_id'
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
     public $table = 'resit_exam_references';
 

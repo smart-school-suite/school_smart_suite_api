@@ -16,7 +16,7 @@ class PermissionCategory extends Model
         'description'
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'permission_categories';
     public $keyType = 'string';
 

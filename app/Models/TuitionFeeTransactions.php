@@ -22,7 +22,7 @@ class TuitionFeeTransactions extends Model
     public $casts = [
          'amount' => 'decimal:2'
     ];
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
     public $table = 'tuition_fee_transactions';
 

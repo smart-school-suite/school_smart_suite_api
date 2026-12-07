@@ -29,7 +29,7 @@ class ResitExam extends Model
         'end_date' => 'date',
         'max_score' => 'float',
     ];
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'resit_exams';
     public $keyType = 'string';
 

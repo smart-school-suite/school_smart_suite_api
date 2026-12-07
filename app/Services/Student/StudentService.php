@@ -2,6 +2,9 @@
 
 namespace App\Services\Student;
 
+use App\Notifications\AdminActivity\Messages\StudentActivity;
+use App\Services\Notification\AdminActivityNotifier;
+use App\Notifications\AdminActivity\AdminActivity;
 use App\Models\Student;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +34,7 @@ class StudentService
             return ApiResponseService::error("Student Not found", null, 404);
         }
         $studentExists->delete();
+        AdminActivityNotifier::notify(StudentActivity::deleted($studentExists->id, AdminActivity::personName($studentExists)), $currentSchool, $authAdmin);
         return $studentExists;
     }
     public function updateStudent(string $studentId, object $currentSchool, array $data, $authAdmin)
@@ -41,7 +45,9 @@ class StudentService
         }
 
         $filteredData = array_filter($data);
+        $oldName = AdminActivity::personName($studentExists);
         $studentExists->update($filteredData);
+        AdminActivityNotifier::notify(StudentActivity::updated($studentExists->id, AdminActivity::personName($studentExists), array_keys($filteredData), $oldName), $currentSchool, $authAdmin);
         return $studentExists;
     }
     public function studentDetails(string $studentId, object $currentSchool)
@@ -63,6 +69,7 @@ class StudentService
         $student = Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentId);
         $student->status = 'inactive';
         $student->save();
+        AdminActivityNotifier::notify(StudentActivity::deactivated($student->id, AdminActivity::personName($student)), $currentSchool, $authAdmin);
         return $student;
     }
     public function activateStudentAccount(string $studentId, object $currentSchool, $authAdmin)
@@ -70,6 +77,7 @@ class StudentService
         $student = Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentId);
         $student->status = 'active';
         $student->save();
+        AdminActivityNotifier::notify(StudentActivity::activated($student->id, AdminActivity::personName($student)), $currentSchool, $authAdmin);
         return $student;
     }
     public function markStudentAsDropout(string $studentId, object $currentSchool, $reason, $authAdmin)
@@ -78,6 +86,9 @@ class StudentService
 
         $student->dropout_status = true;
         $student->save();
+        if ($activity = StudentActivity::markedAsDropout([AdminActivity::personName($student)], is_string($reason) ? $reason : null)) {
+            AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+        }
         return $student;
     }
     public function bulkReinstateDropOutStudent(array $studentDropoutList, object $currentSchool, $authAdmin)
@@ -91,8 +102,12 @@ class StudentService
                 $student->dropout_status = false;
                 $student->save();
                 $studentIds[] = $student->id;
+                $names[] = AdminActivity::personName($student);
             }
             DB::commit();
+            if ($activity = StudentActivity::reinstated($names ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return true;
         } catch (Exception $e) {
             DB::rollBack();
@@ -135,6 +150,9 @@ class StudentService
         }
         $dropoutStudent->dropout_status = false;
         $dropoutStudent->save();
+        if ($activity = StudentActivity::reinstated([AdminActivity::personName($dropoutStudent)])) {
+            AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+        }
         return $dropoutStudent;
     }
     public function bulkMarkStudentAsDropOut(array $studentDropdoutList, object $currentSchool, $authAdmin)
@@ -151,6 +169,9 @@ class StudentService
                 $student->save();
             }
             DB::commit();
+            if ($activity = StudentActivity::markedAsDropout(array_map(fn($item) => AdminActivity::personName($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -160,16 +181,19 @@ class StudentService
     public function bulkDeleteStudent(array $studentIds, object $currentSchool, $authAdmin)
     {
         $result = [];
-        $studentIds = [];
+        $processedIds = [];
         try {
             DB::beginTransaction();
             foreach ($studentIds as $studentId) {
                 $student = Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentId['student_id']);
                 $student->delete();
                 $result[] = $student;
-                $studentIds[] = $student->id;
+                $processedIds[] = $student->id;
             }
             DB::commit();
+            if ($activity = StudentActivity::bulk('deleted', array_map(fn($item) => AdminActivity::personName($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -179,7 +203,7 @@ class StudentService
     public function bulkUpdateStudent(array $updateData, object $currentSchool, $authAdmin)
     {
         $result = [];
-        $studentIds = [];
+        $processedIds = [];
         try {
             DB::beginTransaction();
             foreach ($updateData as $data) {
@@ -187,9 +211,12 @@ class StudentService
                 $filteredData = array_filter($data);
                 $student->update($filteredData);
                 $result[] = $student;
-                $studentIds[] = $student->id;
+                $processedIds[] = $student->id;
             }
             DB::commit();
+            if ($activity = StudentActivity::bulk('updated', array_map(fn($item) => AdminActivity::personName($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -199,7 +226,7 @@ class StudentService
     public function bulkActivateStudent(array $studentIds, object $currentSchool, $authAdmin)
     {
         $result = [];
-        $studentIds = [];
+        $processedIds = [];
         try {
             DB::beginTransaction();
             foreach ($studentIds as $studentId) {
@@ -207,9 +234,12 @@ class StudentService
                 $student->status =  'active';
                 $student->save();
                 $result[] = $student;
-                $studentIds[] = $student->id;
+                $processedIds[] = $student->id;
             }
             DB::commit();
+            if ($activity = StudentActivity::bulk('activated', array_map(fn($item) => AdminActivity::personName($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -219,7 +249,7 @@ class StudentService
     public function bulkDeactivateStudent($studentIds, $currentSchool, $authAdmin)
     {
         $result = [];
-        $studentIds = [];
+        $processedIds = [];
         try {
             DB::beginTransaction();
             foreach ($studentIds as $studentId) {
@@ -228,9 +258,12 @@ class StudentService
                 $student->status =  'inactive';
                 $student->save();
                 $result[] = $student;
-                $studentIds[] = $studentIds;
+                $processedIds[] = $student->id;
             }
             DB::commit();
+            if ($activity = StudentActivity::bulk('deactivated', array_map(fn($item) => AdminActivity::personName($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -252,6 +285,9 @@ class StudentService
                 $studentIds[] = $studentDropout->id;
             }
             DB::commit();
+            if ($activity = StudentActivity::reinstated(array_map(fn($item) => AdminActivity::personName($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();

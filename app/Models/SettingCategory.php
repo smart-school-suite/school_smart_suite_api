@@ -16,7 +16,7 @@ class SettingCategory extends Model
     ];
 
     public $table = 'setting_categories';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
 
     public function settingDefination(): HasMany {

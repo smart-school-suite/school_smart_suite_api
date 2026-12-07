@@ -20,7 +20,7 @@ class InstructorAvailabilitySlot extends Model
     ];
 
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'teacher_availability_slots';
     public $keyType = 'string';
     public function teacherAvailability(): BelongsTo

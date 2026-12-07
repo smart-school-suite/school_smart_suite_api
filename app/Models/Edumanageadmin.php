@@ -36,7 +36,7 @@ class Edumanageadmin extends Model
 
     public $keyType = 'string';
     public $table = 'edumanage_admin';
-    public $incrementing = 'false';
+    public $incrementing = false;
     protected $authTokenColumn = 'token';
 
     /**

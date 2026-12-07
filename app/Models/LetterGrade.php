@@ -15,7 +15,7 @@ class LetterGrade extends Model
         'status'
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'letter_grades';
     public $keyType = 'string';
 

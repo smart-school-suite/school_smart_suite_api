@@ -17,7 +17,7 @@ class StatCategories extends Model
        'status',
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
     protected $table = 'stat_categories';
 

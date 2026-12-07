@@ -2,6 +2,8 @@
 
 namespace App\Services\Auth\SchoolAdmin;
 
+use App\Notifications\AdminActivity\Messages\SchoolAdminActivity;
+use App\Services\Notification\AdminActivityNotifier;
 use App\Jobs\AuthenticationJobs\SendPasswordVaiMailJob;
 use App\Models\Schooladmin;
 use Illuminate\Support\Facades\Hash;
@@ -53,6 +55,7 @@ class CreateSchoolAdminService
             $schoolAdmin->assignRole('schoolAdmin');
 
             SendPasswordVaiMailJob::dispatch($password, $schoolAdminData['email']);
+            AdminActivityNotifier::notify(SchoolAdminActivity::created($schoolAdmin->id, $schoolAdmin->name), $currentSchool, $authAdmin);
             return $schoolAdmin;
         } catch (AuthException $e) {
             throw $e;

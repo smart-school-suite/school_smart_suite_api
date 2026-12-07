@@ -19,7 +19,7 @@ class AppSetting extends Model
 
     public $keyType = 'string';
     public $table = 'app_settings';
-    public $incrementing = 'false';
+    public $incrementing = false;
 
     public function settingCategory(): BelongsTo {
         return $this->belongsTo(SettingCategory::class, 'setting_category_id');

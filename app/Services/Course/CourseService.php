@@ -2,6 +2,8 @@
 
 namespace App\Services\Course;
 
+use App\Notifications\AdminActivity\Messages\CourseActivity;
+use App\Services\Notification\AdminActivityNotifier;
 use App\Exceptions\AppException;
 use App\Models\Courses;
 use App\Models\SchoolSemester;
@@ -60,6 +62,7 @@ class CourseService
                 ]
             ]);
         }
+        AdminActivityNotifier::notify(CourseActivity::created($course->id, CourseActivity::label($course)), $currentSchool, $authAdmin);
         return $course;
     }
     public function deleteCourse(string $courseId, object $currentSchool, object $authAdmin)
@@ -75,6 +78,7 @@ class CourseService
             );
         }
         $course->delete();
+        AdminActivityNotifier::notify(CourseActivity::deleted($course->id, CourseActivity::label($course)), $currentSchool, $authAdmin);
         return $course;
     }
     public function bulkDeleteCourse(array $coursesIds, object $currentSchool, object $authAdmin)
@@ -90,8 +94,11 @@ class CourseService
                 $specialtyIds[] = $course->specialty_id;
             }
             DB::commit();
+            if ($activity = CourseActivity::bulk('deleted', array_map(fn($item) => CourseActivity::label($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
-        } catch (Exception $e) {
+        } catch (AppException $e) {
             DB::rollBack();
             throw $e;
         } catch (ModelNotFoundException $e) {
@@ -103,6 +110,9 @@ class CourseService
                 "One or more courses you are trying to delete do not exist or have already been deleted.",
                 null
             );
+        } catch (Exception $e) {
+            DB::rollBack();
+            throw $e;
         }
     }
     public function updateCourse(string $courseId, array $data, object $currentSchool, object $authAdmin)
@@ -154,7 +164,9 @@ class CourseService
             $course->types()->sync($syncData);
         }
 
+        $oldLabel = CourseActivity::label($course);
         $course->update($filteredData);
+        AdminActivityNotifier::notify(CourseActivity::updated($course->id, CourseActivity::label($course), array_keys($filteredData), $oldLabel), $currentSchool, $authAdmin);
         return $course;
     }
     public function bulkUpdateCourse(array $updateCourseList, object $currentSchool, object $authAdmin)
@@ -171,16 +183,13 @@ class CourseService
                 $specialtyIds[] = $course->specialty_id;
             }
             DB::commit();
+            if ($activity = CourseActivity::bulk('updated', array_map(fn($item) => CourseActivity::label($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
-        } catch (Exception $e) {
+        } catch (AppException $e) {
             DB::rollBack();
-            throw new AppException(
-                "An unexpected error occurred. Please try again later.",
-                500,
-                "Server Error",
-                "We were unable to complete the Update due to a server error.",
-                "/courses"
-            );
+            throw $e;
         } catch (ModelNotFoundException $e) {
             DB::rollBack();
             throw new AppException(
@@ -188,6 +197,15 @@ class CourseService
                 404,
                 "One or more courses not found",
                 "One or more courses you are trying to update do not exist or have already been deleted.",
+                "/courses"
+            );
+        } catch (Exception $e) {
+            DB::rollBack();
+            throw new AppException(
+                "An unexpected error occurred. Please try again later.",
+                500,
+                "Server Error",
+                "We were unable to complete the Update due to a server error.",
                 "/courses"
             );
         }
@@ -224,6 +242,8 @@ class CourseService
                 ->with(['courseSpecialty.specialty.level', 'courseSpecialty.specialty.department', 'semester', 'types'])
                 ->findorFail($courseId);
             return $course;
+        } catch (AppException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             throw new AppException(
                 "Course not found",
@@ -267,14 +287,6 @@ class CourseService
             return $coursesData;
         } catch (AppException $e) {
             throw $e;
-        } catch (Exception $e) {
-            throw new AppException(
-                "An unexpected error occurred. Please try again later.",
-                500,
-                "Server Error",
-                "We encountered an unexpected issue while retrieving the course details.",
-                "/details"
-            );
         } catch (ModelNotFoundException $e) {
             throw new AppException(
                 "Specialty Not Found",
@@ -283,19 +295,28 @@ class CourseService
                 "The Selected Specialty Was Not Found, It must have been deleted or removed",
                 "/specialty"
             );
+        } catch (Exception $e) {
+            throw new AppException(
+                "An unexpected error occurred. Please try again later.",
+                500,
+                "Server Error",
+                "We encountered an unexpected issue while retrieving the course details.",
+                "/details"
+            );
         }
     }
     public function deactivateCourse(object $currentSchool, string $courseId, object $authAdmin)
     {
         $course = Courses::where("school_branch_id", $currentSchool->id)->find($courseId);
-        if ($course->status === "inactive") {
-            throw new AppException("Course is already inactive", 400, "Course Already Inactive", "The course you are trying to deactivate is already inactive.", null);
-        }
         if (!$course) {
             throw new AppException("Course not found", 404, "Course Not Found", "The course you are trying to deactivate does not exist or has already been deleted.", null);
         }
+        if ($course->status === "inactive") {
+            throw new AppException("Course is already inactive", 400, "Course Already Inactive", "The course you are trying to deactivate is already inactive.", null);
+        }
         $course->status = "inactive";
         $course->save();
+        AdminActivityNotifier::notify(CourseActivity::deactivated($course->id, CourseActivity::label($course)), $currentSchool, $authAdmin);
 
         return $course;
     }
@@ -312,19 +333,17 @@ class CourseService
                 $result[] = [
                     $course
                 ];
+                $labels[] = CourseActivity::label($course);
                 $specialtyIds[] = $course->specialty_id;
             }
             DB::commit();
+            if ($activity = CourseActivity::bulk('deactivated', $labels ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
-        } catch (Exception $e) {
+        } catch (AppException $e) {
             DB::rollBack();
-            throw new AppException(
-                "An unexpected error occurred. Please try again later.",
-                500,
-                "Server Error",
-                "We encountered an unexpected issue while trying to deactivate courses.",
-                "/courses"
-            );
+            throw $e;
         } catch (ModelNotFoundException $e) {
             DB::rollBack();
             throw new AppException(
@@ -334,19 +353,29 @@ class CourseService
                 "One or more courses you are trying to update do not exist or have already been deleted.",
                 "/courses"
             );
+        } catch (Exception $e) {
+            DB::rollBack();
+            throw new AppException(
+                "An unexpected error occurred. Please try again later.",
+                500,
+                "Server Error",
+                "We encountered an unexpected issue while trying to deactivate courses.",
+                "/courses"
+            );
         }
     }
     public function activateCourse(object $currentSchool, string $courseId, object $authAdmin)
     {
         $course = Courses::where("school_branch_id", $currentSchool->id)->find($courseId);
-        if ($course->status === "active") {
-            throw new AppException("Course is already active", 400, "Course Already Active", "The course you are trying to activate is already active.", null);
-        }
         if (!$course) {
             throw new AppException("Course not found", 404, "Course Not Found", "The course you are trying to activate does not exist or has already been deleted.", null);
         }
+        if ($course->status === "active") {
+            throw new AppException("Course is already active", 400, "Course Already Active", "The course you are trying to activate is already active.", null);
+        }
         $course->status = "active";
         $course->save();
+        AdminActivityNotifier::notify(CourseActivity::activated($course->id, CourseActivity::label($course)), $currentSchool, $authAdmin);
         return $course;
     }
     public function bulkActivateCourse(array $courseIds, object $currentSchool, object $authAdmin)
@@ -362,10 +391,23 @@ class CourseService
                 $result[] = [
                     $course
                 ];
+                $labels[] = CourseActivity::label($course);
 
             }
             DB::commit();
+            if ($activity = CourseActivity::bulk('activated', $labels ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
+        } catch (ModelNotFoundException $e) {
+            DB::rollBack();
+            throw new AppException(
+                "One or more courses not found",
+                404,
+                "One or more courses not found",
+                "One or more courses you are trying to activate do not exist or have already been deleted.",
+                "/courses"
+            );
         } catch (Exception $e) {
             DB::rollBack();
             throw new AppException(

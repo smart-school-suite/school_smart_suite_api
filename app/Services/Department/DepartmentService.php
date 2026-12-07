@@ -9,6 +9,8 @@ use Illuminate\Support\Str;
 use App\Exceptions\AppException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Throwable;
+use App\Notifications\AdminActivity\Messages\DepartmentActivity;
+use App\Services\Notification\AdminActivityNotifier;
 
 class DepartmentService
 {
@@ -34,7 +36,14 @@ class DepartmentService
             $department->description = $data["description"];
             $department->school_branch_id = $currentSchool->id;
             $department->save();
+            AdminActivityNotifier::notify(
+                DepartmentActivity::created($department->id, $department->department_name),
+                $currentSchool,
+                $authAdmin
+            );
             return $department;
+        } catch (AppException $e) {
+            throw $e;
         } catch (Exception $e) {
             throw new AppException(
                 "An error occurred while creating the department. Please try again.",
@@ -43,8 +52,6 @@ class DepartmentService
                 "We encountered an issue while trying to create the department.",
                 null
             );
-        } catch (AppException $e) {
-            throw $e;
         }
     }
     public function updateDepartment(string $departmentId, array $data, object $currentSchool, object $authAdmin)
@@ -92,7 +99,13 @@ class DepartmentService
                 }
             }
 
+            $oldName = $department->department_name;
             $department->update($filterData);
+            AdminActivityNotifier::notify(
+                DepartmentActivity::updated($department->id, $department->department_name, array_keys($filterData), $oldName),
+                $currentSchool,
+                $authAdmin
+            );
             return $department;
         } catch (AppException $e) {
             throw $e;
@@ -111,15 +124,12 @@ class DepartmentService
         try {
             $department = Department::where("school_branch_id", $currentSchool->id)->findOrFail($departmentId);
             $department->delete();
-            return $department;
-        } catch (Exception $e) {
-            throw new AppException(
-                "An error occurred while deleting the department. Please try again.",
-                500,
-                "Deletion Error",
-                "We encountered an issue while trying to delete the department.",
-                null
+            AdminActivityNotifier::notify(
+                DepartmentActivity::deleted($department->id, $department->department_name),
+                $currentSchool,
+                $authAdmin
             );
+            return $department;
         } catch (AppException $e) {
             throw $e;
         } catch (ModelNotFoundException $e) {
@@ -129,6 +139,14 @@ class DepartmentService
                 "Department Not Found",
                 "The department may have already been deleted or does not exist.",
                 "/departments"
+            );
+        } catch (Exception $e) {
+            throw new AppException(
+                "An error occurred while deleting the department. Please try again.",
+                500,
+                "Deletion Error",
+                "We encountered an issue while trying to delete the department.",
+                null
             );
         }
     }
@@ -178,7 +196,14 @@ class DepartmentService
             }
             $department->status = 'inactive';
             $department->save();
+            AdminActivityNotifier::notify(
+                DepartmentActivity::deactivated($department->id, $department->department_name),
+                $currentSchool,
+                $authAdmin
+            );
             return $department;
+        } catch (AppException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             throw new AppException(
                 "The department you are trying to deactivate was not found.",
@@ -213,7 +238,14 @@ class DepartmentService
             }
             $department->status = "active";
             $department->save();
+            AdminActivityNotifier::notify(
+                DepartmentActivity::activated($department->id, $department->department_name),
+                $currentSchool,
+                $authAdmin
+            );
             return $department;
+        } catch (AppException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             throw new AppException(
                 "The department you are trying to activate was not found.",
@@ -235,23 +267,22 @@ class DepartmentService
     public function bulkDeactivateDepartment(array $departmentIds, object $currentSchool, object $authAdmin)
     {
         try {
+            $changed = [];
             foreach ($departmentIds as $departmentId) {
                 $department = Department::where("school_branch_id", $currentSchool->id)
                     ->findOrFail($departmentId['department_id']);
                 if ($department->status === 'active') {
                     $department->status = 'inactive';
                     $department->save();
+                    $changed[] = $department->department_name;
                 }
             }
+            if ($activity = DepartmentActivity::bulk('deactivated', $changed)) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return true;
-        } catch (Exception $e) {
-            throw new AppException(
-                "An error occurred while deactivating one or more departments. Please try again.",
-                500,
-                "Deactivation Error",
-                "We encountered an issue while trying to deactivate the departments.",
-                null
-            );
+        } catch (AppException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             throw new AppException(
                 "One or more departments you are trying to deactivate were not found.",
@@ -260,21 +291,36 @@ class DepartmentService
                 "Some departments may have already been deleted or do not exist.",
                 "/departments"
             );
+        } catch (Exception $e) {
+            throw new AppException(
+                "An error occurred while deactivating one or more departments. Please try again.",
+                500,
+                "Deactivation Error",
+                "We encountered an issue while trying to deactivate the departments.",
+                null
+            );
         }
     }
     public function bulkActivateDepartment(array $departmentIds, object $currentSchool, object $authAdmin)
     {
         try {
+            $changed = [];
             foreach ($departmentIds as $departmentId) {
                 $department = Department::where("school_branch_id", $currentSchool->id)
                     ->findOrFail($departmentId['department_id']);
-                if ($department->status === 'inactive') {
+                if ($department->status === 'active') {
                     continue;
                 }
                 $department->status = 'active';
                 $department->save();
+                $changed[] = $department->department_name;
+            }
+            if ($activity = DepartmentActivity::bulk('activated', $changed)) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
             }
             return true;
+        } catch (AppException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             throw new AppException(
                 "One or more departments you are trying to activate were not found.",
@@ -313,7 +359,13 @@ class DepartmentService
                 }
             }
             DB::commit();
+            if ($activity = DepartmentActivity::bulk('updated', array_map(fn($d) => $d->department_name, $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
+        } catch (AppException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (Exception $e) {
             DB::rollBack();
             throw $e;
@@ -322,6 +374,7 @@ class DepartmentService
     public function bulkDeleteDepartment(array $departmentIds, object $currentSchool, object $authAdmin)
     {
         $result = [];
+        $deletedNames = [];
         DB::beginTransaction();
         try {
             foreach ($departmentIds as $departmentId) {
@@ -331,25 +384,33 @@ class DepartmentService
                 $result[] = [
                     $department
                 ];
+                $deletedNames[] = $department->department_name;
             }
             DB::commit();
+            if ($activity = DepartmentActivity::bulk('deleted', $deletedNames)) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
-        } catch (Exception $e) {
+        } catch (AppException $e) {
             DB::rollBack();
-            throw new AppException(
-                "An error occurred while activating one or more departments. Please try again.",
-                500,
-                "Activation Error",
-                "We encountered an issue while trying to delete the departments.",
-                null
-            );
+            throw $e;
         } catch (ModelNotFoundException $e) {
+            DB::rollBack();
             throw new AppException(
                 "One or more departments you are trying to delete were not found.",
                 404,
                 "Department Not Found",
                 "Some departments may have already been deleted or do not exist.",
                 "/departments"
+            );
+        } catch (Exception $e) {
+            DB::rollBack();
+            throw new AppException(
+                "An error occurred while deleting one or more departments. Please try again.",
+                500,
+                "Deletion Error",
+                "We encountered an issue while trying to delete the departments.",
+                null
             );
         }
     }

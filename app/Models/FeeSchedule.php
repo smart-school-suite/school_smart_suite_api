@@ -19,7 +19,7 @@ class FeeSchedule extends Model
     ];
 
     public $table = 'fee_schedules';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
 
     public function schoolYear(): BelongsTo

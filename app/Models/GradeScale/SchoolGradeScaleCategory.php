@@ -24,7 +24,7 @@ class SchoolGradeScaleCategory extends Model
         'max_score' => 'float'
     ];
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'school_grade_scale_categories';
 
     public function systemGradeCategory(): BelongsTo

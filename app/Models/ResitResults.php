@@ -32,7 +32,7 @@ class ResitResults extends Model
         'former_ca_gpa' => 'decimal:2',
         'score_details' => 'json',
     ];
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
     public $table = 'resit_results';
     public function student()

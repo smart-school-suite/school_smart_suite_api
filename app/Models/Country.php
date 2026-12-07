@@ -22,7 +22,7 @@ class Country extends Model
 
     public $keyType = 'string';
     public $table = 'countries';
-    public $incrementing = 'false';
+    public $incrementing = false;
 
     public function activationCodeType(): HasMany {
          return $this->hasMany(ActivationCodeType::class);

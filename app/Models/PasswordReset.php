@@ -16,7 +16,7 @@ class PasswordReset extends Model
     ];
 
     public $table = 'password_resets';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
 
 }

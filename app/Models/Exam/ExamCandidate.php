@@ -22,7 +22,7 @@ class ExamCandidate extends Model
 
     public $table = 'exam_candidates';
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
 
     public function student(): BelongsTo
     {
