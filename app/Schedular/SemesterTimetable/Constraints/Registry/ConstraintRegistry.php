@@ -7,6 +7,7 @@ use App\Schedular\SemesterTimetable\Constraints\Handlers\Assignment\RequestedAss
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Course\CourseRequestedSlot;
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Hall\HallRequestedTimeWindow;
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Schedule\RequestedFreePeriod;
+use App\Schedular\SemesterTimetable\Constraints\Handlers\Schedule\ScheduleDailyPeriod;
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Teacher\TeacherRequestedWindow;
 use App\Schedular\SemesterTimetable\Core\State;
 
@@ -17,7 +18,9 @@ class ConstraintRegistry
         CourseRequestedSlot::class,
         TeacherRequestedWindow::class,
         RequestedFreePeriod::class,
-        HallRequestedTimeWindow::class
+        HallRequestedTimeWindow::class,
+        // Last: it counts the classes of each finished day.
+        ScheduleDailyPeriod::class,
     ];
 
     public function enforceConstraints(array $requestPayload, State $state): void

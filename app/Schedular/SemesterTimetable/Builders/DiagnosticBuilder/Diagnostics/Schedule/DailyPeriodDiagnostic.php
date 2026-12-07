@@ -2,6 +2,7 @@
 
 namespace App\Schedular\SemesterTimetable\Builders\DiagnosticBuilder\Diagnostics\Schedule;
 
+use App\Schedular\SemesterTimetable\Helpers\GenerateId;
 use App\Constant\Constraint\SemesterTimetable\Schedule\ScheduleDailyPeriod;
 use App\Schedular\SemesterTimetable\Builders\BlockerBuilder\Core\BlockerRegistry;
 use App\Schedular\SemesterTimetable\Builders\DiagnosticBuilder\Contracts\DiagnosticBuilder;
@@ -19,16 +20,24 @@ class DailyPeriodDiagnostic implements DiagnosticBuilder
         $diagnosticDTO = new DiagnosticDTO();
         $constraintFailed = $diagnostic["constraint_failed"];
         $blockerEngine = app(BlockerRegistry::class);
+        $details = array_filter([
+            "day" => $constraintFailed["day"] ?? null,
+            "breach" => $constraintFailed["breach"] ?? null,
+            "min" => $constraintFailed["min"] ?? null,
+            "max" => $constraintFailed["max"] ?? null,
+            "total_periods" => $constraintFailed["total_periods"] ?? null,
+        ], fn($value) => $value !== null);
+
         $diagnosticDTO->constraint_failed = [
             "type" => ScheduleDailyPeriod::KEY,
-            "details" => [
-                "day" => $constraintFailed["day"] ?? null,
-                "breach" => $constraintFailed["breach"] ?? null,
-                "min" => $constraintFailed["min"] ?? null,
-                "max" => $constraintFailed["max"] ?? null,
-            ]
+            "id" => app(GenerateId::class)->generateId([
+                "type" => ScheduleDailyPeriod::KEY,
+                "day" => $details["day"] ?? null,
+                "breach" => $details["breach"] ?? null,
+            ]),
+            "details" => $details,
         ];
-        $diagnosticDTO->blockers = [];
+        $diagnosticDTO->blockers = $blockerEngine->build($diagnostic["blockers"] ?? [])->toArray();
         return $diagnosticDTO;
     }
 }

@@ -18,17 +18,21 @@ class ScheduleDailyPeriodBlocker implements BlockerBuilder
     {
         $violation = new BlockerDTO();
         $violation->type = ScheduleDailyPeriod::KEY;
-        $violation->entity = [
+        $violation->entity = array_filter([
             "type" => ScheduleDailyPeriod::KEY,
-            "day" => $blocker["day"],
-            "max" => $blocker["max"],
-            "min" => $blocker["min"]
-        ];
+            "day" => $blocker["day"] ?? null,
+            "breach" => $blocker["breach"] ?? null,
+            "max" => $blocker["max"] ?? null,
+            "min" => $blocker["min"] ?? null,
+        ], fn($value) => $value !== null);
         $violation->conflict = [
             "breach" => $blocker["breach"] ?? null,
             "min" => $blocker["min"] ?? null,
             "max" => $blocker["max"] ?? null,
-            "total_period" => $blocker["total_period"] ?? null
+            "total_period" => $blocker["total_period"] ?? null,
+            // Why the day is off its range: fixed_lessons, not_enough_periods or no_free_teacher_or_hall.
+            "reason" => $blocker["reason"] ?? null,
+            "available_periods" => $blocker["available_periods"] ?? null,
         ];
         $violation->evidence = array_filter([
             "type" => $blocker["conflict"]["slot_type"] ?? null,
