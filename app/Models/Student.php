@@ -61,7 +61,7 @@ class Student extends Model
 
     public $keyType = 'string';
     public $table = 'students';
-    public $incrementing = 'false';
+    public $incrementing = false;
 
     protected function casts(): array
     {

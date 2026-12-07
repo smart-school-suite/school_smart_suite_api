@@ -131,7 +131,7 @@ class AdminActivityNotificationTest extends TestCase
         $this->department('d-1', 'Arts');
 
         $this->postJson('/api/v1/department', ['department_name' => 'Arts', 'description' => 'x'])->assertStatus(409);
-        $this->assertFalse($this->deleteJson('/api/v1/department/missing')->isSuccessful());
+        $this->deleteJson('/api/v1/department/missing')->assertNotFound();
 
         $this->assertSame(0, DB::table('notifications')->count());
     }

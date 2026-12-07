@@ -31,7 +31,7 @@ class Studentresit extends Model
     ];
     public $keyType = 'string';
     public $table = 'student_resits';
-    public $incrementing = 'false';
+    public $incrementing = false;
 
     public function resitMark(): HasMany
     {

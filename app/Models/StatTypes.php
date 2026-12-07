@@ -18,7 +18,7 @@ class StatTypes extends Model
         'program_name',
         'status',
     ];
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
     protected $table = 'stat_types';
 

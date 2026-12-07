@@ -24,7 +24,7 @@ class Department extends Model
 
     public $keyType = 'string';
     public $table = 'departments';
-    public $incrementing = 'false';
+    public $incrementing = false;
 
     public function courses(): HasMany {
        return $this->hasMany(Courses::class);

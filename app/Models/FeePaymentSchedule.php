@@ -27,7 +27,7 @@ class FeePaymentSchedule extends Model
         'due_date' => 'date',
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
     public $table = 'tuition_fees';
 

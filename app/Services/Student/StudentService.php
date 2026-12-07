@@ -181,14 +181,14 @@ class StudentService
     public function bulkDeleteStudent(array $studentIds, object $currentSchool, $authAdmin)
     {
         $result = [];
-        $studentIds = [];
+        $processedIds = [];
         try {
             DB::beginTransaction();
             foreach ($studentIds as $studentId) {
                 $student = Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentId['student_id']);
                 $student->delete();
                 $result[] = $student;
-                $studentIds[] = $student->id;
+                $processedIds[] = $student->id;
             }
             DB::commit();
             if ($activity = StudentActivity::bulk('deleted', array_map(fn($item) => AdminActivity::personName($item), $result))) {
@@ -203,7 +203,7 @@ class StudentService
     public function bulkUpdateStudent(array $updateData, object $currentSchool, $authAdmin)
     {
         $result = [];
-        $studentIds = [];
+        $processedIds = [];
         try {
             DB::beginTransaction();
             foreach ($updateData as $data) {
@@ -211,7 +211,7 @@ class StudentService
                 $filteredData = array_filter($data);
                 $student->update($filteredData);
                 $result[] = $student;
-                $studentIds[] = $student->id;
+                $processedIds[] = $student->id;
             }
             DB::commit();
             if ($activity = StudentActivity::bulk('updated', array_map(fn($item) => AdminActivity::personName($item), $result))) {
@@ -226,7 +226,7 @@ class StudentService
     public function bulkActivateStudent(array $studentIds, object $currentSchool, $authAdmin)
     {
         $result = [];
-        $studentIds = [];
+        $processedIds = [];
         try {
             DB::beginTransaction();
             foreach ($studentIds as $studentId) {
@@ -234,7 +234,7 @@ class StudentService
                 $student->status =  'active';
                 $student->save();
                 $result[] = $student;
-                $studentIds[] = $student->id;
+                $processedIds[] = $student->id;
             }
             DB::commit();
             if ($activity = StudentActivity::bulk('activated', array_map(fn($item) => AdminActivity::personName($item), $result))) {
@@ -249,7 +249,7 @@ class StudentService
     public function bulkDeactivateStudent($studentIds, $currentSchool, $authAdmin)
     {
         $result = [];
-        $studentIds = [];
+        $processedIds = [];
         try {
             DB::beginTransaction();
             foreach ($studentIds as $studentId) {
@@ -258,7 +258,7 @@ class StudentService
                 $student->status =  'inactive';
                 $student->save();
                 $result[] = $student;
-                $studentIds[] = $studentIds;
+                $processedIds[] = $student->id;
             }
             DB::commit();
             if ($activity = StudentActivity::bulk('deactivated', array_map(fn($item) => AdminActivity::personName($item), $result))) {

@@ -24,7 +24,7 @@ class SettingDefination extends Model
         'default_value' => 'json',
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
     public $table = 'setting_definations';
 

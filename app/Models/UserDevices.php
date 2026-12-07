@@ -18,7 +18,7 @@ class UserDevices extends Model
         'school_branch_id'
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'user_devices';
     public $keyType = 'string';
 

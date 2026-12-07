@@ -32,7 +32,7 @@ class Examtimetable extends Model
     ];
 
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'exam_timetable_slots';
 
     public function course(): BelongsTo {

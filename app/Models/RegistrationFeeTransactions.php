@@ -25,7 +25,7 @@ class RegistrationFeeTransactions extends Model
     ];
 
     public $table = "registration_fee_transactions";
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
 
     public function registrationFee() : BelongsTo {

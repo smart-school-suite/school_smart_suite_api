@@ -32,7 +32,7 @@ class Marks extends Model
          'grade_points' => 'decimal:2'
     ];
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'marks';
 
     public function course(): BelongsTo {

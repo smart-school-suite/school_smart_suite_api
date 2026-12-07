@@ -15,7 +15,7 @@ class LevelType extends Model
    ];
 
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'level_types';
 
     public function level(): HasMany {

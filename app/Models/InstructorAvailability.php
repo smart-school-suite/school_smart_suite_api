@@ -17,7 +17,7 @@ class InstructorAvailability extends Model
         'status'
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
     public $table = 'teacher_availabilities';
 

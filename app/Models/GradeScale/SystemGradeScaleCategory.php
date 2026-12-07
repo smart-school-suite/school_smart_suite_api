@@ -17,7 +17,7 @@ class SystemGradeScaleCategory extends Model
     ];
 
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'grade_scale_categories';
 
     public function schoolGradeScale(): HasMany

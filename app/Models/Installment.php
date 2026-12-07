@@ -24,7 +24,7 @@ class Installment extends Model
          'count' => 'integer'
     ];
     public $table = 'installments';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
 
     public function feeScheduleSlot(): HasMany {

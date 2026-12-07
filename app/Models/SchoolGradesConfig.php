@@ -22,7 +22,7 @@ class SchoolGradesConfig extends Model
         'isgrades_configured' => "boolean"
     ];
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'school_grade_scale_categories';
 
     public function gradesCategory(): BelongsTo

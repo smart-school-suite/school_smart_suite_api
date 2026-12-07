@@ -24,7 +24,7 @@ class SchoolExpenses extends Model
          'amount' => 'decimal:2',
          'date' => 'date'
     ];
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
     public $table = 'school_expenses';
 

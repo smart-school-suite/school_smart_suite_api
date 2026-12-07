@@ -24,7 +24,7 @@ class RegistrationFee extends Model
         'amount' => 'float'
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'registration_fees';
     public $keyType = 'string';
 

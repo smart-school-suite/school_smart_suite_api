@@ -20,7 +20,7 @@ class SchoolBranchApiKey extends Model
         'current_number_teacher'
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'school_branch_api_keys';
     public $keyType = 'string';
 

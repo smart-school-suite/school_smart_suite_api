@@ -33,7 +33,7 @@ class Resitexamtimetable extends Model
       ];
 
       public $keyType = 'string';
-      public $incrementing = 'false';
+      public $incrementing = false;
       public $table = 'resit_exam_timetable_slots';
 
       public function resitExam()

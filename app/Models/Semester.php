@@ -26,7 +26,7 @@ class Semester extends Model
         'count' => 'integer'
     ];
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'semesters';
 
     public function examJointCourse(): HasMany

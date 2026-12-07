@@ -32,7 +32,7 @@ class SchoolGradeScale extends Model
         'maximum_score' => 'float',
     ];
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'grade_scales';
 
     public function resitScore(): HasMany

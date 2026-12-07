@@ -22,7 +22,7 @@ class AccessedStudent extends Model
 
     public $table = 'exam_candidates';
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
 
     public function student(): BelongsTo {
          return $this->belongsTo(Student::class, 'student_id');

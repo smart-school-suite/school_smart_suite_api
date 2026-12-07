@@ -130,14 +130,6 @@ class DepartmentService
                 $authAdmin
             );
             return $department;
-        } catch (Exception $e) {
-            throw new AppException(
-                "An error occurred while deleting the department. Please try again.",
-                500,
-                "Deletion Error",
-                "We encountered an issue while trying to delete the department.",
-                null
-            );
         } catch (AppException $e) {
             throw $e;
         } catch (ModelNotFoundException $e) {
@@ -147,6 +139,14 @@ class DepartmentService
                 "Department Not Found",
                 "The department may have already been deleted or does not exist.",
                 "/departments"
+            );
+        } catch (Exception $e) {
+            throw new AppException(
+                "An error occurred while deleting the department. Please try again.",
+                500,
+                "Deletion Error",
+                "We encountered an issue while trying to delete the department.",
+                null
             );
         }
     }
@@ -202,6 +202,8 @@ class DepartmentService
                 $authAdmin
             );
             return $department;
+        } catch (AppException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             throw new AppException(
                 "The department you are trying to deactivate was not found.",
@@ -242,6 +244,8 @@ class DepartmentService
                 $authAdmin
             );
             return $department;
+        } catch (AppException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             throw new AppException(
                 "The department you are trying to activate was not found.",
@@ -277,14 +281,8 @@ class DepartmentService
                 AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
             }
             return true;
-        } catch (Exception $e) {
-            throw new AppException(
-                "An error occurred while deactivating one or more departments. Please try again.",
-                500,
-                "Deactivation Error",
-                "We encountered an issue while trying to deactivate the departments.",
-                null
-            );
+        } catch (AppException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             throw new AppException(
                 "One or more departments you are trying to deactivate were not found.",
@@ -292,6 +290,14 @@ class DepartmentService
                 "Department Not Found",
                 "Some departments may have already been deleted or do not exist.",
                 "/departments"
+            );
+        } catch (Exception $e) {
+            throw new AppException(
+                "An error occurred while deactivating one or more departments. Please try again.",
+                500,
+                "Deactivation Error",
+                "We encountered an issue while trying to deactivate the departments.",
+                null
             );
         }
     }
@@ -313,6 +319,8 @@ class DepartmentService
                 AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
             }
             return true;
+        } catch (AppException $e) {
+            throw $e;
         } catch (ModelNotFoundException $e) {
             throw new AppException(
                 "One or more departments you are trying to activate were not found.",
@@ -355,6 +363,9 @@ class DepartmentService
                 AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
             }
             return $result;
+        } catch (AppException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (Exception $e) {
             DB::rollBack();
             throw $e;
@@ -380,22 +391,26 @@ class DepartmentService
                 AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
             }
             return $result;
-        } catch (Exception $e) {
+        } catch (AppException $e) {
             DB::rollBack();
-            throw new AppException(
-                "An error occurred while activating one or more departments. Please try again.",
-                500,
-                "Activation Error",
-                "We encountered an issue while trying to delete the departments.",
-                null
-            );
+            throw $e;
         } catch (ModelNotFoundException $e) {
+            DB::rollBack();
             throw new AppException(
                 "One or more departments you are trying to delete were not found.",
                 404,
                 "Department Not Found",
                 "Some departments may have already been deleted or do not exist.",
                 "/departments"
+            );
+        } catch (Exception $e) {
+            DB::rollBack();
+            throw new AppException(
+                "An error occurred while deleting one or more departments. Please try again.",
+                500,
+                "Deletion Error",
+                "We encountered an issue while trying to delete the departments.",
+                null
             );
         }
     }

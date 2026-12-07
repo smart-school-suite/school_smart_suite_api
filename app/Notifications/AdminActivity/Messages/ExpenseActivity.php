@@ -80,12 +80,11 @@ class ExpenseActivity extends ResourceActivity
 
     private static function currency(?string $schoolBranchId): string
     {
-        static $cache = [];
         if (!$schoolBranchId) {
             return '';
         }
 
-        return $cache[$schoolBranchId] ??= (string) (Schoolbranches::where('id', $schoolBranchId)
+        return (string) (Schoolbranches::where('id', $schoolBranchId)
             ->with('school.country')
             ->first()?->school?->country?->currency ?? '');
     }

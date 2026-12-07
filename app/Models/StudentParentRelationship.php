@@ -15,7 +15,7 @@ class StudentParentRelationship extends Model
     ];
 
     public $table = 'stu_par_relationships';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
 
     public function student(): HasMany {

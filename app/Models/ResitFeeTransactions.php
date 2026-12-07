@@ -23,7 +23,7 @@ class ResitFeeTransactions extends Model
          'amount' => 'float'
     ];
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'resit_fee_transactions';
 
     public function studentResit() : BelongsTo {

@@ -17,7 +17,7 @@ class AffiliatePayout extends Model
         'payment_ref'
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'affiliate_payouts';
     public $keyType = 'string';
     public function affiliate(): BelongsTo

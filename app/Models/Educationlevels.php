@@ -23,7 +23,7 @@ class Educationlevels extends Model
     ];
 
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'levels';
 
     public $casts = [

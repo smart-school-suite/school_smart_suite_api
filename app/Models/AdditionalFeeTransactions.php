@@ -23,7 +23,7 @@ class AdditionalFeeTransactions extends Model
          'amount' => 'decimal:2'
     ];
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'additional_fee_transactions';
 
     public function additionFee() : BelongsTo {

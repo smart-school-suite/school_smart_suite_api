@@ -76,8 +76,8 @@ class AdminActivityWiringTest extends TestCase
     {
         DB::table('expense_categories')->insert(['id' => 'c-1', 'name' => 'Stationery', 'status' => 'active', 'school_branch_id' => 'branch-1']);
 
-        app(ExpenseService::class)->createExpenses(['expenses_category_id' => 'c-1', 'date' => '2026-12-05', 'amount' => 50000], $this->school, $this->actor);
-        app(ExpenseService::class)->deleteExpenses($this->school, DB::table('school_expenses')->value('id'), $this->actor);
+        $expense = app(ExpenseService::class)->createExpenses(['expenses_category_id' => 'c-1', 'date' => '2026-12-05', 'amount' => 50000], $this->school, $this->actor);
+        app(ExpenseService::class)->deleteExpenses($this->school, $expense->id, $this->actor);
 
         $this->assertSame('Fon Nathalie recorded a new expense: **50,000 XAF – Stationery, 5 Dec 2026**. It is now included in your expense reports.', $this->bodyFor('expense_created'));
         $this->assertSame('Fon Nathalie deleted the expense **50,000 XAF – Stationery, 5 Dec 2026**. It no longer counts towards your expense totals.', $this->bodyFor('expense_deleted'));

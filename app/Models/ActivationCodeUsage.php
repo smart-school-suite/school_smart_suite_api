@@ -20,7 +20,7 @@ class ActivationCodeUsage extends Model
         'actorable_type'
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'activation_code_usages';
     public $keyType = 'string';
 

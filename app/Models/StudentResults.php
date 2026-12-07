@@ -28,7 +28,7 @@ class StudentResults extends Model
          'score_details' => 'json',
          'total_score' => 'decimal:2'
     ];
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $keyType = 'string';
     public $table = 'student_results';
     public function student(){

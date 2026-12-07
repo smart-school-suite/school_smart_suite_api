@@ -19,7 +19,7 @@ class OTP extends Model
         'actorable_type'
     ];
     public $keyType = 'string';
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'otp';
 
     public function actorable()
