@@ -2,6 +2,8 @@
 
 namespace App\Services\SchoolExpenses;
 
+use App\Notifications\AdminActivity\Messages\ExpenseActivity;
+use App\Services\Notification\AdminActivityNotifier;
 use App\Jobs\StatisticalJobs\FinancialJobs\SchoolExpensesStatJob;
 use App\Models\SchoolExpenses;
 use Illuminate\Support\Facades\DB;
@@ -24,6 +26,7 @@ class ExpenseService
         $schoolExpenses->description = $data["description"] ?? null;
         $schoolExpenses->school_branch_id = $currentSchool->id;
         $schoolExpenses->save();
+        AdminActivityNotifier::notify(ExpenseActivity::created((string) $schoolExpensesId, ExpenseActivity::label($schoolExpenses)), $currentSchool, $authAdmin);
         return $schoolExpenses;
     }
 
@@ -33,7 +36,9 @@ class ExpenseService
         if (!$expenses) {
             return ApiResponseService::error("Expenses Not Found", null, 404);
         }
+        $label = ExpenseActivity::label($expenses);
         $expenses->delete();
+        AdminActivityNotifier::notify(ExpenseActivity::deleted($expenses->id, $label), $currentSchool, $authAdmin);
         return $expenses;
     }
 
@@ -45,6 +50,7 @@ class ExpenseService
         }
         $filterData = array_filter($data);
         $expenses->update($filterData);
+        AdminActivityNotifier::notify(ExpenseActivity::updated($expenses->id, ExpenseActivity::label($expenses->fresh()), array_keys($filterData)), $currentSchool, $authAdmin);
         return $expenses;
     }
 
@@ -98,10 +104,14 @@ class ExpenseService
             foreach ($expensesIds as $expensesId) {
                 $schoolExpense = SchoolExpenses::where('school_branch_id', $currentSchool->id)
                     ->findOrFail($expensesId['expense_id']);
+                $labels[] = ExpenseActivity::label($schoolExpense);
                 $schoolExpense->delete();
                 $result[] =  $schoolExpense;
             }
             DB::commit();
+            if ($activity = ExpenseActivity::bulk('deleted', $labels ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -129,8 +139,12 @@ class ExpenseService
                 $result[] = [
                     $schoolExpense
                 ];
+                $labels[] = ExpenseActivity::label($schoolExpense->fresh());
             }
             DB::commit();
+            if ($activity = ExpenseActivity::bulk('updated', $labels ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();

@@ -2,6 +2,8 @@
 
 namespace App\Services\Auth\Teacher;
 
+use App\Notifications\AdminActivity\Messages\TeacherActivity;
+use App\Services\Notification\AdminActivityNotifier;
 use App\Models\Teacher;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -81,6 +83,8 @@ class CreateTeacherService
             $instructor->qualifications()->sync($qualificationsSyncData);
 
             DB::commit();
+
+            AdminActivityNotifier::notify(TeacherActivity::created($instructor->id, $instructor->name), $currentSchool, $authAdmin);
 
             return $instructor;
         } catch (AuthException | AppException $e) {

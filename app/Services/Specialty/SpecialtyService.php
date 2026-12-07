@@ -2,6 +2,8 @@
 
 namespace App\Services\Specialty;
 
+use App\Notifications\AdminActivity\Messages\SpecialtyActivity;
+use App\Services\Notification\AdminActivityNotifier;
 use App\Exceptions\AppException;
 use App\Models\Educationlevels;
 use App\Models\SchoolBranchSetting;
@@ -55,7 +57,7 @@ class SpecialtyService
                 );
             }
 
-            return DB::transaction(function () use ($data, $currentSchool, $name) {
+            $specialty = DB::transaction(function () use ($data, $currentSchool, $name) {
                 $levelFees = app(LevelFeeSettings::class);
                 $specialty = $this->newSpecialty($currentSchool->id, $name, $data, $data['level_id'],
                     $this->givenFee($data, "registration_fee")
@@ -84,6 +86,12 @@ class SpecialtyService
                 $specialty->setAttribute('created_for_levels', $createdFor);
                 return $specialty;
             });
+            AdminActivityNotifier::notify(
+                SpecialtyActivity::createdAtLevels($specialty, array_column($specialty->created_for_levels ?? [], 'name')),
+                $currentSchool,
+                $authAdmin
+            );
+            return $specialty;
         } catch (AppException $e) {
             throw $e;
         } catch (Exception $e) {
@@ -170,7 +178,13 @@ class SpecialtyService
                 );
             }
 
+            $oldLabel = SpecialtyActivity::label($specialty);
             $specialty->update($filteredData);
+            AdminActivityNotifier::notify(
+                SpecialtyActivity::updated($specialty->id, SpecialtyActivity::label($specialty->fresh('level')), array_keys($filteredData), $oldLabel),
+                $currentSchool,
+                $authAdmin
+            );
             return $specialty;
         } catch (AppException $e) {
             throw $e;
@@ -200,7 +214,9 @@ class SpecialtyService
                 );
             }
 
+            $label = SpecialtyActivity::label($specialty);
             $specialty->delete();
+            AdminActivityNotifier::notify(SpecialtyActivity::deleted($specialty->id, $label), $currentSchool, $authAdmin);
             return $specialty;
         } catch (AppException $e) {
             throw $e;
@@ -280,6 +296,7 @@ class SpecialtyService
             }
             $specialty->status = "inactive";
             $specialty->save();
+            AdminActivityNotifier::notify(SpecialtyActivity::deactivated($specialty->id, SpecialtyActivity::label($specialty)), $currentSchool, $authAdmin);
             return $specialty;
         } catch (ModelNotFoundException $e) {
             throw new AppException(
@@ -317,6 +334,7 @@ class SpecialtyService
             }
             $specialty->status = "active";
             $specialty->save();
+            AdminActivityNotifier::notify(SpecialtyActivity::activated($specialty->id, SpecialtyActivity::label($specialty)), $currentSchool, $authAdmin);
             return $specialty;
         } catch (ModelNotFoundException $e) {
             throw new AppException(
@@ -373,6 +391,9 @@ class SpecialtyService
                 $result[] = $specialty;
             }
             DB::commit();
+            if ($activity = SpecialtyActivity::bulk('updated', array_map(fn($item) => SpecialtyActivity::label($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (ModelNotFoundException $e) {
             DB::rollBack();
@@ -429,6 +450,9 @@ class SpecialtyService
                 $result[] = $specialty;
             }
             DB::commit();
+            if ($activity = SpecialtyActivity::bulk('deactivated', array_map(fn($item) => SpecialtyActivity::label($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (ModelNotFoundException $e) {
             DB::rollBack();
@@ -485,6 +509,9 @@ class SpecialtyService
                 $result[] = $specialty;
             }
             DB::commit();
+            if ($activity = SpecialtyActivity::bulk('activated', array_map(fn($item) => SpecialtyActivity::label($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (ModelNotFoundException $e) {
             DB::rollBack();
@@ -527,10 +554,14 @@ class SpecialtyService
                 }
                 $specialty = Specialty::where("school_branch_id", $currentSchool->id)
                     ->findOrFail($specialtyId);
+                $labels[] = SpecialtyActivity::label($specialty);
                 $specialty->delete();
                 $result[] = $specialty;
             }
             DB::commit();
+            if ($activity = SpecialtyActivity::bulk('deleted', $labels ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (ModelNotFoundException $e) {
             DB::rollBack();

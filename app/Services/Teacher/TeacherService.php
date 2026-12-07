@@ -2,6 +2,9 @@
 
 namespace App\Services\Teacher;
 
+use App\Notifications\AdminActivity\Messages\TeacherActivity;
+use App\Services\Notification\AdminActivityNotifier;
+use App\Notifications\AdminActivity\AdminActivity;
 use App\Models\Specialty;
 use App\Models\Teacher;
 use App\Notifications\SpecialtyAssignedToTeacher;
@@ -23,6 +26,7 @@ class TeacherService
         $teacher = Teacher::where("school_branch_id", $currentSchool->id)
             ->findOrFail($teacherId);
         $teacher->delete();
+        AdminActivityNotifier::notify(TeacherActivity::deleted($teacher->id, AdminActivity::personName($teacher)), $currentSchool, $authAdmin);
         return $teacher;
     }
     /**
@@ -35,7 +39,8 @@ class TeacherService
         $teacher = Teacher::where("school_branch_id", $currentSchool->id)
             ->findOrFail($teacherId);
 
-        return DB::transaction(function () use ($teacher, $data, $currentSchool) {
+        $oldName = AdminActivity::personName($teacher);
+        $updated = DB::transaction(function () use ($teacher, $data, $currentSchool) {
             // Required details are only changed to a value; phone and address may be cleared.
             $details = collect($data)
                 ->only(['first_name', 'last_name', 'name', 'email', 'gender_id', 'phone', 'address'])
@@ -68,6 +73,8 @@ class TeacherService
 
             return $teacher->fresh(['levels', 'qualifications']);
         });
+        AdminActivityNotifier::notify(TeacherActivity::updated($updated->id, AdminActivity::personName($updated), array_keys($data), $oldName), $currentSchool, $authAdmin);
+        return $updated;
     }
     public function getTeacherSchedule(string $teacherId, $currentSchool)
     {
@@ -176,6 +183,7 @@ class TeacherService
             ->findOrFail($teacherId);
         $teacher->status = "inactive";
         $teacher->save();
+        AdminActivityNotifier::notify(TeacherActivity::deactivated($teacher->id, AdminActivity::personName($teacher)), $currentSchool, $authAdmin);
         return $teacher;
     }
     public function activateTeacher(string $teacherId, object $currentSchool, object $authAdmin)
@@ -184,6 +192,7 @@ class TeacherService
             ->findOrFail($teacherId);
         $teacher->status = "active";
         $teacher->save();
+        AdminActivityNotifier::notify(TeacherActivity::activated($teacher->id, AdminActivity::personName($teacher)), $currentSchool, $authAdmin);
         return $teacher;
     }
     public function bulkDeactivateTeacher(array $teacherIds, object $currentSchool, object $authAdmin)
@@ -199,8 +208,12 @@ class TeacherService
                 $result[] = [
                     $teacher
                 ];
+                $names[] = AdminActivity::personName($teacher);
             }
             DB::commit();
+            if ($activity = TeacherActivity::bulk('deactivated', $names ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -220,8 +233,12 @@ class TeacherService
                 $result[] = [
                     $teacher
                 ];
+                $names[] = AdminActivity::personName($teacher);
             }
             DB::commit();
+            if ($activity = TeacherActivity::bulk('activated', $names ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -240,8 +257,12 @@ class TeacherService
                 $result[] = [
                     $teacher
                 ];
+                $names[] = AdminActivity::personName($teacher);
             }
             DB::commit();
+            if ($activity = TeacherActivity::bulk('deleted', $names ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -268,8 +289,12 @@ class TeacherService
                 $result[] = [
                     $teacher
                 ];
+                $names[] = AdminActivity::personName($teacher);
             }
             DB::commit();
+            if ($activity = TeacherActivity::bulk('updated', $names ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();

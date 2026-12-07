@@ -2,6 +2,8 @@
 
 namespace App\Services\Parent;
 
+use App\Notifications\AdminActivity\Messages\ParentActivity;
+use App\Services\Notification\AdminActivityNotifier;
 use App\Models\Parents;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +21,7 @@ class ParentService
             "preferred_language" => $payload['preferred_language'],
             "preferred_contact_method" => $payload["preferred_contact_method"]
         ]);
+        AdminActivityNotifier::notify(ParentActivity::created($parent->id, $parent->name), $currentSchool, $authAdmin);
         return $parent;
     }
     public function getAllParents(object $currentSchool)
@@ -35,6 +38,7 @@ class ParentService
             return ApiResponseService::error("Parent Not Found", null, 404);
         }
         $parentExist->delete();
+        AdminActivityNotifier::notify(ParentActivity::deleted($parentExist->id, $parentExist->name), $currentSchool, $authAdmin);
         return $parentExist;
     }
 
@@ -49,8 +53,12 @@ class ParentService
                 $result[] = [
                     $parent
                 ];
+                $names[] = $parent->name;
             }
             DB::commit();
+            if ($activity = ParentActivity::bulk('deleted', $names ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -65,7 +73,9 @@ class ParentService
             return ApiResponseService::error("Parent Not Found", null, 404);
         }
         $filterData = array_filter($payload);
+        $oldName = $parentExist->name;
         $parentExist->update($filterData);
+        AdminActivityNotifier::notify(ParentActivity::updated($parentExist->id, $parentExist->name, array_keys($filterData), $oldName), $currentSchool, $authAdmin);
         return $parentExist;
     }
 
@@ -81,6 +91,9 @@ class ParentService
                 $result[] = $parent;
             }
             DB::commit();
+            if ($activity = ParentActivity::bulk('updated', array_map(fn($item) => $item->name, $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();

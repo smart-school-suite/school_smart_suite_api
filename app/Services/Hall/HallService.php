@@ -2,6 +2,8 @@
 
 namespace App\Services\Hall;
 
+use App\Notifications\AdminActivity\Messages\HallActivity;
+use App\Services\Notification\AdminActivityNotifier;
 use App\Exceptions\AppException;
 use App\Models\Hall;
 use App\Events\Actions\AdminActionEvent;
@@ -42,7 +44,7 @@ class HallService
             $hall->types()->sync($syncData);
         }
 
-
+        AdminActivityNotifier::notify(HallActivity::created($hall->id, $hall->name), $currentSchool, $authAdmin);
         return $hall;
     }
     public function updateHall($currentSchool, $updateData, $hallId, $authAdmin)
@@ -92,9 +94,9 @@ class HallService
             ->filter(fn($value) => !is_null($value))
             ->toArray();
 
+        $oldName = $hall->name;
         $hall->update($filteredUpdateData);
-
-
+        AdminActivityNotifier::notify(HallActivity::updated($hall->id, $hall->name, array_keys($filteredUpdateData), $oldName), $currentSchool, $authAdmin);
         return $hall;
     }
     public function deleteHall($currentSchool, $hallId, $authAdmin)
@@ -112,6 +114,7 @@ class HallService
         }
 
         $hall->delete();
+        AdminActivityNotifier::notify(HallActivity::deleted($hall->id, $hall->name), $currentSchool, $authAdmin);
         return $hall;
     }
     public function getAllHalls($currentSchool)
@@ -154,6 +157,7 @@ class HallService
 
         $hall->status = 'available';
         $hall->save();
+        AdminActivityNotifier::notify(HallActivity::activated($hall->id, $hall->name), $currentSchool, $authAdmin);
         return $hall;
     }
     public function deactivateHall($currentSchool, $hallId, $authAdmin)
@@ -172,6 +176,7 @@ class HallService
 
         $hall->status = 'unavailable';
         $hall->save();
+        AdminActivityNotifier::notify(HallActivity::deactivated($hall->id, $hall->name), $currentSchool, $authAdmin);
         return $hall;
     }
     public function getHallDetails($currentSchool, $hallId)
@@ -202,18 +207,29 @@ class HallService
                 $hall->delete();
             }
         });
+        if ($activity = HallActivity::bulk('deleted', $halls->pluck('name')->all())) {
+            AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+        }
 
         return $halls;
     }
 
     public function bulkActivateHall($currentSchool, array $hallIds, $authAdmin)
     {
-        return $this->bulkSetHallStatus($currentSchool, $hallIds, 'available', 'activate');
+        $halls = $this->bulkSetHallStatus($currentSchool, $hallIds, 'available', 'activate');
+        if ($activity = HallActivity::bulk('activated', $halls->pluck('name')->all())) {
+            AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+        }
+        return $halls;
     }
 
     public function bulkDeactivateHall($currentSchool, array $hallIds, $authAdmin)
     {
-        return $this->bulkSetHallStatus($currentSchool, $hallIds, 'unavailable', 'deactivate');
+        $halls = $this->bulkSetHallStatus($currentSchool, $hallIds, 'unavailable', 'deactivate');
+        if ($activity = HallActivity::bulk('deactivated', $halls->pluck('name')->all())) {
+            AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+        }
+        return $halls;
     }
 
     public function bulkUpdateHall($currentSchool, array $updateDataList, $authAdmin)
@@ -255,7 +271,7 @@ class HallService
             }
         }
 
-        return DB::transaction(function () use ($halls, $updateDataList, $currentSchool) {
+        $result = DB::transaction(function () use ($halls, $updateDataList, $currentSchool) {
             $result = [];
             foreach ($updateDataList as $updateData) {
                 $hall = $halls[$updateData['hall_id']];
@@ -285,6 +301,11 @@ class HallService
             }
             return $result;
         });
+        if ($activity = HallActivity::bulk('updated', array_map(fn($hall) => $hall->name, $result))) {
+            AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+        }
+
+        return $result;
     }
 
     private function bulkSetHallStatus($currentSchool, array $hallIds, string $status, string $action)

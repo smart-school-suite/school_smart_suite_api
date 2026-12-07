@@ -2,6 +2,9 @@
 
 namespace App\Services\Auth\Student;
 
+use App\Notifications\AdminActivity\Messages\StudentActivity;
+use App\Services\Notification\AdminActivityNotifier;
+use App\Notifications\AdminActivity\Messages\SpecialtyActivity;
 use App\Models\Specialty;
 use App\Models\Student;
 use App\Events\Student\StudentRegistered;
@@ -85,6 +88,12 @@ class CreateStudentService
             StudentRegistered::dispatch($student);
 
             DB::commit();
+
+            AdminActivityNotifier::notify(
+                StudentActivity::registered($student->id, $student->name, SpecialtyActivity::label($specialty)),
+                $currentSchool,
+                $authAdmin
+            );
 
             return $student;
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {

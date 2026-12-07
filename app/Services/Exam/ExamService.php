@@ -2,6 +2,8 @@
 
 namespace App\Services\Exam;
 
+use App\Notifications\AdminActivity\Messages\ExamActivity;
+use App\Services\Notification\AdminActivityNotifier;
 use App\Jobs\Exam\CreateExamCandidateJob;
 use App\Jobs\ExamJointCourse\CreateExamJointCourseJob;
 use App\Models\Exam\Exam;
@@ -29,6 +31,9 @@ use App\Models\StudentResults;
 
 class ExamService
 {
+    /** Set while bulkUpdateExam runs, so it sends one notification instead of one per exam. */
+    private bool $updatingInBulk = false;
+
     /**
      * Creates an exam for a school semester: the academic year is the
      * semester's and the exam type one of its (see ExamCreationPolicy).
@@ -86,6 +91,8 @@ class ExamService
             $exam->setAttribute('auto_creation_skipped', $auto['skipped']);
             $exam->setAttribute('grade_scale_attachment', $auto['grade_scale']);
 
+            AdminActivityNotifier::notify(ExamActivity::createdWithCopies($exam, $auto['created']), $currentSchool, $authAdmin);
+
             return $exam;
         } catch (AppException $e) {
             throw $e;
@@ -129,10 +136,12 @@ class ExamService
                 );
             }
 
+            $label = ExamActivity::label($exam);
             DB::transaction(function () use ($exam, $examId, $currentSchool) {
                 $this->deleteExamCandidate($examId, $currentSchool);
                 $exam->delete();
             });
+            AdminActivityNotifier::notify(ExamActivity::deleted($exam->id, $label), $currentSchool, $authAdmin);
             return $exam;
         } catch (AppException $e) {
             throw $e;
@@ -287,12 +296,16 @@ class ExamService
                 $exam = Exam::where("school_branch_id", $currentSchool->id)
                     ->findOrFail($examId);
                 $specialtyIds[] = $exam->specialty_id;
+                $labels[] = ExamActivity::label($exam);
                 $this->deleteExamCandidate($examId, $currentSchool);
                 $exam->delete();
                 $deletedExams[] = $exam;
             }
 
             DB::commit();
+            if ($activity = ExamActivity::bulk('deleted', $labels ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $deletedExams;
         } catch (AppException $e) {
             DB::rollBack();
@@ -466,12 +479,16 @@ class ExamService
                 CreateExamJointCourseJob::dispatch($exam->id, $currentSchool->id)->afterCommit();
             }
 
-            return $exam->fresh([
+            $updated = $exam->fresh([
                 'examType.semesters',
                 'schoolYear.specialty.level',
                 'schoolYear.systemAcademicYear',
                 'examGradeScale',
             ]);
+            if (!$this->updatingInBulk) {
+                AdminActivityNotifier::notify(ExamActivity::updated($updated->id, ExamActivity::label($updated), array_keys($data)), $currentSchool, $authAdmin);
+            }
+            return $updated;
         } catch (AppException $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -564,6 +581,20 @@ class ExamService
     {
         // Each exam goes through the same rules as a single update (date order, CA-combined
         // max scores, type/year change checks); any failure rolls the whole batch back.
+        $this->updatingInBulk = true;
+        try {
+            $result = $this->bulkUpdateExamsInTransaction($examUpdateList, $currentSchool, $authAdmin);
+        } finally {
+            $this->updatingInBulk = false;
+        }
+        if ($activity = ExamActivity::bulk('updated', array_map(fn($exam) => ExamActivity::label($exam), $result))) {
+            AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+        }
+        return $result;
+    }
+
+    private function bulkUpdateExamsInTransaction(array $examUpdateList, object $currentSchool, ?object $authAdmin): array
+    {
         return DB::transaction(function () use ($examUpdateList, $currentSchool, $authAdmin) {
             $result = [];
             foreach ($examUpdateList as $examUpdate) {

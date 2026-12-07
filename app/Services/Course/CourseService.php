@@ -2,6 +2,8 @@
 
 namespace App\Services\Course;
 
+use App\Notifications\AdminActivity\Messages\CourseActivity;
+use App\Services\Notification\AdminActivityNotifier;
 use App\Exceptions\AppException;
 use App\Models\Courses;
 use App\Models\SchoolSemester;
@@ -60,6 +62,7 @@ class CourseService
                 ]
             ]);
         }
+        AdminActivityNotifier::notify(CourseActivity::created($course->id, CourseActivity::label($course)), $currentSchool, $authAdmin);
         return $course;
     }
     public function deleteCourse(string $courseId, object $currentSchool, object $authAdmin)
@@ -75,6 +78,7 @@ class CourseService
             );
         }
         $course->delete();
+        AdminActivityNotifier::notify(CourseActivity::deleted($course->id, CourseActivity::label($course)), $currentSchool, $authAdmin);
         return $course;
     }
     public function bulkDeleteCourse(array $coursesIds, object $currentSchool, object $authAdmin)
@@ -90,6 +94,9 @@ class CourseService
                 $specialtyIds[] = $course->specialty_id;
             }
             DB::commit();
+            if ($activity = CourseActivity::bulk('deleted', array_map(fn($item) => CourseActivity::label($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -154,7 +161,9 @@ class CourseService
             $course->types()->sync($syncData);
         }
 
+        $oldLabel = CourseActivity::label($course);
         $course->update($filteredData);
+        AdminActivityNotifier::notify(CourseActivity::updated($course->id, CourseActivity::label($course), array_keys($filteredData), $oldLabel), $currentSchool, $authAdmin);
         return $course;
     }
     public function bulkUpdateCourse(array $updateCourseList, object $currentSchool, object $authAdmin)
@@ -171,6 +180,9 @@ class CourseService
                 $specialtyIds[] = $course->specialty_id;
             }
             DB::commit();
+            if ($activity = CourseActivity::bulk('updated', array_map(fn($item) => CourseActivity::label($item), $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -296,6 +308,7 @@ class CourseService
         }
         $course->status = "inactive";
         $course->save();
+        AdminActivityNotifier::notify(CourseActivity::deactivated($course->id, CourseActivity::label($course)), $currentSchool, $authAdmin);
 
         return $course;
     }
@@ -312,9 +325,13 @@ class CourseService
                 $result[] = [
                     $course
                 ];
+                $labels[] = CourseActivity::label($course);
                 $specialtyIds[] = $course->specialty_id;
             }
             DB::commit();
+            if ($activity = CourseActivity::bulk('deactivated', $labels ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -347,6 +364,7 @@ class CourseService
         }
         $course->status = "active";
         $course->save();
+        AdminActivityNotifier::notify(CourseActivity::activated($course->id, CourseActivity::label($course)), $currentSchool, $authAdmin);
         return $course;
     }
     public function bulkActivateCourse(array $courseIds, object $currentSchool, object $authAdmin)
@@ -362,9 +380,13 @@ class CourseService
                 $result[] = [
                     $course
                 ];
+                $labels[] = CourseActivity::label($course);
 
             }
             DB::commit();
+            if ($activity = CourseActivity::bulk('activated', $labels ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();

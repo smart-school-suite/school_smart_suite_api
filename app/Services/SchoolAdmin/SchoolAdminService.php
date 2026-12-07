@@ -2,6 +2,9 @@
 
 namespace App\Services\SchoolAdmin;
 
+use App\Notifications\AdminActivity\Messages\SchoolAdminActivity;
+use App\Services\Notification\AdminActivityNotifier;
+use App\Notifications\AdminActivity\AdminActivity;
 use App\Models\Schooladmin;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +22,9 @@ class SchoolAdminService
             return ApiResponseService::error("School Admin Not Found", null, 404);
         }
         $filterData = array_filter($data);
+        $oldName = AdminActivity::personName($SchoolAdminExists);
         $SchoolAdminExists->update($filterData);
+        AdminActivityNotifier::notify(SchoolAdminActivity::updated($SchoolAdminExists->id, AdminActivity::personName($SchoolAdminExists), array_keys($filterData), $oldName), $currentSchool, $authAdmin);
         return $SchoolAdminExists;
     }
 
@@ -30,6 +35,7 @@ class SchoolAdminService
             return ApiResponseService::error("School Admin Not Found", null, 404);
         }
         $SchoolAdminExists->delete();
+        AdminActivityNotifier::notify(SchoolAdminActivity::deleted($SchoolAdminExists->id, AdminActivity::personName($SchoolAdminExists)), $currentSchool, $authAdmin);
         return $SchoolAdminExists;
     }
 
@@ -103,6 +109,7 @@ class SchoolAdminService
             ->findOrFail($schoolAdminId);
         $schoolAdmin->status = 'inactive';
         $schoolAdmin->save();
+        AdminActivityNotifier::notify(SchoolAdminActivity::deactivated($schoolAdmin->id, AdminActivity::personName($schoolAdmin)), $currentSchool, $authAdmin);
         return $schoolAdmin;
     }
 
@@ -112,6 +119,7 @@ class SchoolAdminService
             ->findOrFail($schoolAdminId);
         $schoolAdmin->status = "active";
         $schoolAdmin->save();
+        AdminActivityNotifier::notify(SchoolAdminActivity::activated($schoolAdmin->id, AdminActivity::personName($schoolAdmin)), $currentSchool, $authAdmin);
         return $schoolAdmin;
     }
 
@@ -139,6 +147,9 @@ class SchoolAdminService
             }
 
             DB::commit();
+            if ($activity = SchoolAdminActivity::bulk('updated', array_column($updateSchoolAdmin, 'admin_name'))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $updateSchoolAdmin;
         } catch (Exception $e) {
             DB::rollBack();
@@ -163,6 +174,9 @@ class SchoolAdminService
             }
 
             DB::commit();
+            if ($activity = SchoolAdminActivity::bulk('deleted', array_column($deletedSchoolAdmin, 'school_admin_name'))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $deletedSchoolAdmin;
         } catch (Exception $e) {
             DB::rollBack();
@@ -187,6 +201,9 @@ class SchoolAdminService
                 ];
             }
             DB::commit();
+            if ($activity = SchoolAdminActivity::bulk('deactivated', array_column($result, 'school_admin_name'))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -211,6 +228,9 @@ class SchoolAdminService
                 ];
             }
             DB::commit();
+            if ($activity = SchoolAdminActivity::bulk('activated', array_column($result, 'school_admin_name'))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();

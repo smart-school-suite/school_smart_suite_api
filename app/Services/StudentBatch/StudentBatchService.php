@@ -2,6 +2,8 @@
 
 namespace App\Services\StudentBatch;
 
+use App\Notifications\AdminActivity\Messages\StudentBatchActivity;
+use App\Services\Notification\AdminActivityNotifier;
 use App\Exceptions\AppException;
 use App\Models\Studentbatch;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +38,7 @@ class StudentBatchService
         $newBatch->description = $data["description"];
         $newBatch->school_branch_id = $currentSchool->id;
         $newBatch->save();
+        AdminActivityNotifier::notify(StudentBatchActivity::created($newBatch->id, $newBatch->name), $currentSchool, $authAdmin);
         return $newBatch;
     }
 
@@ -46,7 +49,9 @@ class StudentBatchService
             return ApiResponseService::error("Student Batch Not Found", null, 404);
         }
         $filteredData = array_filter($data);
+        $oldName = $studentBatch->name;
         $studentBatch->update($filteredData);
+        AdminActivityNotifier::notify(StudentBatchActivity::updated($studentBatch->id, $studentBatch->name, array_keys($filteredData), $oldName), $currentSchool, $authAdmin);
         return $studentBatch;
     }
 
@@ -62,8 +67,12 @@ class StudentBatchService
                 $result[] = [
                     $studentBatch
                 ];
+                $names[] = $studentBatch->name;
             }
             DB::commit();
+            if ($activity = StudentBatchActivity::bulk('updated', $names ?? [])) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -78,6 +87,7 @@ class StudentBatchService
             return ApiResponseService::error("Student Batch Not Found", null, 404);
         }
         $studentBatch->delete();
+        AdminActivityNotifier::notify(StudentBatchActivity::deleted($studentBatch->id, $studentBatch->name), $currentSchool, $authAdmin);
         return $studentBatch;
     }
 
@@ -92,6 +102,9 @@ class StudentBatchService
                 $result[] = $studentBatch;
             }
             DB::commit();
+            if ($activity = StudentBatchActivity::bulk('deleted', array_map(fn($item) => $item->name, $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -109,6 +122,7 @@ class StudentBatchService
         $studentBatch = Studentbatch::where("school_branch_id", $currentSchool->id)->findOrFail($batchId);
         $studentBatch->status = "inactive";
         $studentBatch->save();
+        AdminActivityNotifier::notify(StudentBatchActivity::deactivated($studentBatch->id, $studentBatch->name), $currentSchool, $authAdmin);
         return $studentBatch;
     }
 
@@ -124,6 +138,9 @@ class StudentBatchService
                 $result[] = $studentBatch;
             }
             DB::commit();
+            if ($activity = StudentBatchActivity::bulk('deactivated', array_map(fn($item) => $item->name, $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
@@ -136,6 +153,7 @@ class StudentBatchService
         $studentBatch = Studentbatch::where("school_branch_id", $currentSchool->id)->findOrFail($batchId);
         $studentBatch->status = "active";
         $studentBatch->save();
+        AdminActivityNotifier::notify(StudentBatchActivity::activated($studentBatch->id, $studentBatch->name), $currentSchool, $authAdmin);
         return $studentBatch;
     }
 
@@ -151,6 +169,9 @@ class StudentBatchService
                 $result[] = $studentBatch;
             }
             DB::commit();
+            if ($activity = StudentBatchActivity::bulk('activated', array_map(fn($item) => $item->name, $result))) {
+                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+            }
             return $result;
         } catch (Exception $e) {
             DB::rollBack();
