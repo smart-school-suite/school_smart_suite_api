@@ -2,6 +2,7 @@
 
 namespace App\Jobs\SemesterTimetable\Concerns;
 
+use App\Models\SemesterTimetable\SemesterTimetableError;
 use App\Models\SemesterTimetable\SemesterTimetableVersion;
 
 trait TracksVersionStatus
@@ -16,6 +17,15 @@ trait TracksVersionStatus
 
         $version ??= SemesterTimetableVersion::createNext($this->currentSchool->id, $schoolSemesterId, SemesterTimetableVersion::STATUS_GENERATING);
         $version->update(['scheduler_status' => SemesterTimetableVersion::STATUS_GENERATING]);
+
+        // Problems stored by an earlier run of this version no longer apply.
+        try {
+            SemesterTimetableError::where('school_branch_id', $this->currentSchool->id)
+                ->where('timetable_version_id', $version->id)
+                ->delete();
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
 
         return $this->versionId = $version->id;
     }

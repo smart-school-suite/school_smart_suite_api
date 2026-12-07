@@ -141,7 +141,8 @@ class SemesterTimetableService
     {
         $errors = SemesterTimetableError::where("timetable_version_id", $versionId)
             ->where("school_branch_id", $currentSchool->id)
+            ->orderBy('created_at', 'desc')
             ->first();
-        return $errors->errors;
+        return $errors?->errors ?? [];
     }
 }
