@@ -2,20 +2,18 @@
 
 namespace App\Constant\Authorization\Permissions\Semester;
 
-class SchoolSemesterPermissions
-{
-    public const CREATE = "school_semester.create";
-    public const DELETE = "school_semester.delete";
-    public const UPDATE = "school_semester.update";
-    public const VIEW = "school_semester.view";
+use App\Constant\Authorization\Permissions\PermissionGroup;
+use App\Constant\Authorization\Permissions\PermissionModules;
 
-    public static function all(): array
-    {
-        return [
-            self::CREATE,
-            self::DELETE,
-            self::UPDATE,
-            self::VIEW
-        ];
-    }
+final class SchoolSemesterPermissions extends PermissionGroup
+{
+    protected const RESOURCE = 'school_semester';
+    protected const LABEL = 'School Semesters';
+    protected const MODULE = PermissionModules::ACADEMICS;
+    protected const DESCRIPTION = 'Semesters the school runs within each academic year.';
+
+    public const VIEW = 'school_semester.view';
+    public const CREATE = 'school_semester.create';
+    public const UPDATE = 'school_semester.update';
+    public const DELETE = 'school_semester.delete';
 }

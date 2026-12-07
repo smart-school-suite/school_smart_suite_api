@@ -15,7 +15,6 @@ class DatabaseSeeder extends Seeder
         $this->call(FeatureSeeder::class);
         $this->call(PlanSeeder::class);
         $this->call(LevelTypeSeeder::class);
-        $this->call(PermissionCategorySeeder::class);
         $this->call(RoleSeeder::class);
         $this->call(PermissionSeeder::class);
         $this->call(AssignPermissionToRoles::class);

@@ -2,30 +2,18 @@
 
 namespace App\Constant\Authorization\Permissions\Student;
 
-class StudentPermissions
+use App\Constant\Authorization\Permissions\PermissionGroup;
+use App\Constant\Authorization\Permissions\PermissionModules;
+
+final class StudentPermissions extends PermissionGroup
 {
-    public const CREATE = "student.create";
-    public const VIEW = "student.view";
-    public const UPDATE =  "student.update";
-    public const DELETE = "student.delete";
-    public const DEACTIVATE = "student.deactivate";
-    public const ACTIVATE = "student.activate";
-    public const PROFILE_UPDATE = "student.profile_update";
-    public const AVATAR_DELETE = "student.avatar_delete";
-    public const AVATAR_UPLOAD = "student.avatar_upload";
-    public const CHANGE_PASSWORD = "student.change_password";
-    public static function all(): array
-    {
-        return [
-            self::CREATE,
-            self::UPDATE,
-            self::DELETE,
-            self::ACTIVATE,
-            self::DEACTIVATE,
-            self::PROFILE_UPDATE,
-            self::AVATAR_UPLOAD,
-            self::AVATAR_DELETE,
-            self::CHANGE_PASSWORD
-        ];
-    }
+    protected const RESOURCE = 'student';
+    protected const LABEL = 'Students';
+    protected const MODULE = PermissionModules::PEOPLE;
+    protected const DESCRIPTION = 'Student records: admissions, profiles, status changes, dropouts and imports.';
+
+    public const VIEW = 'student.view';
+    public const CREATE = 'student.create';
+    public const UPDATE = 'student.update';
+    public const DELETE = 'student.delete';
 }

@@ -11,12 +11,13 @@ class PermissionCategory extends Model
     use HasFactory, GeneratesUuid;
 
     protected $fillable = [
+        'key',
         'title',
         'status',
         'description'
     ];
 
-    public $incrementing = 'false';
+    public $incrementing = false;
     public $table = 'permission_categories';
     public $keyType = 'string';
 

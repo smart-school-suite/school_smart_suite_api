@@ -23,6 +23,6 @@ class Permission extends SpatiePermission
         return $this->belongsTo(PermissionCategory::class, 'permission_category_id');
     }
     protected $primaryKey = 'uuid';
-    public $incrementing = 'false';
+    public $incrementing = false;
     protected $keyType = 'string';
 }

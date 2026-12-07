@@ -2,23 +2,18 @@
 
 namespace App\Constant\Authorization\Permissions\Course;
 
-class CoursePermissions
-{
-   public const CREATE = "course.create";
-   public const UPDATE = "course.update";
-   public const DELETE = "course.delete";
-   public const VIEW = "course.view";
-   public const ACTIVATE = "course.activate";
-   public const DEACTIVATE = "course.deactivate";
+use App\Constant\Authorization\Permissions\PermissionGroup;
+use App\Constant\Authorization\Permissions\PermissionModules;
 
-   public static function all(): array {
-       return  [
-           self::CREATE,
-           self::UPDATE,
-           self::DELETE,
-           self::VIEW,
-           self::ACTIVATE,
-           self::DEACTIVATE
-       ];
-   }
+final class CoursePermissions extends PermissionGroup
+{
+    protected const RESOURCE = 'course';
+    protected const LABEL = 'Courses';
+    protected const MODULE = PermissionModules::ACADEMICS;
+    protected const DESCRIPTION = 'Courses and their semester and specialty placement.';
+
+    public const VIEW = 'course.view';
+    public const CREATE = 'course.create';
+    public const UPDATE = 'course.update';
+    public const DELETE = 'course.delete';
 }

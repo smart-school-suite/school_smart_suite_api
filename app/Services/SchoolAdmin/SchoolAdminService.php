@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use App\Services\ApiResponseService;
 use App\Services\Helpers\Actor\ActorHelperService;
+use App\Services\RBAC\AccessChangeGuard;
+use App\Exceptions\AppException;
 
 class SchoolAdminService
 {
@@ -18,6 +20,7 @@ class SchoolAdminService
         if (!$SchoolAdminExists) {
             return ApiResponseService::error("School Admin Not Found", null, 404);
         }
+        $this->assertCanManage($authAdmin, $SchoolAdminExists);
         $filterData = array_filter($data);
         $SchoolAdminExists->update($filterData);
         return $SchoolAdminExists;
@@ -29,6 +32,7 @@ class SchoolAdminService
         if (!$SchoolAdminExists) {
             return ApiResponseService::error("School Admin Not Found", null, 404);
         }
+        $this->assertCanManage($authAdmin, $SchoolAdminExists);
         $SchoolAdminExists->delete();
         return $SchoolAdminExists;
     }
@@ -49,7 +53,14 @@ class SchoolAdminService
             "profile_picture" => $admin->currentAvatar?->object_key ?? null,
             "profile_picture_url" => $admin->currentAvatar?->url,
             "status" => $admin->status ?? null,
-            'role' => $admin->roles->first()?->name ?? 'No Role',
+            'role' => $admin->roles->first()
+                ? ($admin->roles->first()->is_system ? $admin->roles->first()->name : $admin->roles->first()->label())
+                : 'No Role',
+            'roles' => $admin->roles->map(fn ($role) => [
+                'id' => $role->uuid,
+                'name' => $role->label(),
+                'is_system' => (bool) $role->is_system,
+            ])->values(),
             "gender" => $admin->gender->name ?? null,
             "created_at" => $admin->created_at ?? null,
             "updated_at" => $admin->updated_at ?? null,
@@ -101,6 +112,7 @@ class SchoolAdminService
     {
         $schoolAdmin = Schooladmin::where("school_branch_id", $currentSchool->id)
             ->findOrFail($schoolAdminId);
+        $this->assertCanManage($authAdmin, $schoolAdmin);
         $schoolAdmin->status = 'inactive';
         $schoolAdmin->save();
         return $schoolAdmin;
@@ -124,6 +136,7 @@ class SchoolAdminService
                 $admin = Schooladmin::where("school_branch_id", $currentSchool->id)
                     ->find($schoolAdmin['id']);
                 if ($admin) {
+                    $this->assertCanManage($authAdmin, $admin);
                     $updateData = array_filter($schoolAdmin, function ($value) {
                         return $value !== null && $value !== '';
                     });
@@ -155,6 +168,7 @@ class SchoolAdminService
             foreach ($deleteAdminList as $adminData) {
                 $schoolAdmin = Schooladmin::where("school_branch_id", $currentSchool->id)
                     ->find($adminData['school_admin_id']);
+                $this->assertCanManage($authAdmin, $schoolAdmin);
                 $schoolAdmin->delete();
                 $deletedSchoolAdmin[] = [
                     "school_admin_name" => $schoolAdmin->name,
@@ -178,6 +192,7 @@ class SchoolAdminService
             foreach ($schoolAdminList as $schoolAdminData) {
                 $schoolAdmin = Schooladmin::where("school_branch_id", $currentSchool->id)
                     ->find($schoolAdminData['school_admin_id']);
+                $this->assertCanManage($authAdmin, $schoolAdmin);
                 $schoolAdmin->status = "inactive";
                 $schoolAdmin->save();
                 $result[] = [
@@ -215,6 +230,26 @@ class SchoolAdminService
         } catch (Exception $e) {
             DB::rollBack();
             throw $e;
+        }
+    }
+
+    /**
+     * Only a super admin edits, deactivates or deletes a super admin, so an
+     * ordinary administrator cannot lock the super admin out.
+     */
+    private function assertCanManage(?object $authAdmin, ?Schooladmin $target): void
+    {
+        if ($target === null || $authAdmin === null || !$authAdmin instanceof Schooladmin) {
+            return;
+        }
+        $guard = app(AccessChangeGuard::class);
+        if ($guard->isSuperAdmin($target) && !$guard->isSuperAdmin($authAdmin)) {
+            throw new AppException(
+                'Only a super admin can change or remove a super admin account.',
+                403,
+                'Not Allowed',
+                "A super admin's account can only be edited, deactivated or deleted by another super admin."
+            );
         }
     }
 }

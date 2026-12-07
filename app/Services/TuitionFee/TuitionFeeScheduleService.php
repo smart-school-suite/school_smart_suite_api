@@ -2,6 +2,7 @@
 
 namespace App\Services\TuitionFee;
 
+use App\Constant\Authorization\Permissions\TuitionFee\FeeSchedulePermissions;
 use App\Models\FeeSchedule;
 use App\Models\Student;
 use App\Models\TuitionFees;
@@ -165,7 +166,7 @@ class TuitionFeeScheduleService
         $feeSchedule->delete();
         AdminActionEvent::dispatch(
             [
-                "permissions" =>  ["schoolAdmin.feeSchedule.delete"],
+                "permissions" =>  [FeeSchedulePermissions::DELETE],
                 "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                 "schoolBranch" =>  $currentSchool->id,
                 "feature" => "tuitionFeeScheduleManagement",

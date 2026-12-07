@@ -2,23 +2,18 @@
 
 namespace App\Constant\Authorization\Permissions\AdditionalFee;
 
-class AdditionalFeeCategoryPermissions
+use App\Constant\Authorization\Permissions\PermissionGroup;
+use App\Constant\Authorization\Permissions\PermissionModules;
+
+final class AdditionalFeeCategoryPermissions extends PermissionGroup
 {
-    public const CREATE = "additional_fee_category.create";
-    public const DELETE = "additional_fee_category.delete";
-    public const UPDATE =  "additional_fee_category.update";
-    public const VIEW = "additional_fee_category.view";
-    public const DEACTIVATE = "additional_fee_category.deactivate";
-    public const ACTIVATE = "additional_fee_category.activate";
-    public static function all(): array
-    {
-        return [
-            self::CREATE,
-            self::DELETE,
-            self::UPDATE,
-            self::VIEW,
-            self::DEACTIVATE,
-            self::ACTIVATE
-        ];
-    }
+    protected const RESOURCE = 'additional_fee_category';
+    protected const LABEL = 'Additional Fee Categories';
+    protected const MODULE = PermissionModules::FINANCE;
+    protected const DESCRIPTION = 'Categories additional fees are grouped under.';
+
+    public const VIEW = 'additional_fee_category.view';
+    public const CREATE = 'additional_fee_category.create';
+    public const UPDATE = 'additional_fee_category.update';
+    public const DELETE = 'additional_fee_category.delete';
 }

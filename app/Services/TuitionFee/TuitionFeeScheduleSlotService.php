@@ -2,6 +2,7 @@
 
 namespace App\Services\TuitionFee;
 
+use App\Constant\Authorization\Permissions\TuitionFee\FeeSchedulePermissions;
 use App\Events\Actions\AdminActionEvent;
 use App\Events\Actions\StudentActionEvent;
 use App\Exceptions\AppException;
@@ -65,7 +66,7 @@ class TuitionFeeScheduleSlotService
         SendAdminFeeScheduleNotificationJob::dispatch($currentSchool->id, $scheduleData);
         SendFeeScheduleNotificationJob::dispatch($currentSchool->id, $specialty->id, $scheduleData);
 
-        $this->dispatchActionEvents($currentSchool, $feeSchedule, $authAdmin, 'created', 'schoolAdmin.feeScheduleSlots.create', 'tuitionFeeScheduleCreate');
+        $this->dispatchActionEvents($currentSchool, $feeSchedule, $authAdmin, 'created', FeeSchedulePermissions::UPDATE, 'tuitionFeeScheduleCreate');
 
         return true;
     }
@@ -117,7 +118,7 @@ class TuitionFeeScheduleSlotService
             }
         });
 
-        $this->dispatchActionEvents($currentSchool, $feeSchedule, $authAdmin, 'updated', 'schoolAdmin.feeScheduleSlot.update', 'tuitionFeeScheduleUpdate');
+        $this->dispatchActionEvents($currentSchool, $feeSchedule, $authAdmin, 'updated', FeeSchedulePermissions::UPDATE, 'tuitionFeeScheduleUpdate');
 
         return true;
     }

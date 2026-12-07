@@ -2,24 +2,18 @@
 
 namespace App\Constant\Authorization\Permissions\Department;
 
-class DepartmentPermissions
-{
-    public const CREATE = "department.create";
-    public const DELETE = "department.delete";
-    public const VIEW = "department.view";
-    public const UPDATE = "department.update";
-    public const DEACTIVATE = "department.deactivate";
-    public const ACTIVATE = "department.activate";
+use App\Constant\Authorization\Permissions\PermissionGroup;
+use App\Constant\Authorization\Permissions\PermissionModules;
 
-    public static function all(): array
-    {
-        return [
-            self::CREATE,
-            self::DELETE,
-            self::UPDATE,
-            self::VIEW,
-            self::DEACTIVATE,
-            self::ACTIVATE
-        ];
-    }
+final class DepartmentPermissions extends PermissionGroup
+{
+    protected const RESOURCE = 'department';
+    protected const LABEL = 'Departments';
+    protected const MODULE = PermissionModules::ACADEMICS;
+    protected const DESCRIPTION = 'Academic departments.';
+
+    public const VIEW = 'department.view';
+    public const CREATE = 'department.create';
+    public const UPDATE = 'department.update';
+    public const DELETE = 'department.delete';
 }

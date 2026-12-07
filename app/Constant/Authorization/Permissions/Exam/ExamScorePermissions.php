@@ -2,15 +2,21 @@
 
 namespace App\Constant\Authorization\Permissions\Exam;
 
-class ExamScorePermissions
+use App\Constant\Authorization\Permissions\PermissionGroup;
+use App\Constant\Authorization\Permissions\PermissionModules;
+
+final class ExamScorePermissions extends PermissionGroup
 {
-    public const CA_VIEW = "ca_score.view";
-    public const EXAM_VIEW = "exam_score.view";
-    public static function all(): array
-    {
-        return [
-            self::CA_VIEW,
-            self::EXAM_VIEW
-        ];
-    }
+    protected const RESOURCE = 'exam_score';
+    protected const LABEL = 'Exam Scores';
+    protected const MODULE = PermissionModules::EXAMS;
+    protected const DESCRIPTION = 'Continuous assessment and exam scores of candidates.';
+    protected const DETAILS = [
+        self::CREATE => ['Enter', 'Enter CA and exam scores.'],
+    ];
+
+    public const VIEW = 'exam_score.view';
+    public const CREATE = 'exam_score.create';
+    public const UPDATE = 'exam_score.update';
+    public const DELETE = 'exam_score.delete';
 }

@@ -2,6 +2,7 @@
 
 namespace App\Services\Announcement;
 
+use App\Constant\Authorization\Permissions\Announcement\AnnouncementPermissions;
 use App\Models\Announcement;
 use App\Models\Announcement\AnnouncementRecipient;
 use App\Models\AnnouncementTag;
@@ -176,7 +177,7 @@ class AnnouncementService
             $annoucement->delete();
             AdminActionEvent::dispatch(
                 [
-                    "permissions" =>  ["schoolAdmin.announcement.delete"],
+                    "permissions" =>  [AnnouncementPermissions::DELETE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" =>  $currentSchool->id,
                     "feature" => "announcementManagement",

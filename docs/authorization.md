@@ -1,0 +1,108 @@
+# Authorization (roles and permissions)
+
+What a school administrator may do is decided by Spatie Laravel Permission,
+on the `schooladmin` guard. Which school's data they reach is decided
+separately, as before: `IdentifyTenant` and the services scope every query to
+the administrator's own branch.
+
+## The pieces
+
+| Piece | Where |
+|---|---|
+| Every permission, as a constant | `app/Constant/Authorization/Permissions/<Area>/<Resource>Permissions.php` |
+| The list of permission groups | `app/Constant/Authorization/PermissionRegistry.php` |
+| System roles and what they hold | `app/Constant/Authorization/SystemRoles.php` |
+| Old `schoolAdmin.*` names and their replacements | `app/Constant/Authorization/LegacyPermissionMap.php` |
+| Route checks | `App\Support\Authorization\AdminCan` |
+| Super admin | `Gate::before` in `AppServiceProvider` |
+
+An administrator's permissions are those of their roles plus those granted to
+them directly. There are no "deny" permissions. Revoking a direct permission
+keeps the same permission from a role; removing a role keeps direct
+permissions.
+
+- **schoolSuperAdmin** passes every check. It holds no stored permissions.
+- **schoolAdmin** holds every permission except role, administrator-access,
+  administrator-account and school/branch management.
+- **Custom roles** belong to one branch (`roles.school_branch_id`). Their
+  Spatie name is internal (`branch:<id>:<uuid>`); the name the school chose is
+  `display_name`. System roles (`is_system`) cannot be edited or deleted.
+
+## Protecting a route
+
+Every route behind `auth:sanctum` must state who may call it.
+`RoutePermissionCoverageTest` fails otherwise.
+
+```php
+use App\Support\Authorization\AdminCan;
+use App\Constant\Authorization\Permissions\Student\StudentPermissions;
+
+Route::get('/', [StudentController::class, 'getStudents'])
+    ->middleware(AdminCan::of(StudentPermissions::VIEW));
+```
+
+- `AdminCan::of(A, B)`: a school administrator needs A or B. Teachers and
+  students pass through to the controller unchanged, as before.
+- `AdminCan::only(A)`: the same, and nobody but a school administrator may call it.
+- `AdminCan::anyone()`: any signed-in user, such as for their own account or notifications.
+- `AdminCan::platform()`: SSS platform administrators only.
+
+Use the permission for the business capability, not the URL. For example,
+every way of changing a student uses `student.update`.
+
+## Adding a permission
+
+1. Add a constant to the resource's group class. Add a `DETAILS` entry for it,
+   with its label and description.
+2. For a new resource, create a group class and add it to
+   `PermissionRegistry::GROUPS`.
+3. Deploy. `PermissionSeeder` creates the permission. The `schoolAdmin` role
+   gets it unless it is listed in `SystemRoles::SCHOOL_ADMIN_EXCLUDED`.
+
+Never rename a permission that is already deployed. Add the old name to
+`LegacyPermissionMap`, and the sync moves every role and grant to the new one.
+
+## Sync
+
+```bash
+php artisan permissions:sync          # what PermissionSeeder runs on every deploy
+php artisan permissions:sync --prune  # also delete permissions the registry no longer has
+```
+
+The sync does the following:
+
+- Creates or updates registry permissions.
+- Moves legacy permissions to their replacements.
+- Marks the system roles and keeps their permissions current.
+- Lists orphaned permissions.
+
+A second run changes nothing. Orphans are deleted only with `--prune`.
+
+## Management API
+
+All of these are for school administrators only, under `api/v1`. Changes are
+recorded in `rbac_audit_logs` (`GET role/audit-log`).
+
+| | |
+|---|---|
+| `GET permission/registry` | every permission, grouped by module and resource |
+| `GET permission/me` | the signed-in administrator's effective permissions |
+| `GET/POST/DELETE role`, `role/{id}` | the branch's roles |
+| `GET/PUT/POST role/{id}/permissions`, `POST role/{id}/permissions/remove` | a role's permissions: replace, add or remove |
+| `GET/POST role/school-admins/{id}`, `POST role/school-admins/{id}/remove` | an administrator's roles |
+| `GET/POST permission/school-admin/{id}`, `POST permission/school-admin/{id}/revoke` | direct permissions |
+| `GET permission/school-admin/{id}/effective` | everything they may do, with each permission's source |
+
+The API guards against privilege escalation. An administrator cannot:
+
+- Change their own access.
+- Grant a permission they do not hold.
+- Assign or remove the super admin role, unless they are a super admin.
+- Change a super admin's access, unless they are a super admin.
+- Remove the last super admin of a branch.
+
+## Tests
+
+Feature tests sign in as administrators with no roles, and pass every check
+(`Tests\TestCase::$enforcePermissions`). Tests about access set the flag to
+`true`. See `tests/Feature/Authorization`.

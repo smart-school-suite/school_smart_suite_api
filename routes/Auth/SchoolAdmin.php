@@ -1,4 +1,7 @@
 <?php
+
+use App\Support\Authorization\AdminCan;
+use App\Constant\Authorization\Permissions\SchoolAdmin\SchoolAdminPermissions;
 use Illuminate\Support\Facades\Route;
 use App\Http\Middleware\IdentifyTenant;
 use App\Http\Middleware\LimitSchoolAdmin;
@@ -13,20 +16,26 @@ use App\Http\Controllers\SchoolAdmin\SchoolAdminController;
 
 
 Route::post('/login', [LoginSchoolAdminController::class, 'loginShoolAdmin'])
-    ->name('school-admin.login');
+    ->name('school-admin.login')
+    ->middleware(AdminCan::anyone());
 
 Route::post('/verify-otp', [ValidateOtpController::class, 'verifySchoolAdminOtp'])
-    ->name('school-admin.otp.verify');
+    ->name('school-admin.otp.verify')
+    ->middleware(AdminCan::anyone());
 
 Route::post('/resend-otp', [ValidateOtpController::class, 'requestNewCode'])
-    ->name('school-admin.otp.resend');
+    ->name('school-admin.otp.resend')
+    ->middleware(AdminCan::anyone());
 
 Route::post('/password/reset', [PasswordResetController::class, 'resetSchoolAdminPassword'])
-    ->name('school-admin.password.email');
+    ->name('school-admin.password.email')
+    ->middleware(AdminCan::anyone());
 Route::post('/password/reset/verify-otp', [PasswordResetController::class, 'verifySchoolAdminOtp'])
-    ->name('school-admin.password.verify');
+    ->name('school-admin.password.verify')
+    ->middleware(AdminCan::anyone());
 Route::post('/password/reset/update', [PasswordResetController::class, 'changeShoolAdminPasswordUnAuthenticated'])
-    ->name('school-admin.password.update');
+    ->name('school-admin.password.update')
+    ->middleware(AdminCan::anyone());
 
 Route::post('/register/super-admin', [SchoolAdminController::class, 'createAdminOnSignup'])
     ->name('school-admin.register.super');
@@ -34,15 +43,19 @@ Route::post('/register/super-admin', [SchoolAdminController::class, 'createAdmin
 Route::middleware(['auth:sanctum'])->group(function () {
 
     Route::post('/logout', [LogoutSchoolAdminController::class, 'logoutSchoolAdmin'])
-        ->name('school-admin.logout');
+        ->name('school-admin.logout')
+        ->middleware(AdminCan::anyone());
 
     Route::get('/me', [GetAuthSchoolAdminController::class, 'getAuthSchoolAdmin'])
-        ->name('school-admin.me');
+        ->name('school-admin.me')
+        ->middleware(AdminCan::anyone());
 
     Route::post('/password/change', [ChangePasswordController::class, 'changeSchoolAdminPassword'])
-        ->name('school-admin.password.change');
+        ->name('school-admin.password.change')
+        ->middleware(AdminCan::anyone());
 
     Route::post('/register', [CreatesSchoolAdminController::class, 'createSchoolAdmin'])
         ->middleware([LimitSchoolAdmin::class, IdentifyTenant::class,])
-        ->name('school-admin.register');
+        ->name('school-admin.register')
+        ->middleware(AdminCan::only(SchoolAdminPermissions::CREATE));
 });

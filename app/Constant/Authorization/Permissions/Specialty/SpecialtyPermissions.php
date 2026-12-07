@@ -2,24 +2,18 @@
 
 namespace App\Constant\Authorization\Permissions\Specialty;
 
-class SpecialtyPermissions
-{
-    public const CREATE = "specialty.create";
-    public const DELETE = "specialty.delete";
-    public const VIEW = "specialty.view";
-    public const UPDATE = "specialty.update";
-    public const DEACTIVATE = "specialty.deactivate";
-    public const ACTIVATE = "specialty.activate";
+use App\Constant\Authorization\Permissions\PermissionGroup;
+use App\Constant\Authorization\Permissions\PermissionModules;
 
-    public static function all(): array
-    {
-        return [
-            self::CREATE,
-            self::DELETE,
-            self::UPDATE,
-            self::VIEW,
-            self::DEACTIVATE,
-            self::ACTIVATE
-        ];
-    }
+final class SpecialtyPermissions extends PermissionGroup
+{
+    protected const RESOURCE = 'specialty';
+    protected const LABEL = 'Specialties';
+    protected const MODULE = PermissionModules::ACADEMICS;
+    protected const DESCRIPTION = 'Specialties (programmes) offered by the school.';
+
+    public const VIEW = 'specialty.view';
+    public const CREATE = 'specialty.create';
+    public const UPDATE = 'specialty.update';
+    public const DELETE = 'specialty.delete';
 }

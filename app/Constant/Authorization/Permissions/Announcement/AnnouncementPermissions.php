@@ -2,20 +2,18 @@
 
 namespace App\Constant\Authorization\Permissions\Announcement;
 
-class AnnouncementPermissions
-{
-    public const CREATE = "announcement.create";
-    public const UPDATE = "announcement.update";
-    public const VIEW = "announcement.view";
-    public const DELETE = "announcement.delete";
+use App\Constant\Authorization\Permissions\PermissionGroup;
+use App\Constant\Authorization\Permissions\PermissionModules;
 
-    public static function all(): array
-    {
-        return [
-            self::CREATE,
-            self::UPDATE,
-            self::VIEW,
-            self::DELETE
-        ];
-    }
+final class AnnouncementPermissions extends PermissionGroup
+{
+    protected const RESOURCE = 'announcement';
+    protected const LABEL = 'Announcements';
+    protected const MODULE = PermissionModules::COMMUNICATION;
+    protected const DESCRIPTION = 'Announcements, their audiences and engagement statistics.';
+
+    public const VIEW = 'announcement.view';
+    public const CREATE = 'announcement.create';
+    public const UPDATE = 'announcement.update';
+    public const DELETE = 'announcement.delete';
 }

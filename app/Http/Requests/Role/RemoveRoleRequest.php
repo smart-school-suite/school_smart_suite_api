@@ -6,20 +6,19 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class RemoveRoleRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
+    protected function prepareForValidation(): void
+    {
+        // Older clients sent one role as "role".
+        if (!$this->has('roles') && $this->filled('role')) {
+            $this->merge(['roles' => [$this->input('role')]]);
+        }
+    }
 
-
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
-     */
     public function rules(): array
     {
         return [
-            "role" => "required|string"
+            'roles' => 'required|array|min:1',
+            'roles.*' => 'string|distinct',
         ];
     }
 }

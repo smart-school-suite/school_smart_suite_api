@@ -25,7 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::prefix('api/v1/auth/school-admin')
                 ->group(base_path('routes/Auth/SchoolAdmin.php'));
 
-            Route::prefix('api/v1/school-admin')
+            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/school-admin')
                 ->group(base_path('routes/Notification/SchoolAdminNotification.php'));
 
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/student')
@@ -397,6 +397,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => \Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => \Spatie\Permission\Middleware\PermissionMiddleware::class,
             'role_or_permission' => \Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
+            \App\Http\Middleware\Authorization\AuthorizeAdminPermission::ALIAS => \App\Http\Middleware\Authorization\AuthorizeAdminPermission::class,
+            \App\Http\Middleware\Authorization\AuthorizePlatformAdmin::ALIAS => \App\Http\Middleware\Authorization\AuthorizePlatformAdmin::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

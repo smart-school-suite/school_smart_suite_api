@@ -2,16 +2,17 @@
 
 namespace App\Constant\Authorization\Permissions\Resit;
 
-class ResitPermissions
-{
-    public const VIEW = "resit.view";
-    public const DELETE = "resit.delete";
+use App\Constant\Authorization\Permissions\PermissionGroup;
+use App\Constant\Authorization\Permissions\PermissionModules;
 
-    public static function all(): array
-    {
-        return [
-            self::VIEW,
-            self::DELETE
-        ];
-    }
+final class ResitPermissions extends PermissionGroup
+{
+    protected const RESOURCE = 'resit';
+    protected const LABEL = 'Resits';
+    protected const MODULE = PermissionModules::EXAMS;
+    protected const DESCRIPTION = 'Resit exams, resit candidates and the resits students carry.';
+
+    public const VIEW = 'resit.view';
+    public const UPDATE = 'resit.update';
+    public const DELETE = 'resit.delete';
 }

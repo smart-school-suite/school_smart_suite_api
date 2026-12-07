@@ -2,6 +2,7 @@
 
 namespace App\Services\ExamTimetable;
 
+use App\Constant\Authorization\Permissions\Exam\ExamTimetablePermissions;
 use App\Exceptions\AppException;
 use App\Jobs\NotificationJobs\SendAdminExamTimetableAvailableNotificationJob;
 use App\Jobs\NotificationJobs\SendExamTimetableAvailableNotificationJob;
@@ -80,7 +81,7 @@ class ExamTimetableService
             );
             AdminActionEvent::dispatch(
                 [
-                    "permissions" => ["schoolAdmin.exam.timetable.create"],
+                    "permissions" => [ExamTimetablePermissions::CREATE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" => $currentSchool->id,
                     "feature" => "examTimetableManagement",
@@ -147,7 +148,7 @@ class ExamTimetableService
             $examTimeTableEntry->delete();
             AdminActionEvent::dispatch(
                 [
-                    "permissions" => ["schoolAdmin.exam.timetable.delete"],
+                    "permissions" => [ExamTimetablePermissions::DELETE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" => $currentSchool->id,
                     "feature" => "examTimetableManagement",
@@ -346,7 +347,7 @@ class ExamTimetableService
 
             AdminActionEvent::dispatch(
                 [
-                    "permissions" => ["schoolAdmin.exam.timetable.delete"],
+                    "permissions" => [ExamTimetablePermissions::DELETE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" => $currentSchool->id,
                     "feature" => "examTimetableManagement",
@@ -428,7 +429,7 @@ class ExamTimetableService
 
             AdminActionEvent::dispatch(
                 [
-                    "permissions" => ["schoolAdmin.exam.timetable.update"],
+                    "permissions" => [ExamTimetablePermissions::UPDATE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" => $currentSchool->id,
                     "feature" => "examTimetableManagement",

@@ -2,6 +2,7 @@
 
 namespace App\Services\TuitionFee;
 
+use App\Constant\Authorization\Permissions\TuitionFee\TuitionFeePermissions;
 use App\Models\Student;
 use App\Models\TuitionFees;
 use Exception;
@@ -62,7 +63,7 @@ class TuitionFeeService
             $findFeePayment->delete();
             AdminActionEvent::dispatch(
                 [
-                    "permissions" =>  ["schoolAdmin.tuitionFee.delete"],
+                    "permissions" =>  [TuitionFeePermissions::DELETE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" =>  $currentSchool->id,
                     "feature" => "tuitionFeeManagement",

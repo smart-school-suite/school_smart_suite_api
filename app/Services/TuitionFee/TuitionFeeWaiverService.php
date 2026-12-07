@@ -2,6 +2,7 @@
 
 namespace App\Services\TuitionFee;
 
+use App\Constant\Authorization\Permissions\TuitionFee\FeeWaiverPermissions;
 use App\Models\FeeWaiver;
 use Exception;
 use Throwable;
@@ -56,7 +57,7 @@ class TuitionFeeWaiverService
             $feeWaiver->save();
             AdminActionEvent::dispatch(
                 [
-                    "permissions" =>  ["schoolAdmin.feeWaiver.create"],
+                    "permissions" =>  [FeeWaiverPermissions::CREATE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" =>  $currentSchool->id,
                     "feature" => "tuitionFeeWaiverManagement",
@@ -135,7 +136,7 @@ class TuitionFeeWaiverService
             $waiverExists->update($filteredEmptyEntries);
             AdminActionEvent::dispatch(
                 [
-                    "permissions" =>  ["schoolAdmin.feeWaiver.update"],
+                    "permissions" =>  [FeeWaiverPermissions::UPDATE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" =>  $currentSchool->id,
                     "feature" => "tuitionFeeWaiverManagement",
@@ -179,7 +180,7 @@ class TuitionFeeWaiverService
             $waiverExists->delete();
             AdminActionEvent::dispatch(
                 [
-                    "permissions" =>  ["schoolAdmin.feeWaiver.delete"],
+                    "permissions" =>  [FeeWaiverPermissions::DELETE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" =>  $currentSchool->id,
                     "feature" => "tuitionFeeWaiverManagement",

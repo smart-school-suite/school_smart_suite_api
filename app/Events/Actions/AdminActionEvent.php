@@ -27,7 +27,7 @@ class AdminActionEvent implements ShouldBroadcast, ShouldQueue
     {
         $this->schoolBranchId = $options['schoolBranch'] ?? $options['school_branch_id'];
         $this->feature        = $options['feature'];
-        $this->action         = $options['action'];
+        $this->action         = $options['action'] ?? $options['feature'];
         $this->message        = $options['message'] ?? 'Action performed';
 
         $this->permissions    = $options['permissions'] ?? [];
@@ -51,35 +51,15 @@ class AdminActionEvent implements ShouldBroadcast, ShouldQueue
             ->all();
     }
 
+    /**
+     * An administrator receives the event when they hold every permission it
+     * lists (super admins hold them all). The "roles" option is kept in the
+     * payload for clients, but access is decided by permissions alone.
+     */
     protected function isEligibleAdmin($admin): bool
     {
-        $roleName = $this->getRoleName($admin);
-
-        if ($roleName === 'schoolAdmin') {
-            return true;
-        }
-        if (empty($this->roles) || !in_array($roleName, $this->roles)) {
-            return false;
-        }
-        return $this->hasAllPermissions($admin);
-    }
-
-    protected function getRoleName($admin): ?string
-    {
-        if (!$admin->role) return null;
-
-        return is_string($admin->role)
-            ? $admin->role
-            : ($admin->role->name ?? null);
-    }
-
-    protected function hasAllPermissions($admin): bool
-    {
-        if (empty($this->permissions)) return true;
-        if (!method_exists($admin, 'hasPermissionTo')) return false;
-
         foreach ($this->permissions as $permission) {
-            if (!$admin->hasPermissionTo($permission)) {
+            if (!$admin->can($permission)) {
                 return false;
             }
         }

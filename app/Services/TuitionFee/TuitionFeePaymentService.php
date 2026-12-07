@@ -2,6 +2,7 @@
 
 namespace App\Services\TuitionFee;
 
+use App\Constant\Authorization\Permissions\TuitionFee\TuitionFeePermissions;
 use App\Jobs\NotificationJobs\SendAdminTuitionFeePaidNotificationJob;
 // use App\Jobs\StatisticalJobs\FinancialJobs\TuitionFeePaymentStatJob;
 use App\Models\Student;
@@ -107,7 +108,7 @@ class TuitionFeePaymentService
             $student->notify(new TuitionFeePaid($paymentAmount, $newAmountLeft, now()));
 
             AdminActionEvent::dispatch([
-                "permissions" => ["schoolAdmin.tuitionFee.pay"],
+                "permissions" => [TuitionFeePermissions::PAY],
                 "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                 "schoolBranch" => $currentSchool->id,
                 "feature" => "tuitionFeeManagement",

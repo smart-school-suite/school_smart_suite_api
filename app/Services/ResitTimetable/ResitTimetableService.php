@@ -2,6 +2,7 @@
 
 namespace App\Services\ResitTimetable;
 
+use App\Constant\Authorization\Permissions\Resit\ResitTimetablePermissions;
 use App\Exceptions\AppException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -148,7 +149,7 @@ class ResitTimetableService
 
             AdminActionEvent::dispatch(
                 [
-                    "permissions" =>  ["schoolAdmin.resitTimetable.create"],
+                    "permissions" =>  [ResitTimetablePermissions::CREATE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" =>  $currentSchool->id,
                     "feature" => "resitTimetableManagement",
@@ -228,7 +229,7 @@ class ResitTimetableService
             $resitExam->save();
             AdminActionEvent::dispatch(
                 [
-                    "permissions" =>  ["schoolAdmin.resitTimetable.delete"],
+                    "permissions" =>  [ResitTimetablePermissions::DELETE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" =>  $currentSchool->id,
                     "feature" => "resitTimetableManagement",
@@ -323,7 +324,7 @@ class ResitTimetableService
             DB::commit();
             AdminActionEvent::dispatch(
                 [
-                    "permissions" =>  ["schoolAdmin.resitTimetable.update"],
+                    "permissions" =>  [ResitTimetablePermissions::UPDATE],
                     "roles" => ["schoolSuperAdmin", "schoolAdmin"],
                     "schoolBranch" =>  $currentSchool->id,
                     "feature" => "resitTimetableManagement",
