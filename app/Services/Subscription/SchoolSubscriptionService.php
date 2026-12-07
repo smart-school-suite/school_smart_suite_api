@@ -4,6 +4,7 @@ namespace App\Services\Subscription;
 
 use App\Exceptions\AppException;
 use App\Mail\Subscription\SubscriptionSuccessfulMail;
+use App\Constant\Authorization\Roles\SchoolAdminRoles;
 use App\Models\Schooladmin;
 use App\Models\Schoolbranches;
 use App\Models\School;
@@ -155,6 +156,8 @@ class SchoolSubscriptionService
                 'school_branch_id' => $branchId,
                 'password'         => Hash::make($data['admin_password']),
             ]);
+            // The administrator who signs the school up runs it.
+            $schoolAdmin->assignRole(SchoolAdminRoles::SCHOOL_SUPER_ADMIN);
 
             $token = $schoolAdmin->createToken('schoolAdminToken')->plainTextToken;
 

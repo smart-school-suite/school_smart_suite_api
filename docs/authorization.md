@@ -28,6 +28,14 @@ permissions.
   Spatie name is internal (`branch:<id>:<uuid>`); the name the school chose is
   `display_name`. System roles (`is_system`) cannot be edited or deleted.
 
+Every new school's first administrator is given schoolSuperAdmin, whether
+the school signs up or a branch is created. Administrators who existed
+before checks were enforced were backfilled once by the migration
+`2026_12_07_090200_give_roleless_school_admins_their_access`:
+
+- Each branch without a super admin got its earliest administrator as one.
+- Other administrators with no role and no direct permission got schoolAdmin.
+
 ## Protecting a route
 
 Every route behind `auth:sanctum` must state who may call it.

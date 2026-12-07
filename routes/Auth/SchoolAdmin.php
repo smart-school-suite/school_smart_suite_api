@@ -12,7 +12,6 @@ use App\Http\Controllers\Auth\SchoolAdmin\CreatesSchoolAdminController;
 use App\Http\Controllers\Auth\SchoolAdmin\GetAuthSchoolAdminController;
 use App\Http\Controllers\Auth\SchoolAdmin\ValidateOtpController;
 use App\Http\Controllers\Auth\SchoolAdmin\PasswordResetController;
-use App\Http\Controllers\SchoolAdmin\SchoolAdminController;
 
 
 Route::post('/login', [LoginSchoolAdminController::class, 'loginShoolAdmin'])
@@ -36,9 +35,6 @@ Route::post('/password/reset/verify-otp', [PasswordResetController::class, 'veri
 Route::post('/password/reset/update', [PasswordResetController::class, 'changeShoolAdminPasswordUnAuthenticated'])
     ->name('school-admin.password.update')
     ->middleware(AdminCan::anyone());
-
-Route::post('/register/super-admin', [SchoolAdminController::class, 'createAdminOnSignup'])
-    ->name('school-admin.register.super');
 
 Route::middleware(['auth:sanctum'])->group(function () {
 
