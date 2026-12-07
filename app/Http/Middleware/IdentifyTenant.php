@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Edumanageadmin;
 use App\Models\Schoolbranches;
 use Closure;
 use Illuminate\Http\Request;
@@ -25,6 +26,11 @@ class IdentifyTenant
         if (!$authUser) {
         }
 
+        // SSS platform administrators belong to no school. They reach only
+        // platform data, which is not scoped to a branch (see DataOwnership).
+        if ($authUser instanceof Edumanageadmin) {
+            return $next($request);
+        }
         $schoolBranch = Schoolbranches::with(['school'])->find($authUser->school_branch_id);
         if (!$schoolBranch) {
             return ApiResponseService::error("School Branch Not found", null, 404);

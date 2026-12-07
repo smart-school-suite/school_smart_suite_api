@@ -11,4 +11,4 @@ Route::delete('{typeId}/delete', [PeriodDurationTypeController::class, 'deletePe
 Route::post('{typeId}/activate', [PeriodDurationTypeController::class, 'activatePeriodDuration'])->name('periodDurationType.activate')->middleware(['auth:sanctum', AdminCan::platform()]);
 Route::post('{typeId}/deactivate', [PeriodDurationTypeController::class, 'deactivatePeriodDuration'])->name('periodDurationType.deactivate')->middleware(['auth:sanctum', AdminCan::platform()]);
 Route::get('/', [PeriodDurationTypeController::class, 'getPeriodDurationTypes'])->name('periodDurationType.all')->middleware(AdminCan::anyone());
-Route::post('{typeId}/', [PeriodDurationTypeController::class, 'getPeriodDurationTypeById'])->name('periodDurationType.getById')->middleware(AdminCan::anyone());
+Route::get('{typeId}', [PeriodDurationTypeController::class, 'getPeriodDurationTypeById'])->name('periodDurationType.getById')->middleware(AdminCan::anyone());

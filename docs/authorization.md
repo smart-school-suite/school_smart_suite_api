@@ -36,6 +36,29 @@ before checks were enforced were backfilled once by the migration
 - Each branch without a super admin got its earliest administrator as one.
 - Other administrators with no role and no direct permission got schoolAdmin.
 
+## Who controls what
+
+There are two owners of data, and the line between them is enforced:
+
+- **School data** is anything with a `school_branch_id` or `school_id`
+  column. That school's administrators manage it, in their own branch only,
+  with the permissions above.
+- **Platform data** is shared by every school: countries, genders, levels,
+  exam types, letter grades, announcement and event tags, plans, features,
+  payment methods, timetable rules and the like. Schools can read it but never
+  change it. Only SSS platform (app) administrators can, through
+  `AdminCan::platform()`. Not even a school super admin can change it.
+
+`App\Constant\Authorization\DataOwnership` declares the owner of every table
+without a school column. `DataOwnershipTest` fails in these cases:
+
+- A new table has no school column and is not declared there.
+- A write route of a platform controller can be called by a school.
+- A platform-only route serves school data.
+
+`IdentifyTenant` lets platform administrators through without a current
+school, since they belong to none.
+
 ## Protecting a route
 
 Every route behind `auth:sanctum` must state who may call it.
