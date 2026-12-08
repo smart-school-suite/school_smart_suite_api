@@ -37,8 +37,11 @@ class SlotRecommendationHallsTest extends TestCase
             public function timetableLessons(string $schoolBranchId, ?string $exceptSemesterId = null, ?string $onlySemesterId = null, ?string $day = null, array $teacherIds = [], array $hallIds = [], array $exceptSemesterIds = []): Collection
             {
                 return collect($this->test->lessons())
-                    ->filter(fn(array $slot) => $hallIds && in_array($slot['hall_id'], $hallIds, true) && !$onlySemesterId)
-                    ->map(fn(array $slot) => ActiveCommitments::normalize([...$slot, 'day' => $day, 'source' => 'Other timetable'], 'regular'))
+                    ->filter(fn(array $slot) => !$onlySemesterId
+                        && (!$exceptSemesterId || ($slot['semester_id'] ?? 'other') !== $exceptSemesterId)
+                        && ((isset($slot['hall_id']) && in_array($slot['hall_id'], $hallIds, true))
+                            || (isset($slot['teacher_id']) && in_array($slot['teacher_id'], $teacherIds, true))))
+                    ->map(fn(array $slot) => ActiveCommitments::normalize(['hall_id' => null, 'teacher_id' => null, ...$slot, 'day' => $day, 'source' => 'Other timetable'], 'regular'))
                     ->values();
             }
 
@@ -127,5 +130,69 @@ class SlotRecommendationHallsTest extends TestCase
         $result = $this->recommend(['school_semester_id' => null]);
 
         $this->assertCount(3, $result['recommended']);
+    }
+
+    /** Abel teaches c1, a course of this semester and specialty. */
+    private function classCourse(): void
+    {
+        DB::table('courses')->insert(['id' => 'c1', 'course_code' => 'SWE101', 'course_title' => 'Algorithms', 'credit' => 3, 'semester_id' => 'sem1', 'school_branch_id' => 'b']);
+        DB::table('course_specialties')->insert(['id' => 'cs1', 'course_id' => 'c1', 'specialty_id' => 'swe', 'school_branch_id' => 'b']);
+        DB::table('teacher_course_preferences')->insert(['id' => 'tc1', 'teacher_id' => 't1', 'course_id' => 'c1', 'school_branch_id' => 'b']);
+    }
+
+    public function test_a_hall_alone_needs_the_hall_free_and_a_class_teacher_free(): void
+    {
+        $this->hall('h1');
+        $this->classCourse();
+        $this->hallLessons = [
+            ['hall_id' => 'h1', 'start_time' => '08:00', 'end_time' => '09:00'],
+            ['teacher_id' => 't1', 'start_time' => '10:00', 'end_time' => '11:00'],
+        ];
+
+        $result = $this->recommend(['teacher_id' => null, 'hall_id' => 'h1']);
+
+        $this->assertSame(['09:00'], $this->times($result['recommended']));
+        $this->assertSame(['08:00', '10:00'], $this->times($result['unavailable']));
+    }
+
+    public function test_the_semester_own_timetable_does_not_make_anything_busy(): void
+    {
+        $this->hall('h1');
+        $this->classCourse();
+        // Lessons of this semester's published timetable, which generation replaces.
+        $this->hallLessons = [
+            ['hall_id' => 'h1', 'start_time' => '08:00', 'end_time' => '09:00', 'semester_id' => 'ss'],
+            ['teacher_id' => 't1', 'start_time' => '09:00', 'end_time' => '10:00', 'semester_id' => 'ss'],
+        ];
+
+        $this->assertCount(3, $this->recommend(['teacher_id' => null, 'hall_id' => 'h1'])['recommended']);
+        $this->assertCount(3, $this->recommend()['recommended']);
+    }
+
+    public function test_a_hall_alone_with_no_class_teacher_offers_nothing(): void
+    {
+        $this->hall('h1');
+
+        $result = $this->recommend(['teacher_id' => null, 'hall_id' => 'h1']);
+
+        $this->assertSame([], $result['recommended']);
+        $this->assertContains("No teacher is assigned to this class's courses", $result['unavailable'][0]['reasons']);
+    }
+
+    public function test_semester_halls_say_which_can_be_used(): void
+    {
+        $this->hall('h1');
+        $this->hall('closed', status: 'unavailable');
+        $this->hall('untyped', typed: false);
+        $this->hall('other', assigned: false);
+
+        $halls = app(\App\Services\SemesterTimetable\SemesterTimetableHelperService::class)->getHalls((object) ['id' => 'b'], 'ss')->keyBy('id');
+
+        $this->assertEqualsCanonicalizing(['h1', 'closed', 'untyped'], $halls->keys()->all());
+        $this->assertTrue($halls['h1']['usable']);
+        $this->assertSame(['Lecture'], array_column($halls['h1']['types'], 'name'));
+        $this->assertFalse($halls['closed']['usable']);
+        $this->assertSame('This hall has no hall type.', $halls['untyped']['unusable_reason']);
+        $this->assertSame('h1', $halls->values()->first()['id']);
     }
 }

@@ -29,17 +29,29 @@ class SlotRecommendationService
         $day = strtolower($params['day']);
         $duration = $this->duration($params['period_duration_id']);
         $course = !empty($params['course_id']) ? $this->course($branchId, $params['course_id']) : null;
-        $teachers = $this->teachers($branchId, $params['teacher_id'] ?? null, $course);
         $hall = !empty($params['hall_id']) ? $this->hall($branchId, $params['hall_id']) : null;
         $semester = !empty($params['school_semester_id']) ? $this->semester($branchId, $params['school_semester_id']) : null;
+        // With only a hall, any teacher of the class's courses can take the period.
+        $hallOnly = $hall && empty($params['teacher_id']) && !$course;
+        $teachers = $hallOnly
+            ? $this->classTeachers($branchId, $semester)
+            : $this->teachers($branchId, $params['teacher_id'] ?? null, $course);
+        $checkTeachers = !$hallOnly || $semester !== null;
         [$windowStart, $windowEnd] = $this->window($params, (int) $duration->minutes);
 
         $teacherIds = $teachers->pluck('id')->all();
-        $resourceBusy = $this->commitments->timetableLessons($branchId, day: $day, teacherIds: $teacherIds, hallIds: array_filter([$hall?->id]))
-            ->concat($this->commitments->jointCourseSlots($branchId, day: $day, teacherIds: $teacherIds, hallIds: array_filter([$hall?->id])));
+        // The semester's own published timetable is the one being regenerated,
+        // so its lessons neither make a teacher or hall busy nor fill the class
+        // (as in generation); its shared joint courses do fill the class.
+        $resourceBusy = ($teacherIds || $hall)
+            ? $this->commitments->timetableLessons($branchId, exceptSemesterId: $semester?->id, day: $day, teacherIds: $teacherIds, hallIds: array_filter([$hall?->id]))
+                ->concat(
+                    $this->commitments->jointCourseSlots($branchId, sharedWithSemesterId: $semester?->id, day: $day, teacherIds: $teacherIds, hallIds: array_filter([$hall?->id]))
+                        ->reject(fn(array $slot) => $semester && $slot['shared_with_semester'])
+                )
+            : collect();
         $classBusy = $semester
-            ? $this->commitments->timetableLessons($branchId, onlySemesterId: $semester->id, day: $day)
-                ->concat($this->commitments->jointCourseSlots($branchId, sharedWithSemesterId: $semester->id, day: $day, onlySharedWithSemester: true))
+            ? $this->commitments->jointCourseSlots($branchId, sharedWithSemesterId: $semester->id, day: $day, onlySharedWithSemester: true)
             : collect();
 
         // Without a chosen hall, a slot needs at least one of the specialty's
@@ -110,7 +122,11 @@ class SlotRecommendationService
                 'time' => Text::time(Time::toTime($start), Time::toTime($end)),
             ];
 
-            if ($freeTeachers->isNotEmpty() && !$hallClash && !$noFreeHall && !$classClash) {
+            if ($checkTeachers && $teachers->isEmpty()) {
+                $reasons[] = 'No teacher is assigned to this class\'s courses';
+            }
+
+            if ((!$checkTeachers || $freeTeachers->isNotEmpty()) && !$hallClash && !$noFreeHall && !$classClash) {
                 $recommended[] = [
                     ...$slot,
                     'teachers' => $freeTeachers->map(fn(Teacher $teacher) => ['id' => $teacher->id, 'name' => $teacher->name])->all(),
@@ -141,9 +157,11 @@ class SlotRecommendationService
 
     private function message(int $count, string $day, int $minutes, Collection $teachers, ?Hall $hall, ?Courses $course): string
     {
-        $who = $course && $teachers->count() > 1
-            ? "a teacher of {$course->course_title}"
-            : $teachers->pluck('name')->implode(', ');
+        $who = match (true) {
+            $course && $teachers->count() > 1 => "a teacher of {$course->course_title}",
+            !$course && $teachers->count() > 1, $teachers->isEmpty() => 'this class',
+            default => $teachers->pluck('name')->implode(', '),
+        };
         $where = $hall ? " in {$hall->name}" : '';
 
         return $count > 0
@@ -186,6 +204,27 @@ class SlotRecommendationService
                     ->reject(fn(array $slot) => $slot['shared_with_semester'])
             )
             ->filter(fn(array $slot) => in_array($slot['hall_id'], $hallIds, true))
+            ->values();
+    }
+
+    /** Teachers of the semester's courses for its specialty. */
+    private function classTeachers(string $branchId, ?SchoolSemester $semester): Collection
+    {
+        $specialtyId = $semester?->schoolYear?->specialty_id;
+
+        if (!$specialtyId) {
+            return collect();
+        }
+
+        return TeacherCoursePreference::where('school_branch_id', $branchId)
+            ->whereHas('course', fn($query) => $query
+                ->where('semester_id', $semester->semester_id)
+                ->whereHas('courseSpecialties', fn($q) => $q->where('specialty_id', $specialtyId)))
+            ->with('teacher')
+            ->get()
+            ->pluck('teacher')
+            ->filter()
+            ->unique('id')
             ->values();
     }
 

@@ -574,4 +574,53 @@ class SemesterTimetableHelperService
             })
             ->values();
     }
+
+    /**
+     * Halls assigned to the semester's specialty, with what a hall card shows.
+     * `usable` says whether generation can place lessons there (available and
+     * with a hall type), and `unusable_reason` why not.
+     */
+    public function getHalls(object $currentSchool, string $schoolSemesterId)
+    {
+        $schoolSemester = SchoolSemester::where("school_branch_id", $currentSchool->id)
+            ->with(['schoolYear'])
+            ->find($schoolSemesterId);
+
+        if (!$schoolSemester) {
+            throw new AppException(
+                "school_semester_not_found",
+                404,
+                "Semester Not Found",
+                "The specified school semester could not be found."
+            );
+        }
+
+        return SpecialtyHall::where("school_branch_id", $currentSchool->id)
+            ->where("specialty_id", $schoolSemester->schoolYear?->specialty_id)
+            ->with(['hall.types'])
+            ->get()
+            ->pluck('hall')
+            ->filter()
+            ->unique('id')
+            ->map(function ($hall) {
+                $reason = match (true) {
+                    $hall->status !== 'available' => 'This hall is marked unavailable.',
+                    $hall->types->isEmpty() => 'This hall has no hall type.',
+                    default => null,
+                };
+
+                return [
+                    'id' => $hall->id,
+                    'name' => $hall->name,
+                    'capacity' => $hall->capacity,
+                    'location' => $hall->location,
+                    'status' => $hall->status,
+                    'types' => $hall->types->map(fn($type) => ['id' => $type->id, 'name' => $type->name])->values()->all(),
+                    'usable' => $reason === null,
+                    'unusable_reason' => $reason,
+                ];
+            })
+            ->sortBy([['usable', 'desc'], ['name', 'asc']])
+            ->values();
+    }
 }
