@@ -522,11 +522,11 @@ class SemesterTimetableHelperService
                             $query->where("specialty_id", $schoolSemester->schoolYear?->specialty_id);
                         });
                 })
-                ->with(['course.types'])
+                ->with(['course.types', 'course.teacherCoursePreference.teacher'])
                 ->get()
                 ->pluck('course');
 
-            return $courses;
+            return $this->courseCards($courses);
         }
 
         $courses = CourseSpecialty::where("school_branch_id", $currentSchool->id)
@@ -534,10 +534,44 @@ class SemesterTimetableHelperService
             ->whereHas('course', function ($q) use ($schoolSemester) {
                 $q->where("semester_id", $schoolSemester->semester_id);
             })
-            ->with(['course.types'])
+            ->with(['course.types', 'course.teacherCoursePreference.teacher'])
             ->get()
             ->pluck('course');
 
-        return $courses;
+        return $this->courseCards($courses);
+    }
+
+    /**
+     * Courses with what a course card shows: credit, whether a teacher is
+     * assigned, and who teaches it.
+     */
+    private function courseCards($courses)
+    {
+        return collect($courses)
+            ->filter()
+            ->unique('id')
+            ->map(function ($course) {
+                $teachers = $course->teacherCoursePreference
+                    ->pluck('teacher')
+                    ->filter()
+                    ->unique('id')
+                    ->map(fn($teacher) => [
+                        'id' => $teacher->id,
+                        'name' => $teacher->name,
+                        'first_name' => $teacher->first_name,
+                        'username' => $teacher->username ?? null,
+                        'profile_picture' => $teacher->profile_picture ?? null,
+                    ])
+                    ->values()
+                    ->all();
+
+                return [
+                    ...collect($course->toArray())->except('teacher_course_preference')->all(),
+                    'course_credit' => $course->credit,
+                    'assignment_status' => $teachers ? 'assigned' : 'unassigned',
+                    'teachers' => $teachers,
+                ];
+            })
+            ->values();
     }
 }
