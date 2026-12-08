@@ -8,6 +8,7 @@ use App\Models\Courses;
 use App\Models\Hall;
 use App\Models\PeriodDuration\PeriodDuration;
 use App\Models\SchoolSemester;
+use App\Models\SpecialtyHall;
 use App\Models\Teacher;
 use App\Models\TeacherCoursePreference;
 use App\Schedular\SemesterTimetable\Solution\Support\Text;
@@ -39,6 +40,13 @@ class SlotRecommendationService
         $classBusy = $semester
             ? $this->commitments->timetableLessons($branchId, onlySemesterId: $semester->id, day: $day)
                 ->concat($this->commitments->jointCourseSlots($branchId, sharedWithSemesterId: $semester->id, day: $day, onlySharedWithSemester: true))
+            : collect();
+
+        // Without a chosen hall, a slot needs at least one of the specialty's
+        // halls free then, or generation could not place the lesson anywhere.
+        $specialtyHalls = $semester && !$hall ? $this->specialtyHalls($branchId, $semester) : null;
+        $specialtyHallBusy = $specialtyHalls && $specialtyHalls->isNotEmpty()
+            ? $this->hallBusy($branchId, $semester->id, $day, $specialtyHalls->pluck('id')->all())
             : collect();
 
         $teacherLoad = $teachers->mapWithKeys(fn(Teacher $teacher) => [
@@ -77,6 +85,19 @@ class SlotRecommendationService
                 $reasons[] = "{$hall->name} is used for " . ($hallClash['course_name'] ?? 'another lesson') . ' at ' . Text::time($hallClash['start_time'], $hallClash['end_time']) . " ({$hallClash['source']})";
             }
 
+            $noFreeHall = false;
+            if ($specialtyHalls !== null) {
+                $freeHalls = $specialtyHalls->reject(fn(Hall $candidate) => $specialtyHallBusy->contains(
+                    fn($slot) => $slot['hall_id'] === $candidate->id && Time::overlaps($start, $end, $slot['start'], $slot['end'])
+                ));
+                if ($freeHalls->isEmpty()) {
+                    $noFreeHall = true;
+                    $reasons[] = $specialtyHalls->isEmpty()
+                        ? 'No usable hall is assigned to this specialty'
+                        : 'No hall assigned to this specialty is free at ' . Text::time(Time::toTime($start), Time::toTime($end));
+                }
+            }
+
             $classClash = $classBusy->first(fn($slot) => Time::overlaps($start, $end, $slot['start'], $slot['end']));
             if ($classClash) {
                 $reasons[] = 'This class already has ' . ($classClash['course_name'] ?? 'a lesson') . ' at ' . Text::time($classClash['start_time'], $classClash['end_time'])
@@ -89,7 +110,7 @@ class SlotRecommendationService
                 'time' => Text::time(Time::toTime($start), Time::toTime($end)),
             ];
 
-            if ($freeTeachers->isNotEmpty() && !$hallClash && !$classClash) {
+            if ($freeTeachers->isNotEmpty() && !$hallClash && !$noFreeHall && !$classClash) {
                 $recommended[] = [
                     ...$slot,
                     'teachers' => $freeTeachers->map(fn(Teacher $teacher) => ['id' => $teacher->id, 'name' => $teacher->name])->all(),
@@ -128,6 +149,44 @@ class SlotRecommendationService
         return $count > 0
             ? "{$count} free {$minutes}-minute slot(s) on " . Text::day($day) . " for {$who}{$where}."
             : "No free {$minutes}-minute slot on " . Text::day($day) . " for {$who}{$where}. Try another day or a different " . ($hall ? 'hall or teacher.' : 'teacher.');
+    }
+
+    /**
+     * Halls generation can use for the semester's specialty: assigned to it,
+     * available and with a hall type (the same rule generation applies).
+     */
+    private function specialtyHalls(string $branchId, SchoolSemester $semester): Collection
+    {
+        $specialtyId = $semester->schoolYear?->specialty_id;
+
+        if (!$specialtyId) {
+            return collect();
+        }
+
+        return SpecialtyHall::where('school_branch_id', $branchId)
+            ->where('specialty_id', $specialtyId)
+            ->with(['hall.types'])
+            ->get()
+            ->pluck('hall')
+            ->filter(fn(?Hall $hall) => $hall && $hall->status === 'available' && $hall->types->isNotEmpty())
+            ->unique('id')
+            ->values();
+    }
+
+    /**
+     * When the halls are taken on the day, as generation sees it: lessons in
+     * other semesters' active timetables and joint course slots this semester
+     * does not share (a shared one already blocks the class itself).
+     */
+    private function hallBusy(string $branchId, string $semesterId, string $day, array $hallIds): Collection
+    {
+        return $this->commitments->timetableLessons($branchId, exceptSemesterId: $semesterId, day: $day, hallIds: $hallIds)
+            ->concat(
+                $this->commitments->jointCourseSlots($branchId, sharedWithSemesterId: $semesterId, day: $day, hallIds: $hallIds)
+                    ->reject(fn(array $slot) => $slot['shared_with_semester'])
+            )
+            ->filter(fn(array $slot) => in_array($slot['hall_id'], $hallIds, true))
+            ->values();
     }
 
     private function teachers(string $branchId, ?string $teacherId, ?Courses $course): Collection
@@ -217,7 +276,7 @@ class SlotRecommendationService
 
     private function semester(string $branchId, string $id): SchoolSemester
     {
-        return SchoolSemester::where('school_branch_id', $branchId)->find($id)
+        return SchoolSemester::where('school_branch_id', $branchId)->with('schoolYear')->find($id)
             ?? $this->notFound('School Semester', "We couldn't find this semester in your school.");
     }
 
