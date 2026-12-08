@@ -73,7 +73,12 @@ class RequestedFreePeriod implements ConstraintHandler
                 $slot->start_time === $startTime &&
                 $slot->end_time === $endTime
             ) {
+                // Placement has already filled the slot: a free period
+                // removes that lesson, so nothing of it may remain.
                 $slot->type = GridSlotDTO::TYPE_FREE;
+                $slot->course_id = null;
+                $slot->teacher_id = null;
+                $slot->hall_id = null;
                 $found = true;
                 break;
             }
