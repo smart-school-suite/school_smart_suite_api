@@ -43,7 +43,13 @@ class HallBusyValidator implements ValidatorInterface
     ): array {
         $hallBusySlots = $context->hBusySlotsFor($day);
         $hallsWithConflicts = [];
-        $uniqueHallIds = [];
+        // Every hall generation may use counts, not only those with lessons
+        // elsewhere: one with no busy period at all is free.
+        $uniqueHallIds = $context->halls()
+            ->map(fn($hall) => $hall['hall_id'] ?? $hall['id'] ?? null)
+            ->filter()
+            ->mapWithKeys(fn($id) => [$id => true])
+            ->all();
 
         foreach ($hallBusySlots as $hbp) {
             $hbpStartRaw = $hbp['start_time'] ?? null;
@@ -61,7 +67,11 @@ class HallBusyValidator implements ValidatorInterface
             }
 
             $currentHallId = $hbp['hall_id'] ?? null;
-            $uniqueHallIds[$currentHallId] = true;
+            if ($context->halls()->isEmpty()) {
+                $uniqueHallIds[$currentHallId] = true;
+            } elseif (!isset($uniqueHallIds[$currentHallId])) {
+                continue;
+            }
 
             $overlaps = $reqStart->lt($hbpEnd) && $hbpStart->lt($reqEnd);
 

@@ -87,7 +87,12 @@ class CourseRequestedSlot extends TimetableContext implements ConstraintHandler
             $state
         )->first();
 
-        $teacherId = $context->tCourses()->firstWhere("course_id", $cRequestedSlot["course_id"])['teacher_id'];
+        // The first of the course's teachers who is free then (validation
+        // already made sure one is).
+        $teacherIds = $context->teachersForCourse($cRequestedSlot["course_id"]);
+        $teacherId = $teacherIds->first(fn($id) => $context->tBusySlotsFor($id, $day)->doesntContain(
+            fn($busy) => $startTime < $busy['end_time'] && $busy['start_time'] < $endTime
+        )) ?? $teacherIds->first();
 
         foreach ($state->grid as $slot) {
             if (
