@@ -17,8 +17,12 @@ class TeacherBusyValidator implements ValidatorInterface
         $end = Carbon::parse($params['end_time']);
 
         if ($teacherId === null && isset($params['course_id'])) {
-            $teacherId = $context->tCourses()
-                ->firstWhere('course_id', $params['course_id'])['teacher_id'] ?? null;
+            // A course taught by several teachers only needs one of them free.
+            $courseTeacherIds = $context->teachersForCourse($params['course_id'])->all();
+            if (count($courseTeacherIds) > 1) {
+                return $this->checkCourseTeachers($context, $courseTeacherIds, $day, $start, $end, $params);
+            }
+            $teacherId = $courseTeacherIds[0] ?? null;
         }
 
         if ($teacherId === null && !isset($params['course_id'])) {
@@ -26,6 +30,26 @@ class TeacherBusyValidator implements ValidatorInterface
         }
 
         return $this->checkSpecificTeacher($context, $teacherId, $day, $start, $end, $params);
+    }
+
+    /** Blockers for every teacher of the course when none of them is free, else none. */
+    private function checkCourseTeachers(
+        ConstraintContext $context,
+        array $teacherIds,
+        string $day,
+        Carbon $start,
+        Carbon $end,
+        array $params
+    ): array {
+        $blockers = [];
+        foreach ($teacherIds as $teacherId) {
+            $teacherBlockers = $this->checkSpecificTeacher($context, $teacherId, $day, $start, $end, $params);
+            if (empty($teacherBlockers)) {
+                return [];
+            }
+            array_push($blockers, ...$teacherBlockers);
+        }
+        return $blockers;
     }
 
     private function checkAllTeachersForAvailability(
