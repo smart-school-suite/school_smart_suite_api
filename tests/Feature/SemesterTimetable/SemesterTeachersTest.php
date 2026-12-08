@@ -81,4 +81,26 @@ class SemesterTeachersTest extends TestCase
         $this->assertSame('Abel', $abel['teacher_name']);
         $this->assertSame(1, $abel['courses_count']);
     }
+
+    public function test_semester_courses_carry_course_card_fields(): void
+    {
+        DB::table('courses')->insert(['id' => 'c3', 'course_code' => 'SWE102', 'course_title' => 'Databases', 'credit' => 4, 'semester_id' => 'sem1', 'school_branch_id' => 'b']);
+        DB::table('course_specialties')->insert(['id' => 'cs3', 'course_id' => 'c3', 'specialty_id' => 'swe', 'school_branch_id' => 'b']);
+
+        $courses = collect(app(SemesterTimetableHelperService::class)->getCourses((object) ['id' => 'b'], ['school_semester_id' => 'ss']))->keyBy('id');
+
+        $this->assertEqualsCanonicalizing(['c1', 'c3'], $courses->keys()->all());
+        $this->assertSame('Algorithms', $courses['c1']['course_title']);
+        $this->assertSame(3, $courses['c1']['course_credit']);
+        $this->assertSame('assigned', $courses['c1']['assignment_status']);
+        $this->assertSame(['t1'], array_column($courses['c1']['teachers'], 'id'));
+        $this->assertSame('unassigned', $courses['c3']['assignment_status']);
+        $this->assertSame([], $courses['c3']['teachers']);
+        $this->assertArrayNotHasKey('teacher_course_preference', $courses['c1']);
+
+        // Courses of one teacher keep the same shape.
+        $mine = collect(app(SemesterTimetableHelperService::class)->getCourses((object) ['id' => 'b'], ['school_semester_id' => 'ss', 'teacher_id' => 't1']));
+        $this->assertSame(['c1'], $mine->pluck('id')->all());
+        $this->assertSame('assigned', $mine->first()['assignment_status']);
+    }
 }
