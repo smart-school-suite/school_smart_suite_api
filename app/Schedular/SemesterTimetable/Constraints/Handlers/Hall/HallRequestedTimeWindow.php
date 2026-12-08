@@ -18,7 +18,6 @@ use App\Schedular\SemesterTimetable\Constraints\Validator\Teacher\TeacherRequest
 use App\Schedular\SemesterTimetable\Core\State;
 use App\Schedular\SemesterTimetable\DTO\GridSlotDTO;
 use App\Schedular\SemesterTimetable\Helpers\GetTeacherByWorkLoadScore;
-use Illuminate\Support\Arr;
 
 class HallRequestedTimeWindow implements ConstraintHandler
 {
@@ -70,50 +69,44 @@ class HallRequestedTimeWindow implements ConstraintHandler
         }
     }
 
+    /**
+     * The window's period is taught in the requested hall. A lesson already
+     * placed there keeps its course and teacher and moves to the hall; an
+     * empty period gets the least busy free teacher with one of their courses.
+     */
     private function enforce(State $state, $hrequestedWindow, $requestPayload, $context): void
     {
         $day = $hrequestedWindow["day"];
         $startTime = $hrequestedWindow["start_time"];
         $endTime = $hrequestedWindow["end_time"];
+        $hallId = $hrequestedWindow["hall_id"];
 
-        $found = false;
+        $slot = collect($state->grid)->first(
+            fn($slot) => $slot->day === $day && $slot->start_time === $startTime && $slot->end_time === $endTime
+        );
+
+        if ($slot && $slot->course_id) {
+            $slot->hall_id = $hallId;
+            return;
+        }
+
         $teacher = app(GetTeacherByWorkLoadScore::class)->getTeacherByAvailabilityScore(
             $requestPayload,
-            [
-                'day' => $day,
-                'start_time' => $startTime,
-                'end_time' => $endTime,
-            ],
+            ['day' => $day, 'start_time' => $startTime, 'end_time' => $endTime],
             $state
-        )->first();
-        $courseId = $context->coursesForTeacher($teacher['teacher_id'])->pluck('course_id')->toArray();
+        )->first(fn($teacher) => $context->coursesForTeacher($teacher['teacher_id'])->isNotEmpty());
 
-        foreach ($state->grid as $slot) {
-            if (
-                $slot->day === $day &&
-                $slot->start_time === $startTime &&
-                $slot->end_time === $endTime
-            ) {
-                $slot->type = GridSlotDTO::TYPE_REGULAR;
-                $slot->hall_id = $hrequestedWindow["hall_id"];
-                $slot->teacher_id = $teacher['teacher_id'] ?? null;
-                $slot->course_id = Arr::random($courseId) ?? null;
-                $found = true;
-                break;
-            }
+        if (!$slot) {
+            $slot = new GridSlotDTO();
+            $slot->day = $day;
+            $slot->start_time = $startTime;
+            $slot->end_time = $endTime;
+            $state->grid[] = $slot;
         }
 
-        if (!$found) {
-            $gridSlotDto = new GridSlotDTO();
-            $gridSlotDto->type = GridSlotDTO::TYPE_FREE;
-            $gridSlotDto->day = $day;
-            $gridSlotDto->start_time = $startTime;
-            $gridSlotDto->end_time = $endTime;
-            $gridSlotDto->hall_id = $hrequestedWindow["hall_id"];
-            $gridSlotDto->teacher_id = $teacher['teacher_id'] ?? null;
-            $gridSlotDto->course_id = Arr::random($courseId) ?? null;;
-
-            $state->grid[] = $gridSlotDto;
-        }
+        $slot->type = GridSlotDTO::TYPE_REGULAR;
+        $slot->hall_id = $hallId;
+        $slot->teacher_id = $teacher['teacher_id'] ?? null;
+        $slot->course_id = $teacher ? $context->coursesForTeacher($teacher['teacher_id'])->first() : null;
     }
 }

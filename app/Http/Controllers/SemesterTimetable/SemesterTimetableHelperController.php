@@ -34,6 +34,12 @@ class SemesterTimetableHelperController extends Controller
         $teachers = $this->semesterTimetableHelperService->getAvailableTeachersPref($currentSchool, $request->validated());
         return ApiResponseService::success("Available Teachers Fetched Successfully", $teachers, null, 200);
     }
+    public function getHallsSchoolSemesterId(Request $request, string $schoolSemesterId)
+    {
+        $currentSchool = $request->attributes->get('currentSchool');
+        $halls = $this->semesterTimetableHelperService->getHalls($currentSchool, $schoolSemesterId);
+        return ApiResponseService::success("Halls Fetched Successfully", $halls, null, 200);
+    }
     public function getTeachersSchooolSemesterId(Request $request, string $teacherId)
     {
         $currentSchool = $request->attributes->get('currentSchool');

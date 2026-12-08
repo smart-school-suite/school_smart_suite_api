@@ -15,8 +15,8 @@ class RecommendSlotRequest extends FormRequest
             'breaks' => ['sometimes', 'nullable', 'array', 'max:10'],
             'breaks.*.start_time' => ['required', 'date_format:H:i'],
             'breaks.*.end_time' => ['required', 'date_format:H:i', 'after:breaks.*.start_time'],
-            'teacher_id' => ['nullable', 'string', 'required_without:course_id', 'exists:teachers,id'],
-            'course_id' => ['nullable', 'string', 'required_without:teacher_id', 'exists:courses,id'],
+            'teacher_id' => ['nullable', 'string', 'required_without_all:course_id,hall_id', 'exists:teachers,id'],
+            'course_id' => ['nullable', 'string', 'required_without_all:teacher_id,hall_id', 'exists:courses,id'],
             'hall_id' => ['nullable', 'string', 'exists:halls,id'],
             'school_semester_id' => ['nullable', 'string', 'exists:school_semesters,id'],
             'start_time' => ['nullable', 'date_format:H:i'],
@@ -27,8 +27,8 @@ class RecommendSlotRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'teacher_id.required_without' => 'Choose a teacher or a course to find free slots for.',
-            'course_id.required_without' => 'Choose a teacher or a course to find free slots for.',
+            'teacher_id.required_without_all' => 'Choose a teacher, a course or a hall to find free slots for.',
+            'course_id.required_without_all' => 'Choose a teacher, a course or a hall to find free slots for.',
         ];
     }
 }
