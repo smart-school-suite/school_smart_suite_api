@@ -10,7 +10,7 @@ use App\Models\SchoolSemester;
 use App\Models\SemesterTimetable\SemesterTimetableSlot;
 use App\Models\SpecialtyHall;
 use App\Models\Course\CourseSpecialty;
-use App\Models\TeacherSpecailtyPreference;
+use App\Models\Teacher\TeacherSpecialty;
 use App\Models\TeacherCoursePreference;
 use Carbon\Carbon;
 
@@ -34,7 +34,7 @@ class SemesterTimetableHelperService
         }
 
         $schoolSemester = SchoolSemester::where("school_branch_id", $currentSchool->id)
-            ->with(['specialty'])
+            ->with(['schoolYear'])
             ->find($schoolSemesterId);
 
         if (!$schoolSemester) {
@@ -46,7 +46,7 @@ class SemesterTimetableHelperService
             );
         }
 
-        $teachers = TeacherSpecailtyPreference::where("specialty_id", $schoolSemester->specialty_id)
+        $teachers = TeacherSpecialty::where("specialty_id", $schoolSemester->schoolYear?->specialty_id)
             ->with('teacher')
             ->get()
             ->pluck('teacher')
@@ -139,7 +139,7 @@ class SemesterTimetableHelperService
         }
 
         $schoolSemester = SchoolSemester::where("school_branch_id", $currentSchool->id)
-            ->with(['specialty'])
+            ->with(['schoolYear'])
             ->find($schoolSemesterId);
 
         if (!$schoolSemester) {
@@ -151,7 +151,7 @@ class SemesterTimetableHelperService
             );
         }
 
-        $teachers = TeacherSpecailtyPreference::where("specialty_id", $schoolSemester->specialty_id)
+        $teachers = TeacherSpecialty::where("specialty_id", $schoolSemester->schoolYear?->specialty_id)
             ->with('teacher')
             ->get()
             ->pluck('teacher')
@@ -258,7 +258,7 @@ class SemesterTimetableHelperService
     public function getTeachers(object $currentSchool, string $schoolSemesterId)
     {
         $schoolSemester = SchoolSemester::where("school_branch_id", $currentSchool->id)
-            ->with(['specialty'])
+            ->with(['schoolYear'])
             ->find($schoolSemesterId);
 
         if (!$schoolSemester) {
@@ -270,8 +270,8 @@ class SemesterTimetableHelperService
             );
         }
 
-        $teachers = TeacherSpecailtyPreference::where("specialty_id", $schoolSemester->specialty_id)
-            ->with('teacher')
+        $teachers = TeacherSpecialty::where("specialty_id", $schoolSemester->schoolYear?->specialty_id)
+            ->with(['teacher.qualifications', 'teacher.levels', 'teacher.specialties'])
             ->get()
             ->pluck('teacher')
             ->filter()
@@ -285,17 +285,26 @@ class SemesterTimetableHelperService
                 ->whereHas('course', function ($q) use ($schoolSemester) {
                     $q->where("semester_id", $schoolSemester->semester_id)
                         ->whereHas('courseSpecialties', function ($q2) use ($schoolSemester) {
-                            $q2->where("specialty_id", $schoolSemester->specialty_id);
+                            $q2->where("specialty_id", $schoolSemester->schoolYear?->specialty_id);
                         });
                 })
                 ->count();
         });
 
+        // teacher_id / teacher_name / courses_count are kept for older clients;
+        // the rest is what a teacher card shows.
         return $teachers->map(fn($teacher) => [
             'teacher_id' => $teacher->id,
             'teacher_name' => $teacher->name,
             'profile_picture' => $teacher->profile_picture,
-            'courses_count' => $teacher->courses_count
+            'courses_count' => $teacher->courses_count,
+            'id' => $teacher->id,
+            'name' => $teacher->name,
+            'username' => $teacher->username ?? null,
+            'qualifications' => $teacher->qualifications ?? [],
+            'levels' => $teacher->levels ?? [],
+            'num_assigned_courses' => $teacher->courses_count,
+            'num_assigned_specialties' => $teacher->specialties?->count() ?? 0,
         ]);
     }
 
@@ -403,7 +412,7 @@ class SemesterTimetableHelperService
         }
 
         $schoolSemester = SchoolSemester::where("school_branch_id", $currentSchool->id)
-            ->with(['specialty'])
+            ->with(['schoolYear'])
             ->find($schoolSemesterId);
 
         if (!$schoolSemester) {
@@ -416,7 +425,7 @@ class SemesterTimetableHelperService
         }
 
         $specialtyHalls = SpecialtyHall::where('school_branch_id', $currentSchool->id)
-            ->where("specialty_id", $schoolSemester->specialty_id)
+            ->where("specialty_id", $schoolSemester->schoolYear?->specialty_id)
             ->with(['hall'])
             ->get()
             ->pluck('hall')
@@ -510,7 +519,7 @@ class SemesterTimetableHelperService
                 ->whereHas('course', function ($q) use ($schoolSemester) {
                     $q->where("semester_id", $schoolSemester->semester_id)
                         ->whereHas('courseSpecialties', function ($query) use ($schoolSemester) {
-                            $query->where("specialty_id", $schoolSemester->specialty_id);
+                            $query->where("specialty_id", $schoolSemester->schoolYear?->specialty_id);
                         });
                 })
                 ->with(['course.types'])
@@ -521,7 +530,7 @@ class SemesterTimetableHelperService
         }
 
         $courses = CourseSpecialty::where("school_branch_id", $currentSchool->id)
-            ->where("specialty_id", $schoolSemester->specialty_id)
+            ->where("specialty_id", $schoolSemester->schoolYear?->specialty_id)
             ->whereHas('course', function ($q) use ($schoolSemester) {
                 $q->where("semester_id", $schoolSemester->semester_id);
             })
