@@ -250,4 +250,47 @@ class StudentAuthFlowTest extends TestCase
             ->assertJsonPath('data.level.name', 'Level 100')
             ->assertJsonPath('data.department.department_name', 'Engineering');
     }
+
+    public function test_me_returns_the_tuition_balance_and_the_current_avatar(): void
+    {
+        DB::table('tuition_fees')->insert([
+            ['id' => 'fee-1', 'student_id' => 'student-1', 'school_branch_id' => 'branch-1', 'specialty_id' => 'spec-1', 'tution_fee_total' => 150000],
+            ['id' => 'fee-2', 'student_id' => 'student-1', 'school_branch_id' => 'branch-1', 'specialty_id' => 'spec-1', 'tution_fee_total' => 50000],
+        ]);
+        $transaction = ['payment_method' => 'cash', 'school_branch_id' => 'branch-1'];
+        DB::table('tuition_fee_transactions')->insert([
+            $transaction + ['id' => 'tx-1', 'transaction_id' => 'T1', 'tuition_id' => 'fee-1', 'amount' => 100000],
+            $transaction + ['id' => 'tx-2', 'transaction_id' => 'T2', 'tuition_id' => 'fee-1', 'amount' => 25000],
+            $transaction + ['id' => 'tx-3', 'transaction_id' => 'T3', 'tuition_id' => 'fee-2', 'amount' => 50000],
+        ]);
+        $avatar = ['student_id' => 'student-1', 'school_branch_id' => 'branch-1', 'mime_type' => 'image/png', 'size_bytes' => 10];
+        DB::table('student_avatars')->insert([
+            $avatar + ['id' => 'av-old', 'object_key' => 'avatars/old.png', 'is_current' => false, 'created_at' => now()->subDay()],
+            $avatar + ['id' => 'av-new', 'object_key' => 'avatars/new.png', 'is_current' => true, 'created_at' => now()->subHour()],
+        ]);
+
+        $token = $this->signIn();
+
+        $this->getJson('/api/v1/auth/student/me', ['Authorization' => "Bearer $token"])
+            ->assertOk()
+            ->assertJsonPath('data.first_name', 'Jane')
+            ->assertJsonPath('data.last_name', 'Student')
+            ->assertJsonPath('data.specialty.specialty_name', 'Software Engineering')
+            ->assertJsonPath('data.tuition_summary.total', 200000)
+            ->assertJsonPath('data.tuition_summary.paid', 175000)
+            ->assertJsonPath('data.tuition_summary.owed', 25000)
+            ->assertJsonPath('data.tuition_summary.status', 'owing')
+            ->assertJsonPath('data.current_avatar.object_key', 'avatars/new.png');
+    }
+
+    public function test_me_reports_nothing_owed_without_tuition_records(): void
+    {
+        $token = $this->signIn();
+
+        $this->getJson('/api/v1/auth/student/me', ['Authorization' => "Bearer $token"])
+            ->assertOk()
+            ->assertJsonPath('data.tuition_summary.owed', 0)
+            ->assertJsonPath('data.tuition_summary.status', 'completed')
+            ->assertJsonPath('data.current_avatar', null);
+    }
 }
