@@ -2,6 +2,8 @@
 
 namespace App\Services\Student;
 
+use App\Services\Auth\Student\GetAuthStudentService;
+
 use App\Notifications\AdminActivity\Messages\StudentActivity;
 use App\Services\Notification\AdminActivityNotifier;
 use App\Notifications\AdminActivity\AdminActivity;
@@ -296,9 +298,10 @@ class StudentService
     }
     public function getStudentProfileDetails(object $currentSchool, string $studentId)
     {
+        // Level and department belong to the specialty, not the student.
         $student = Student::where("school_branch_id", $currentSchool->id)
-            ->with(['department', 'specialty.level', 'guardian', 'level'])
+            ->with(['specialty.level', 'specialty.department', 'guardian', 'schoolbranches'])
             ->find($studentId);
-        return $student;
+        return $student ? GetAuthStudentService::withAcademicShortcuts($student) : null;
     }
 }

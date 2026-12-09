@@ -9,6 +9,8 @@ use App\Http\Controllers\Auth\Student\ChangePasswordController;
 use App\Http\Controllers\Auth\Student\ResetPasswordController;
 use App\Http\Controllers\Auth\Student\ValidateOtpController;
 use App\Http\Middleware\IdentifyTenant;
+use App\Http\Middleware\SchoolAdminAccountControl\CheckSchoolAdminAccountStatus;
+use App\Http\Middleware\StudentAccountControl\CheckStudentAccountStatus;
 
 // Login
 Route::post('/login', [LoginStudentController::class, 'loginStudent'])
@@ -32,21 +34,24 @@ Route::post('/password/reset/verify-otp', [ResetPasswordController::class, 'veri
 Route::post('/password/reset/update', [ResetPasswordController::class, 'changeStudentPasswordUnAuthenticated'])
     ->name('student.password.update');
 
-// Authenticated routes (requires sanctum and tenant identification)
+// Authenticated student routes
 Route::middleware(['auth:sanctum', IdentifyTenant::class])->group(function () {
-    // Logout
+    // Logout stays open to any token so a blocked student can still sign out.
     Route::post('/logout', [LogoutStudentController::class, 'logoutStudent'])
         ->name('student.logout');
 
-    // Get authenticated student details
-    Route::get('/me', [GetAuthStudentController::class, 'getAuthStudent'])
-        ->name('student.me');
+    // Like the school admin routes: only an active student's token is accepted,
+    // so a deactivated or dropped-out student is locked out right away.
+    Route::middleware([CheckStudentAccountStatus::class])->group(function () {
+        Route::get('/me', [GetAuthStudentController::class, 'getAuthStudent'])
+            ->name('student.me');
 
-    // Change Password (authenticated)
-    Route::post('/password/change', [ChangePasswordController::class, 'changeStudentPassword'])
-        ->name('student.password.change');
+        Route::post('/password/change', [ChangePasswordController::class, 'changeStudentPassword'])
+            ->name('student.password.change');
+    });
 
-    // Create new student (requires tenant identification and student limit)
+    // Creating a student is a school admin action (the desktop app), never a student's.
     Route::post('/register', [CreateStudentController::class, 'createStudent'])
+        ->middleware([CheckSchoolAdminAccountStatus::class])
         ->name('student.register');
 });

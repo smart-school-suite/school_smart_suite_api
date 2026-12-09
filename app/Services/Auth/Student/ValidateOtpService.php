@@ -5,7 +5,6 @@ namespace App\Services\Auth\Student;
 use App\Exceptions\AuthException;
 use App\Mail\SendOtpMail;
 use App\Models\OTP;
-use App\Models\SchoolBranchApiKey;
 use App\Models\Student;
 use App\Services\Auth\Student\Concerns\EnsuresStudentCanAuthenticate;
 use Carbon\Carbon;
@@ -61,24 +60,15 @@ class ValidateOtpService
             // The account may have been deactivated between login and OTP verification.
             $this->ensureStudentCanAuthenticate($student);
 
-            $apiKey = SchoolBranchApiKey::where('school_branch_id', $student->school_branch_id)->first();
-
-            if (!$apiKey) {
-                throw new AuthException(
-                    "School configuration is incomplete. Please contact your school administration.",
-                    500,
-                    "Configuration Error",
-                    "Your school's API key is missing, so we could not complete the sign in."
-                );
-            }
-
             $token = $student->createToken('studentToken')->plainTextToken;
 
             $otpRecord->delete();
 
+            // Same as the school admin: the token is all the client needs. The
+            // school is resolved from the token by IdentifyTenant (the old
+            // school_branch_api_keys table no longer exists).
             return [
                 'authToken' => $token,
-                'apiKey'    => $apiKey->api_key,
             ];
         } catch (AuthException $e) {
             throw $e;

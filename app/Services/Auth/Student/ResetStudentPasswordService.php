@@ -3,7 +3,7 @@
 namespace App\Services\Auth\Student;
 
 use App\Exceptions\AuthException;
-use App\Jobs\AuthenticationJobs\SendOTPViaEmailJob;
+use App\Mail\SendOtpMail;
 use App\Models\OTP;
 use App\Models\PasswordResetToken;
 use App\Models\Student;
@@ -11,6 +11,7 @@ use App\Services\Auth\Student\Concerns\EnsuresStudentCanAuthenticate;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 
 class ResetStudentPasswordService
 {
@@ -43,7 +44,8 @@ class ResetStudentPasswordService
 
             $otp = (string) random_int(100000, 999999);
             $otpHeader = bin2hex(random_bytes(32));
-            $expiresAt = Carbon::now()->addMinutes((int) config('auth.otp_expiry_minutes', 5));
+            $expiresInMinutes = (int) config('auth.otp_expiry_minutes', 5);
+            $expiresAt = Carbon::now()->addMinutes($expiresInMinutes);
 
             OTP::where('actorable_id', $student->id)
                 ->where('actorable_type', Student::class)
@@ -57,7 +59,14 @@ class ResetStudentPasswordService
                 'expires_at'     => $expiresAt,
             ]);
 
-            SendOTPViaEmailJob::dispatch($student->email, $otp);
+            // Same email as the login code, with the real expiry and the student's name.
+            Mail::to($student->email)->queue(
+                new SendOtpMail(
+                    otp: $otp,
+                    expiresInMinutes: $expiresInMinutes,
+                    recipientName: $student->name ?? $student->first_name ?? 'Student'
+                )
+            );
 
             return ['otp_token_header' => $otpHeader];
         } catch (AuthException $e) {

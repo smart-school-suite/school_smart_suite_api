@@ -23,6 +23,7 @@ class IdentifyTenant
         $authUser = Auth::user();
 
         if (!$authUser) {
+            return ApiResponseService::error("Unauthenticated", null, 401);
         }
 
         $schoolBranch = Schoolbranches::with(['school'])->find($authUser->school_branch_id);
