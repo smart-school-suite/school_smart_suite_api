@@ -10,7 +10,7 @@ use App\Traits\Currency;
 use App\Models\Exam\ExamCandidate;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Spatie\Permission\Traits\HasRoles;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -29,7 +29,9 @@ use App\Models\SchoolEvent\SchoolEventLike;
 
 use App\Models\Election\Concerns\ParticipatesInElections;
 
-class Student extends Model
+// Authenticatable like Schooladmin, so a student is a real auth user: Sanctum,
+// Auth::setUser/actingAs and authorization ($student->can()) work as for admins.
+class Student extends Authenticatable
 {
     use HasFactory,  HasApiTokens, Notifiable, HasRoles, HasPermissions, Currency, HasUuids, ParticipatesInElections;
     protected $fillable = [
