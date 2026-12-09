@@ -510,30 +510,28 @@ class CourseService
             );
         }
 
-        if (empty($student->specialty_id) || empty($student->level_id)) {
+        // A student has no level of their own: it comes from their specialty,
+        // and courses are linked to the specialty, so that is all we need.
+        if (empty($student->specialty_id)) {
             throw new AppException(
                 "Student Profile Incomplete",
                 400,
                 "Course Matching Failed",
-                "The student's specialty or level information is missing, preventing course assignment lookup.",
+                "The student's specialty is missing, preventing course assignment lookup.",
                 "/students/profile"
             );
         }
 
-        $courses = CourseSpecialty::where("school_branch_id", $currentSchool->id)
-            ->where("specialty_id", $student->specialty_id)
-            ->whereHas('course', function ($query) {
-                $query->where('status', 'active');
-            })
-            ->with(['course.types', 'course.semester'])
-            ->pluck('course');
+        $courses = $this->activeCoursesForSpecialty($currentSchool, $student->specialty_id)
+            ->with(['types', 'semester'])
+            ->get();
 
         if ($courses->isEmpty()) {
             throw new AppException(
                 "No Active Courses Found",
                 404,
                 "Courses Not Configured",
-                "No courses are currently configured for the student's specialty and level in this school branch.",
+                "No courses are currently configured for the student's specialty in this school branch.",
                 "/courses/configuration"
             );
         }
@@ -567,37 +565,47 @@ class CourseService
             );
         }
 
-        if (empty($student->specialty_id) || empty($student->level_id)) {
+        // A student has no level of their own: it comes from their specialty,
+        // and courses are linked to the specialty, so that is all we need.
+        if (empty($student->specialty_id)) {
             throw new AppException(
                 "Student Profile Incomplete",
                 400,
                 "Course Matching Failed",
-                "The student's specialty or level information is missing, preventing course assignment lookup.",
+                "The student's specialty is missing, preventing course assignment lookup.",
                 "/students/profile"
             );
         }
 
-        $courses = CourseSpecialty::where('school_branch_id', $currentSchool->id)
-            ->where('specialty_id', $student->specialty_id)
-            ->whereHas('course', function ($query) use ($semesterId) {
-                $query->where('semester_id', $semesterId);
-            })
-            ->where("status", "active")
-            ->with(['course.types', 'semester'])
-            ->pluck('course');
+        $courses = $this->activeCoursesForSpecialty($currentSchool, $student->specialty_id)
+            ->where('semester_id', $semesterId)
+            ->with(['types', 'semester'])
+            ->get();
 
         if ($courses->isEmpty()) {
             throw new AppException(
                 "No Active Courses Found",
                 404,
                 "Courses Not Configured",
-                "No courses are currently configured for the student's specialty and level in this school branch.",
+                "No courses are currently configured for the student's specialty in this school branch.",
                 "/courses/configuration"
             );
         }
 
         return $courses;
     }
+    /**
+     * The active courses of a branch that are taught in a specialty.
+     */
+    private function activeCoursesForSpecialty(object $currentSchool, string $specialtyId)
+    {
+        return Courses::where('school_branch_id', $currentSchool->id)
+            ->where('status', 'active')
+            ->whereHas('specialties', function ($query) use ($specialtyId) {
+                $query->where('specialties.id', $specialtyId);
+            });
+    }
+
     protected function groupAndFormatCourses(Collection $courses): array
     {
         $grouped = $courses->groupBy(function ($course) {
