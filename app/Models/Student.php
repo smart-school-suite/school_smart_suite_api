@@ -81,9 +81,13 @@ class Student extends Authenticatable
     {
         return $this->morphMany(SchoolEventLike::class, 'likeable');
     }
+    /** The avatar in use: replaced avatars stay in the table with is_current = false. */
     public function currentAvatar(): HasOne
     {
-        return $this->hasOne(StudentAvatar::class, 'student_id');
+        return $this->hasOne(StudentAvatar::class, 'student_id')->ofMany(
+            ['created_at' => 'max', 'id' => 'max'],
+            fn ($query) => $query->where('is_current', true)
+        );
     }
     public function graduationRecord(): HasMany
     {

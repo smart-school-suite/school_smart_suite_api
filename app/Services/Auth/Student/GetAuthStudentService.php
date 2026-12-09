@@ -28,7 +28,7 @@ class GetAuthStudentService
 
         $student = Student::where("school_branch_id", $authStudent->school_branch_id)
             ->with([
-                'tuitionFees',
+                'tuitionFees' => fn ($query) => $query->withAmountPaid(),
                 'specialty.level',
                 'specialty.department',
                 'currentAvatar',
@@ -45,7 +45,29 @@ class GetAuthStudentService
             );
         }
 
-        return self::withAcademicShortcuts($student);
+        return self::withTuitionSummary(self::withAcademicShortcuts($student));
+    }
+
+    /**
+     * What the student owes in tuition across their records, so the app can
+     * show the balance without its own maths. Each record also carries its
+     * amount_paid, amount_left and payment_status (derived from transactions).
+     */
+    public static function withTuitionSummary(Student $student): Student
+    {
+        $fees = $student->tuitionFees->each->append(['amount_left', 'payment_status']);
+        $total = round((float) $fees->sum('tution_fee_total'), 2);
+        $paid = round((float) $fees->sum('amount_paid'), 2);
+        $owed = round((float) $fees->sum('amount_left'), 2);
+
+        $student->setAttribute('tuition_summary', [
+            'total' => $total,
+            'paid' => $paid,
+            'owed' => $owed,
+            'status' => $owed > 0 ? 'owing' : 'completed',
+        ]);
+
+        return $student;
     }
 
     /**
