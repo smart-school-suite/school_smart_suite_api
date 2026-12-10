@@ -16,4 +16,5 @@ Route::post('/create/active', [SemesterTimetableController::class, 'createActive
 Route::post('/version/{versionId}/activate', [SemesterTimetableController::class, 'activateTimetableVersion'])->name('semesterTimetable.version.activate');
 Route::get('/version/{versionId}/activation-check', [SemesterTimetableController::class, 'checkTimetableActivation'])->name('semesterTimetable.version.activationCheck');
 Route::get('/school-semester/{schoolSemesterId}/active-timetable', [SemesterTimetableController::class, 'getActiveTimetable'])->name('semesterTimetable.active.get');
+Route::get('/student/{studentId}/current', [SemesterTimetableController::class, 'getStudentTimetable'])->name('semesterTimetable.student.current');
 Route::post('/test/test/preference-engine', [SemesterTimetableController::class, 'generateTimetableWithPreference'])->name('semesterTimetable.test.preference');
