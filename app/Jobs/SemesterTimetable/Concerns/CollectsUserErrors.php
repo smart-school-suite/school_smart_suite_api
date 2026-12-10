@@ -96,6 +96,27 @@ trait CollectsUserErrors
     }
 
     /**
+     * Whether this run already stored problems for the version. Errors of
+     * earlier runs are deleted when a run starts, so any left belong to this
+     * run. Laravel calls failed() on a fresh copy of the job, which does not
+     * know what the copy that ran stored; without this check it would store
+     * a single summary over the list of problems, and the drawer only reads
+     * the latest one.
+     */
+    protected function errorsAlreadyStored(string $versionId): bool
+    {
+        try {
+            return SemesterTimetableError::where('school_branch_id', $this->currentSchool->id)
+                ->where('timetable_version_id', $versionId)
+                ->exists();
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return false;
+        }
+    }
+
+    /**
      * A failure that was not a collected setup problem (a thrown AppException
      * or an unexpected crash) is stored too, so the errors drawer explains why
      * the version failed instead of showing nothing. Internal details of
@@ -106,7 +127,7 @@ trait CollectsUserErrors
         $versionId = $this->versionId ?? ($this->payload['version_id'] ?? null);
         $schoolSemesterId = $this->payload['school_semester_id'] ?? null;
 
-        if ($this->userErrorsStored || !$versionId || !$schoolSemesterId) {
+        if ($this->userErrorsStored || !$versionId || !$schoolSemesterId || $this->errorsAlreadyStored($versionId)) {
             return;
         }
 

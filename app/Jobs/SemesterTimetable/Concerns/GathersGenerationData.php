@@ -6,7 +6,6 @@ use App\Models\Course\CourseSpecialty;
 use App\Models\Hall;
 use App\Models\SchoolSemester;
 use App\Models\SpecialtyHall;
-use App\Models\Teacher;
 use App\Models\Teacher\TeacherSpecialty;
 use App\Models\TeacherCoursePreference;
 use App\Services\JointCourse\JointCoursePeriods;
@@ -191,114 +190,79 @@ trait GathersGenerationData
             return !in_array($courseId, $assignedCourseIds);
         });
 
-        if ($teacherCourses->isEmpty() && $unassignedCourses->isNotEmpty()) {
-            $activeCourseNames = $allCoursesForSpecialty->filter(function ($courseSpecialty) use ($activeCourseIds) {
-                return in_array($courseSpecialty->course_id, $activeCourseIds);
-            })->pluck('course.course_title')->filter()->values()->toArray();
-
-            $teachers = Teacher::whereIn('id', $teacherIds)->get();
-            $activeTeachers = $teachers->filter(fn($teacher) => $teacher->status === 'active');
-            $inactiveTeachers = $teachers->filter(fn($teacher) => $teacher->status !== 'active');
-
-            if ($activeTeachers->isEmpty() && $inactiveTeachers->isNotEmpty()) {
-                $this->addUserError(
-                    'All Teachers Are Inactive',
-                    "There are " . count($teacherIds) . " teacher(s) assigned to {$specialty->specialty_name} {$level->name}, but all are inactive. Please activate at least one teacher before generating a timetable.",
-                    [
-                        'total_teachers' => count($teacherIds),
-                        'inactive_teacher_count' => $inactiveTeachers->count(),
-                        'inactive_teacher_names' => $inactiveTeachers->pluck('name')->values()->toArray(),
-                        'active_course_count' => count($activeCourseIds),
-                        'active_course_names' => $activeCourseNames,
-                        'specialty_id' => $specialtyId,
-                        'semester_id' => $semesterId,
-                        'branch_id' => $branchId,
-                        'reason' => 'all_teachers_inactive_for_courses',
-                        'path' => "/teacher-course"
-                    ]
-                );
-            } else {
-                $this->addUserError(
-                    'No Teachers Assigned to Courses',
-                    "There are " . count($activeCourseIds) . " active course(s) that need to be taught, but no teachers have been assigned to any of them. Please assign teachers to courses before generating a timetable.",
-                    [
-                        'active_course_count' => count($activeCourseIds),
-                        'active_course_names' => $activeCourseNames,
-                        'total_teachers_available' => count($teacherIds),
-                        'active_teachers_count' => $activeTeachers->count(),
-                        'specialty_id' => $specialtyId,
-                        'semester_id' => $semesterId,
-                        'branch_id' => $branchId,
-                        'reason' => 'no_teacher_course_assignments',
-                        'path' => "/teacher-course"
-                    ]
-                );
-            }
-            return collect();
-        }
-
-        if ($unassignedCourses->isNotEmpty()) {
-            $unassignedCourseNames = $allCoursesForSpecialty->filter(function ($courseSpecialty) use ($unassignedCourses) {
-                return in_array($courseSpecialty->course_id, $unassignedCourses->toArray());
-            })->pluck('course.course_title')->filter()->values()->toArray();
-
-            // Check if specific courses have teachers but they are inactive
-            $courseTeacherAssignments = TeacherCoursePreference::where('school_branch_id', $branchId)
-                ->whereIn('course_id', $unassignedCourses->toArray())
-                ->with(['teacher'])
-                ->get();
-
-            $coursesWithInactiveTeachers = [];
-            foreach ($unassignedCourses as $courseId) {
-                $assignments = $courseTeacherAssignments->where('course_id', $courseId);
-                if ($assignments->isNotEmpty()) {
-                    $hasActiveTeacher = $assignments->contains(fn($assignment) => $assignment->teacher && $assignment->teacher->status === 'active');
-                    if (!$hasActiveTeacher) {
-                        $course = $allCoursesForSpecialty->firstWhere('course_id', $courseId);
-                        if ($course) {
-                            $coursesWithInactiveTeachers[] = $course->course->course_title;
-                        }
-                    }
-                }
-            }
-
-            if (!empty($coursesWithInactiveTeachers)) {
-                $this->addUserError(
-                    'Teachers for Some Courses Are Inactive',
-                    count($coursesWithInactiveTeachers) . " course(s) have teachers assigned, but those teachers are inactive. Please activate the teachers or assign different teachers to these courses.",
-                    [
-                        'unassigned_course_count' => $unassignedCourses->count(),
-                        'unassigned_course_names' => $unassignedCourseNames,
-                        'courses_with_inactive_teachers' => $coursesWithInactiveTeachers,
-                        'specialty_id' => $specialtyId,
-                        'semester_id' => $semesterId,
-                        'branch_id' => $branchId,
-                        'reason' => 'courses_have_inactive_teachers',
-                        'is_warning' => true,
-                        'path' => "/courses"
-                    ]
-                );
-            } else {
-                $this->addUserError(
-                    'Some Courses Have No Teachers',
-                    count($unassignedCourses) . " active course(s) have no teachers assigned. These courses will be skipped during timetable generation. Please assign teachers to these courses.",
-                    [
-                        'total_active_courses' => count($activeCourseIds),
-                        'assigned_course_count' => count($assignedCourseIds),
-                        'unassigned_course_count' => $unassignedCourses->count(),
-                        'unassigned_course_names' => $unassignedCourseNames,
-                        'specialty_id' => $specialtyId,
-                        'semester_id' => $semesterId,
-                        'branch_id' => $branchId,
-                        'reason' => 'some_courses_unassigned',
-                        'is_warning' => true,
-                        'path' => '/teacher-course'
-                    ]
-                );
-            }
+        // With no usable teacher for the specialty that problem is already
+        // reported, and every course would repeat it.
+        if ($unassignedCourses->isNotEmpty() && !empty($teacherIds)) {
+            $this->reportCoursesWithoutTeachers($branchId, $unassignedCourses->values()->all(), $allCoursesForSpecialty);
         }
 
         return $teacherCourses;
+    }
+    /**
+     * One problem per course no active teacher can teach, so the drawer lists
+     * each course with a link to where it is fixed: assign a teacher to it,
+     * or activate the teacher who is assigned.
+     */
+    private function reportCoursesWithoutTeachers(string $branchId, array $courseIds, Collection $courseSpecialties): void
+    {
+        $assignments = TeacherCoursePreference::where('school_branch_id', $branchId)
+            ->whereIn('course_id', $courseIds)
+            ->with('teacher')
+            ->get()
+            ->groupBy('course_id');
+
+        foreach ($courseIds as $courseId) {
+            $course = $courseSpecialties->firstWhere('course_id', $courseId)?->course;
+            $title = $course?->course_title ?? 'A course';
+            $label = $course?->course_code ? "{$title} ({$course->course_code})" : $title;
+            $assigned = ($assignments[$courseId] ?? collect())->pluck('teacher')->filter();
+            $inactiveTeachers = $assigned->reject(fn($teacher) => $teacher->status === 'active')->pluck('name')->filter()->values()->all();
+            // Active and assigned to the course, but not to this specialty.
+            $outsideSpecialty = $assigned->filter(fn($teacher) => $teacher->status === 'active')->pluck('name')->filter()->values()->all();
+
+            if (!empty($outsideSpecialty)) {
+                $names = implode(', ', $outsideSpecialty);
+                $this->addUserError(
+                    "{$title} Has No Teacher In This Specialty",
+                    "{$label} is taught by {$names}, who " . (count($outsideSpecialty) === 1 ? 'is' : 'are') . " not assigned to this specialty. Assign the teacher to the specialty, or assign another teacher to the course, then generate again.",
+                    [
+                        'course_id' => $courseId,
+                        'course_title' => $title,
+                        'teacher_names' => $outsideSpecialty,
+                        'reason' => 'course_teacher_outside_specialty',
+                        'path' => '/teacher-specialty',
+                    ]
+                );
+                continue;
+            }
+
+            if (!empty($inactiveTeachers)) {
+                $names = implode(', ', $inactiveTeachers);
+                $this->addUserError(
+                    "{$title} Has No Active Teacher",
+                    "{$label} is assigned to {$names}, but " . (count($inactiveTeachers) === 1 ? 'this teacher is' : 'these teachers are') . " inactive. Activate a teacher or assign another one to the course, then generate again.",
+                    [
+                        'course_id' => $courseId,
+                        'course_title' => $title,
+                        'inactive_teacher_names' => $inactiveTeachers,
+                        'reason' => 'course_has_inactive_teachers',
+                        'path' => '/teacher',
+                    ]
+                );
+                continue;
+            }
+
+            $this->addUserError(
+                "{$title} Has No Teacher",
+                "No teacher is assigned to teach {$label}. Assign a teacher to the course, then generate again.",
+                [
+                    'course_id' => $courseId,
+                    'course_title' => $title,
+                    'reason' => 'course_without_teacher',
+                    'path' => '/teacher-course',
+                ]
+            );
+        }
     }
     protected function getHalls(string $branchId, object $specialty): Collection
     {

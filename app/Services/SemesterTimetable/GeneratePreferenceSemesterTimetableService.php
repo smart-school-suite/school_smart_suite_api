@@ -3,10 +3,10 @@
 namespace App\Services\SemesterTimetable;
 
 use App\Exceptions\AppException;
-use App\Models\InstructorAvailabilitySlot;
 use App\Models\SchoolSemester;
 use App\Services\JointCourse\JointCoursePeriods;
 use App\Services\SemesterTimetable\Support\ActiveCommitments;
+use App\Services\SemesterTimetable\Support\TeacherPreferredPeriods;
 use App\Models\SpecialtyHall;
 use App\Models\TeacherCoursePreference;
 use App\Models\TeacherSpecailtyPreference;
@@ -24,8 +24,8 @@ class GeneratePreferenceSemesterTimetableService
         $teachers = $this->getTeachers($currentSchool->id, $semester->specialty);
         $teacherIds = $teachers->pluck('teacher_id')->toArray();
 
-        $preferred = $this->getTeacherPreferredSchedule($currentSchool->id, $semester, $teacherIds);
-        if ($preferred->isEmpty()) {
+        $preferred = app(TeacherPreferredPeriods::class)->forGeneration($currentSchool->id, $semester->id, $teacherIds);
+        if (empty($preferred)) {
             throw new AppException(
                 "Teacher Prefered Teaching Slot Not Added",
                 404,
@@ -142,16 +142,6 @@ class GeneratePreferenceSemesterTimetableService
 
         return $teacherCourses;
     }
-    private function getTeacherPreferredSchedule(string $branchId, object $schoolSemester, array $teacherIds)
-    {
-        $preferred = InstructorAvailabilitySlot::where('school_branch_id', $branchId)
-            ->where('specialty_id', $schoolSemester->specialty_id)
-            ->where('school_semester_id', $schoolSemester->id)
-            ->whereIn('teacher_id', $teacherIds)
-            ->with('teacher')
-            ->get();
-            return $preferred;
-    }
     private function getHalls(string $branchId, string $specialtyId)
     {
         $halls = SpecialtyHall::where('school_branch_id', $branchId)
@@ -215,13 +205,7 @@ class GeneratePreferenceSemesterTimetableService
     private function buildBody($preferred, $teachers, array $busyPeriods, $teacherCourses, $halls, array $requestPayload, ?array $jointCourses): array
     {
         return [
-            'teacher_preferred_periods' => $preferred->map(fn($s) => [
-                'start_time' => Carbon::createFromFormat('H:i:s', $s->start_time)->format('H:i'),
-                'end_time' => Carbon::createFromFormat('H:i:s', $s->end_time)->format('H:i'),
-                'day' => $s->day_of_week,
-                'teacher_id' => $s->teacher_id,
-                'teacher_name' => $s->teacher->name,
-            ]),
+            'teacher_preferred_periods' => $preferred,
             'teachers' => $teachers->map(fn($t) => [
                 'teacher_id' => $t->teacher->id,
                 'name' => $t->teacher->name,
