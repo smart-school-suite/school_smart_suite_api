@@ -78,4 +78,53 @@ class StudentCoursesTest extends TestCase
         $this->expectException(AppException::class);
         $this->service()->getCoursesByStudentIdSemesterId($this->school(), 'stu-2', 'sem-1');
     }
+
+    private function jointCourse(string $id, string $code, string $semester, array $specialties): void
+    {
+        DB::table('courses')->insert(['id' => $id, 'course_code' => $code, 'course_title' => $code, 'credit' => 3, 'semester_id' => $semester, 'school_branch_id' => 'branch-1', 'status' => 'active']);
+        foreach ($specialties as $specialty) {
+            DB::table('course_specialties')->insert(['id' => "cs-$id-$specialty", 'course_id' => $id, 'specialty_id' => $specialty, 'school_branch_id' => 'branch-1']);
+        }
+    }
+
+    private function otherSpecialty(): void
+    {
+        DB::table('levels')->insert(['id' => 'lvl-2', 'name' => 'Level 200', 'level' => 200, 'program_name' => 'lvl-2', 'level_type_id' => 'type-100']);
+        DB::table('specialties')->insert(['id' => 'cme-2', 'specialty_name' => 'Computer Engineering', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'branch-1', 'department_id' => 'computing', 'level_id' => 'lvl-2']);
+    }
+
+    public function test_a_course_shared_with_another_specialty_is_marked_joint(): void
+    {
+        $this->otherSpecialty();
+        $this->jointCourse('c-3', 'GEN201', 'sem-1', ['swe-1', 'cme-2']);
+
+        $courses = $this->service()->getCoursesByStudentIdSemesterId($this->school(), 'stu-1', 'sem-1')->keyBy('course_code');
+
+        $joint = $courses['GEN201']->toArray();
+        $this->assertTrue($joint['joint_course_status']);
+        $this->assertSame([[
+            'id' => 'cme-2',
+            'specialty_name' => 'Computer Engineering',
+            'level_name' => 'Level 200',
+            'level_number' => 200,
+        ]], $joint['shared_specialties']);
+        $this->assertArrayNotHasKey('specialties', $joint);
+
+        $regular = $courses['SWE101']->toArray();
+        $this->assertFalse($regular['joint_course_status']);
+        $this->assertSame([], $regular['shared_specialties']);
+    }
+
+    public function test_the_all_semesters_list_marks_joint_courses_too(): void
+    {
+        $this->otherSpecialty();
+        $this->jointCourse('c-3', 'GEN201', 'sem-1', ['swe-1', 'cme-2']);
+
+        $semesters = collect($this->service()->getAllCoursesByStudentId($this->school(), 'stu-1'))->keyBy('semesterId');
+        $first = collect($semesters['sem-1']['courses'])->keyBy('course_code');
+
+        $this->assertTrue($first['GEN201']['joint_course_status']);
+        $this->assertSame('Computer Engineering', $first['GEN201']['shared_specialties'][0]['specialty_name']);
+        $this->assertFalse($first['SWE101']['joint_course_status']);
+    }
 }

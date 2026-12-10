@@ -522,9 +522,12 @@ class CourseService
             );
         }
 
-        $courses = $this->activeCoursesForSpecialty($currentSchool, $student->specialty_id)
-            ->with(['types', 'semester'])
-            ->get();
+        $courses = $this->markJointCourses(
+            $this->activeCoursesForSpecialty($currentSchool, $student->specialty_id)
+                ->with(['types', 'semester', 'specialties.level'])
+                ->get(),
+            $student->specialty_id
+        );
 
         if ($courses->isEmpty()) {
             throw new AppException(
@@ -577,10 +580,13 @@ class CourseService
             );
         }
 
-        $courses = $this->activeCoursesForSpecialty($currentSchool, $student->specialty_id)
-            ->where('semester_id', $semesterId)
-            ->with(['types', 'semester'])
-            ->get();
+        $courses = $this->markJointCourses(
+            $this->activeCoursesForSpecialty($currentSchool, $student->specialty_id)
+                ->where('semester_id', $semesterId)
+                ->with(['types', 'semester', 'specialties.level'])
+                ->get(),
+            $student->specialty_id
+        );
 
         if ($courses->isEmpty()) {
             throw new AppException(
@@ -594,6 +600,35 @@ class CourseService
 
         return $courses;
     }
+    /**
+     * Marks joint courses for a student. A course is joint when it is linked
+     * to more than one specialty (the stored joint_course_status column is
+     * never kept up to date, so it is overwritten here). Each course also
+     * gets `shared_specialties`: the other specialties that take it, with
+     * their level, so the student knows who they share it with.
+     */
+    private function markJointCourses(Collection $courses, string $studentSpecialtyId): Collection
+    {
+        return $courses->each(function ($course) use ($studentSpecialtyId) {
+            $specialties = $course->specialties ?? collect();
+            $course->setAttribute('joint_course_status', $specialties->count() > 1);
+            $course->setAttribute(
+                'shared_specialties',
+                $specialties
+                    ->reject(fn($specialty) => $specialty->id === $studentSpecialtyId)
+                    ->map(fn($specialty) => [
+                        'id' => $specialty->id,
+                        'specialty_name' => $specialty->specialty_name,
+                        'level_name' => $specialty->level?->name,
+                        'level_number' => $specialty->level?->level,
+                    ])
+                    ->values()
+                    ->all()
+            );
+            $course->unsetRelation('specialties');
+        });
+    }
+
     /**
      * The active courses of a branch that are taught in a specialty.
      */
@@ -626,7 +661,9 @@ class CourseService
                         'course_title',
                         'credit',
                         'description',
-                        'status'
+                        'status',
+                        'joint_course_status',
+                        'shared_specialties'
                     ]);
                 })->toArray(),
             ];
