@@ -10,6 +10,7 @@ use App\Services\SemesterTimetable\ActivateSemesterTimetableService;
 use App\Services\SemesterTimetable\ApplySolutionService;
 use App\Services\SemesterTimetable\GeneratePreferenceSemesterTimetableService;
 use App\Services\SemesterTimetable\SemesterTimetableService;
+use App\Services\SemesterTimetable\StudentTimetable;
 use App\Services\SemesterTimetable\TimetableGenerationDispatcher;
 use App\Services\SemesterTimetable\TimetableInsightService;
 use Illuminate\Http\Request;
@@ -87,6 +88,14 @@ class SemesterTimetableController extends Controller
         $currentSchool = $request->attributes->get('currentSchool');
         $active = $activation->activeFor($currentSchool, $schoolSemesterId);
         return ApiResponseService::success("Active Timetable Fetched Successfully", $active, null, 200);
+    }
+
+    /** The semester and weekly timetable a student follows (see StudentTimetable). */
+    public function getStudentTimetable(Request $request, StudentTimetable $studentTimetable, string $studentId)
+    {
+        $currentSchool = $request->attributes->get('currentSchool');
+        $timetable = $studentTimetable->current($currentSchool, $studentId);
+        return ApiResponseService::success("Student Timetable Fetched Successfully", $timetable, null, 200);
     }
 
     protected function resolveUser()
