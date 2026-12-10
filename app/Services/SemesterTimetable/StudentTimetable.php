@@ -23,6 +23,7 @@ class StudentTimetable
     public function __construct(
         private ActivateSemesterTimetableService $activation,
         private SemesterTimetableVersionService $versions,
+        private TimetableRequestPayload $requests,
     ) {}
 
     /**
@@ -30,7 +31,12 @@ class StudentTimetable
      *   'status' => 'current' | 'upcoming' | 'past' | null,
      *   'school_semester' => the semester details (with semester and
      *       school_year.specialty.level) or null,
-     *   'timetable' => ['version' => ..., 'timetable' => [days with slots]] or null,
+     *   'timetable' => [
+     *       'version' => ...,
+     *       'timetable' => [days with slots],
+     *       'school_days' => [['day', 'start_time', 'end_time']] from the
+     *           operational period the timetable was generated with, or null,
+     *   ] or null,
      * ]
      */
     public function current(object $currentSchool, string $studentId): array
@@ -131,7 +137,53 @@ class StudentTimetable
 
         $versionId = $this->activation->activeFor($currentSchool, $semester->id)['active_version']['id'] ?? null;
 
-        return $versionId ? $this->versions->getTimetableSlotsVersionId($versionId, $currentSchool) : null;
+        if (!$versionId) {
+            return null;
+        }
+
+        $timetable = $this->versions->getTimetableSlotsVersionId($versionId, $currentSchool);
+        $request = $this->requests->forVersion($currentSchool->id, $versionId);
+
+        return [...$timetable, 'school_days' => self::schoolDays($request['operational_period'] ?? null)];
+    }
+
+    /**
+     * When the school day starts and ends, for each operational day, with
+     * the period's day exceptions applied (a day that ends early, say).
+     * Null when the period is missing or unusable.
+     */
+    public static function schoolDays(?array $period): ?array
+    {
+        $start = $period['start_time'] ?? null;
+        $end = $period['end_time'] ?? null;
+        $days = $period['operational_days'] ?? null;
+        if (!self::isTime($start) || !self::isTime($end) || !is_array($days) || !$days) {
+            return null;
+        }
+
+        $exceptions = collect($period['day_exceptions'] ?? [])
+            ->filter(fn($e) => is_array($e) && isset($e['day']) && self::isTime($e['start_time'] ?? null) && self::isTime($e['end_time'] ?? null))
+            ->keyBy(fn($e) => strtolower($e['day']));
+
+        $order = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+
+        return collect($days)
+            ->map(fn($day) => strtolower((string) $day))
+            ->filter(fn($day) => in_array($day, $order, true))
+            ->unique()
+            ->sortBy(fn($day) => array_search($day, $order, true))
+            ->map(fn($day) => [
+                'day' => $day,
+                'start_time' => substr($exceptions[$day]['start_time'] ?? $start, 0, 5),
+                'end_time' => substr($exceptions[$day]['end_time'] ?? $end, 0, 5),
+            ])
+            ->values()
+            ->all();
+    }
+
+    private static function isTime($value): bool
+    {
+        return is_string($value) && preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $value) === 1;
     }
 
     /**
