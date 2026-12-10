@@ -3,6 +3,7 @@
 namespace App\Services\SemesterTimetable;
 
 use App\Exceptions\AppException;
+use App\Models\Courses;
 use App\Models\SchoolSemester;
 use App\Models\Student;
 use Carbon\Carbon;
@@ -44,7 +45,10 @@ class StudentTimetable
         return [
             'status' => $status,
             'school_semester' => $semester,
-            'timetable' => $this->timetable($currentSchool, $semester),
+            'timetable' => $this->markJointCourses(
+                $this->timetable($currentSchool, $semester),
+                $student->specialty_id ?? $semester->schoolYear?->specialty_id,
+            ),
         ];
     }
 
@@ -128,5 +132,48 @@ class StudentTimetable
         $versionId = $this->activation->activeFor($currentSchool, $semester->id)['active_version']['id'] ?? null;
 
         return $versionId ? $this->versions->getTimetableSlotsVersionId($versionId, $currentSchool) : null;
+    }
+
+    /**
+     * Adds to each lesson `is_joint` (its course is taught to more than one
+     * specialty) and `shared_specialties` (the other specialties, with their
+     * level), the same rule the student's course list uses.
+     */
+    private function markJointCourses(?array $timetable, ?string $specialtyId): ?array
+    {
+        if (!$timetable) {
+            return null;
+        }
+
+        $days = collect($timetable['timetable']);
+        $courseIds = $days->flatMap(fn($day) => collect($day['slots'])->pluck('course_id'))->filter()->unique()->values();
+        $shared = Courses::whereIn('id', $courseIds)
+            ->with('specialties.level')
+            ->get()
+            ->mapWithKeys(fn($course) => [$course->id => $course->specialties]);
+
+        $timetable['timetable'] = $days->map(fn($day) => [
+            ...$day,
+            'slots' => collect($day['slots'])->map(function (array $slot) use ($shared, $specialtyId) {
+                $specialties = $shared->get($slot['course_id']) ?? collect();
+
+                return [
+                    ...$slot,
+                    'is_joint' => $specialties->count() > 1,
+                    'shared_specialties' => $specialties
+                        ->reject(fn($specialty) => $specialty->id === $specialtyId)
+                        ->map(fn($specialty) => [
+                            'id' => $specialty->id,
+                            'specialty_name' => $specialty->specialty_name,
+                            'level_name' => $specialty->level?->name,
+                            'level_number' => $specialty->level?->level,
+                        ])
+                        ->values()
+                        ->all(),
+                ];
+            })->values()->all(),
+        ])->values()->all();
+
+        return $timetable;
     }
 }

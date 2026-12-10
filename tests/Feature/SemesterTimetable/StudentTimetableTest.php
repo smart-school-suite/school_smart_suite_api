@@ -140,4 +140,26 @@ class StudentTimetableTest extends TestCase
             app('router')->getRoutes()->match(app('request')->create('/api/v1/semester-timetable/student/stu-1/current'))->getName()
         );
     }
+
+    public function test_lessons_say_whether_their_course_is_joint(): void
+    {
+        DB::table('specialties')->insert(['id' => 'cs', 'specialty_name' => 'Computer Science', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'branch-1', 'department_id' => 'computing', 'level_id' => 'lvl-2']);
+        DB::table('courses')->insert(['id' => 'c-2', 'course_code' => 'SWE205', 'course_title' => 'Networks', 'credit' => 3, 'semester_id' => 'sem-1', 'school_branch_id' => 'branch-1', 'status' => 'active']);
+        DB::table('course_specialties')->insert([
+            ['id' => 'cs-1', 'course_id' => 'c-1', 'specialty_id' => 'swe', 'school_branch_id' => 'branch-1'],
+            ['id' => 'cs-2', 'course_id' => 'c-1', 'specialty_id' => 'cs', 'school_branch_id' => 'branch-1'],
+            ['id' => 'cs-3', 'course_id' => 'c-2', 'specialty_id' => 'swe', 'school_branch_id' => 'branch-1'],
+        ]);
+        $this->semester('ss-1', 'sem-1', -10, 50);
+        $this->version('v-1', 'ss-1');
+        DB::table('timetable_slots')->insert(['id' => 'v-1-s3', 'version_id' => 'v-1', 'school_branch_id' => 'branch-1', 'day_of_week' => 'tuesday', 'start_time' => '08:00:00', 'end_time' => '10:00:00', 'break' => false, 'course_id' => 'c-2']);
+
+        $slots = collect($this->current()['timetable']['timetable'])->flatMap(fn($day) => $day['slots'])->keyBy('id');
+
+        $this->assertTrue($slots['v-1-s1']['is_joint']);
+        $this->assertSame([['id' => 'cs', 'specialty_name' => 'Computer Science', 'level_name' => 'Level 200', 'level_number' => 200]], $slots['v-1-s1']['shared_specialties']);
+        $this->assertFalse($slots['v-1-s3']['is_joint']);
+        $this->assertSame([], $slots['v-1-s3']['shared_specialties']);
+        $this->assertFalse($slots['v-1-s2']['is_joint']);
+    }
 }
