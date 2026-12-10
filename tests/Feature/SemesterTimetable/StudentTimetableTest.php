@@ -4,6 +4,7 @@ namespace Tests\Feature\SemesterTimetable;
 
 use App\Exceptions\AppException;
 use App\Services\SemesterTimetable\StudentTimetable;
+use App\Services\SemesterTimetable\TimetableRequestPayload;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -12,9 +13,22 @@ class StudentTimetableTest extends TestCase
 {
     use RefreshDatabase;
 
+    /** What the fake MongoDB lookup returns as the version's request payload. */
+    private ?array $requestPayload = null;
+
     protected function setUp(): void
     {
         parent::setUp();
+
+        $test = $this;
+        $this->app->instance(TimetableRequestPayload::class, new class($test) extends TimetableRequestPayload {
+            public function __construct(private $test) {}
+
+            public function forVersion(string $schoolBranchId, string $versionId): ?array
+            {
+                return $this->test->payloadFor($versionId);
+            }
+        });
 
         DB::table('school_branches')->insert(['id' => 'branch-1', 'name' => 'Main', 'abbreviation' => 'M', 'school_id' => 'school-1']);
         DB::table('semesters')->insert([
@@ -161,5 +175,41 @@ class StudentTimetableTest extends TestCase
         $this->assertFalse($slots['v-1-s3']['is_joint']);
         $this->assertSame([], $slots['v-1-s3']['shared_specialties']);
         $this->assertFalse($slots['v-1-s2']['is_joint']);
+    }
+
+    public function payloadFor(string $versionId): ?array
+    {
+        return $this->requestPayload;
+    }
+
+    public function test_the_school_day_comes_from_the_generation_request(): void
+    {
+        $this->requestPayload = ['operational_period' => [
+            'start_time' => '07:00',
+            'end_time' => '17:00',
+            'operational_days' => ['friday', 'monday', 'Wednesday', 'monday'],
+            'day_exceptions' => [['day' => 'friday', 'start_time' => '07:00', 'end_time' => '13:00']],
+        ]];
+        $this->semester('ss-1', 'sem-1', -10, 50);
+        $this->version('v-1', 'ss-1');
+
+        $this->assertSame([
+            ['day' => 'monday', 'start_time' => '07:00', 'end_time' => '17:00'],
+            ['day' => 'wednesday', 'start_time' => '07:00', 'end_time' => '17:00'],
+            ['day' => 'friday', 'start_time' => '07:00', 'end_time' => '13:00'],
+        ], $this->current()['timetable']['school_days']);
+    }
+
+    public function test_without_a_usable_request_the_school_day_is_unknown(): void
+    {
+        $this->semester('ss-1', 'sem-1', -10, 50);
+        $this->version('v-1', 'ss-1');
+
+        $result = $this->current();
+        $this->assertNull($result['timetable']['school_days']);
+        $this->assertNotEmpty($result['timetable']['timetable']);
+
+        $this->assertNull(StudentTimetable::schoolDays(['start_time' => '7am', 'end_time' => '17:00', 'operational_days' => ['monday']]));
+        $this->assertNull(StudentTimetable::schoolDays(['start_time' => '07:00', 'end_time' => '17:00', 'operational_days' => []]));
     }
 }
