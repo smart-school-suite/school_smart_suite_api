@@ -9,10 +9,10 @@ use App\Jobs\SemesterTimetable\Concerns\TracksVersionStatus;
 use App\Exceptions\AppException;
 use App\Interpreter\SemesterTimetable\Core\DiagnosticResponseBuilder;
 use App\Interpreter\SemesterTimetable\DTOs\DiagnosticContext;
-use App\Models\InstructorAvailabilitySlot;
 use App\Models\Job\SystemJob;
 use App\Models\SchoolSemester;
 use App\Services\SemesterTimetable\Support\ActiveCommitments;
+use App\Services\SemesterTimetable\Support\TeacherPreferredPeriods;
 use App\Models\SemesterTimetable\SemesterTimetableVersion;
 use App\Models\SemesterTimetable\SemesterTimetable;
 use App\Schedular\SemesterTimetable\Engine\SchedularEngine;
@@ -115,7 +115,7 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
         );
         $systemJob->systemJobEvent()->create(['event_type' => 'info', 'message' => 'Teacher and hall busy periods fetched']);
 
-        $teacherPreferredSchedule = $this->getTeacherPreferredSchedule($branchId, $schoolSemester, $teacherIds);
+        $teacherPreferredSchedule = app(TeacherPreferredPeriods::class)->forGeneration($branchId, $schoolSemester->id, $teacherIds);
         $systemJob->systemJobEvent()->create(['event_type' => 'info', 'message' => 'Teacher preferred schedule fetched']);
 
         $body = $this->buildRequestBody(
@@ -182,15 +182,6 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
         $this->updateJobProgress($systemJob, $finalStatus, 'Done', 100);
         $this->broadcastCompletion($systemJob, $response, $timetableVersionId);
     }
-    private function getTeacherPreferredSchedule(string $branchId, object $schoolSemester, array $teacherIds)
-    {
-        return InstructorAvailabilitySlot::where('school_branch_id', $branchId)
-            ->where('specialty_id', $schoolSemester->specialty_id)
-            ->where('school_semester_id', $schoolSemester->id)
-            ->whereIn('teacher_id', $teacherIds)
-            ->with('teacher')
-            ->get();
-    }
     private function buildRequestBody(
         Collection $teachers,
         array $busyPeriods,
@@ -198,7 +189,7 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
         Collection $halls,
         array $requestPayload,
         ?array $jointCourses,
-        Collection $teacherPreferredSchedule
+        array $teacherPreferredSchedule
     ): array {
         return [
             'teachers'             => $this->formatTeachers($teachers),
@@ -208,7 +199,7 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
             'hall_busy_periods'    => $busyPeriods['hall_busy_periods'],
             'soft_constraints'     => $this->buildSoftConstraints($requestPayload),
             'hard_constraints'     => $this->buildHardConstraints($requestPayload, $jointCourses),
-            "teacher_preferred_periods" => $this->formatTeacherPreferredSchedule($teacherPreferredSchedule)
+            "teacher_preferred_periods" => $teacherPreferredSchedule
         ];
     }
     private function formatTeachers(Collection $teachers): array
@@ -216,16 +207,6 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
         return $teachers->map(fn($t) => [
             'teacher_id' => $t->teacher->id,
             'name'       => $t->teacher->name,
-        ])->all();
-    }
-    private function formatTeacherPreferredSchedule(Collection $preferredSchedule): array
-    {
-        return $preferredSchedule->map(fn($s) => [
-            'start_time'   => $s->start_time,
-            'end_time'     => $s->end_time,
-            'day'          => $s->day,
-            'teacher_id'   => $s->teacher_id,
-            'teacher_name' => $s->teacher->name,
         ])->all();
     }
     private function formatTeacherCourses(Collection $teacherCourses): array
