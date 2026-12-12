@@ -19,8 +19,8 @@ use Carbon\Carbon;
  * with the same GPA and total share a position (1, 2, 2, 4). Each result is
  * worked out with the same rules as the student's own result page.
  *
- * Other students appear only with their position, name and avatar. The
- * student's own GPA and total are in `me`. A student sees the standings of
+ * Every student appears with their position, name, avatar and GPA; total
+ * scores and pass/fail stay private, the student's own being in `me`. A student sees the standings of
  * an exam they sat, once its results are published; school admins of the
  * branch see them at any time.
  */
@@ -33,7 +33,7 @@ class StudentExamStandings
      *   exam: { see StudentExamResult::describeExam },
      *   released, published_at, total_candidates,
      *   me: null | { position, tied, gpa, total_score, exam_status },
-     *   standings: [{ position, tied, student_id, name, avatar_object_key, is_me }]
+     *   standings: [{ position, tied, student_id, name, avatar_object_key, gpa, is_me }]
      * }
      * `standings` is empty and `me` null until the results are released.
      */
@@ -92,6 +92,7 @@ class StudentExamStandings
                 'student_id' => $row['student_id'],
                 'name' => $row['name'],
                 'avatar_object_key' => $row['avatar_object_key'],
+                'gpa' => $row['gpa'],
                 'is_me' => $row['student_id'] === $studentId,
             ], $ranked),
         ];

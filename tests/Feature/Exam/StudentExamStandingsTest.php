@@ -94,12 +94,13 @@ class StudentExamStandingsTest extends TestCase
         $this->assertEquals(['position' => 2, 'tied' => true, 'gpa' => 2.67, 'total_score' => 80, 'exam_status' => 'passed'], $data['me']);
     }
 
-    public function test_other_students_scores_are_not_shared(): void
+    public function test_everyones_gpa_is_shown_but_not_their_scores(): void
     {
         $this->publish();
-        $row = $this->asStudent()->getJson(self::URL)->assertOk()->json('data.standings.0');
+        $rows = $this->asStudent()->getJson(self::URL)->assertOk()->json('data.standings');
 
-        $this->assertSame(['position', 'tied', 'student_id', 'name', 'avatar_object_key', 'is_me'], array_keys($row));
+        $this->assertSame(['position', 'tied', 'student_id', 'name', 'avatar_object_key', 'gpa', 'is_me'], array_keys($rows[0]));
+        $this->assertEquals([4.0, 2.67, 2.67], array_column($rows, 'gpa'));
     }
 
     public function test_standings_stay_hidden_until_results_are_published(): void
