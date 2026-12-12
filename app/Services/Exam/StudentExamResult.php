@@ -78,20 +78,8 @@ class StudentExamResult
             ? CandidateResultService::summarise($scores, $this->results->passingGpa($currentSchool->id))
             : null;
         $maxScore = $exam->max_score !== null ? (float) $exam->max_score : null;
-        $specialty = $exam->schoolYear?->specialty;
-
         return [
-            'exam' => [
-                'exam_id' => $exam->id,
-                'exam_name' => $exam->examType?->exam_name ?? 'Unnamed Exam',
-                'exam_type' => $exam->examType?->type,
-                'semester' => $exam->examType?->semesters?->name,
-                'level_name' => $specialty?->level?->name,
-                'specialty_name' => $specialty?->specialty_name,
-                'start_date' => $exam->start_date?->format('Y-m-d'),
-                'end_date' => $exam->end_date?->format('Y-m-d'),
-                'max_score' => $maxScore,
-            ],
+            'exam' => self::describeExam($exam),
             'released' => $released,
             'published_at' => $publishedAt ? Carbon::parse($publishedAt)->toIso8601String() : null,
             'result' => $summary ? [
@@ -123,6 +111,27 @@ class StudentExamResult
                 ->sortBy('course_code')
                 ->values()
                 ->all(),
+        ];
+    }
+
+    /**
+     * The exam as the student app's result pages show it. Expects
+     * examType.semesters and schoolYear.specialty.level to be loaded.
+     */
+    public static function describeExam(Exam $exam): array
+    {
+        $specialty = $exam->schoolYear?->specialty;
+
+        return [
+            'exam_id' => $exam->id,
+            'exam_name' => $exam->examType?->exam_name ?? 'Unnamed Exam',
+            'exam_type' => $exam->examType?->type,
+            'semester' => $exam->examType?->semesters?->name,
+            'level_name' => $specialty?->level?->name,
+            'specialty_name' => $specialty?->specialty_name,
+            'start_date' => $exam->start_date?->format('Y-m-d'),
+            'end_date' => $exam->end_date?->format('Y-m-d'),
+            'max_score' => $exam->max_score !== null ? (float) $exam->max_score : null,
         ];
     }
 

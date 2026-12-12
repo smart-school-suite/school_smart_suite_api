@@ -21,3 +21,7 @@ Route::get('/exam/{examId}/publish-details', [ExamResultController::class, 'getE
 // A student's own result in an exam, once published (the student app).
 Route::get('/exams/{examId}/students/{studentId}/results', [ExamResultController::class, 'getStudentExamResult'])
     ->name('exam.student.result');
+
+// The class standings of an exam the student sat, once published (the student app).
+Route::get('/exams/{examId}/students/{studentId}/standings', [ExamResultController::class, 'getStudentExamStandings'])
+    ->name('exam.student.standings');
