@@ -127,4 +127,73 @@ class StudentCoursesTest extends TestCase
         $this->assertSame('Computer Engineering', $first['GEN201']['shared_specialties'][0]['specialty_name']);
         $this->assertFalse($first['SWE101']['joint_course_status']);
     }
+
+    private function teacher(string $id, string $name, ?string $avatarKey = null): void
+    {
+        [$first, $last] = explode(' ', $name, 2);
+        DB::table('teachers')->insert([
+            'id' => $id, 'name' => $name, 'first_name' => $first, 'last_name' => $last, 'password' => 'x',
+            'username' => $id, 'email' => "$id@example.com", 'phone' => '+237 600 000 000',
+            'school_branch_id' => 'branch-1', 'gender_id' => 'g',
+        ]);
+        if ($avatarKey) {
+            DB::table('teacher_avatars')->insert([
+                ['id' => "$id-old", 'object_key' => 'old.jpg', 'mime_type' => 'image/jpeg', 'size_bytes' => 1, 'is_current' => false, 'created_at' => now(), 'school_branch_id' => 'branch-1', 'teacher_id' => $id],
+                ['id' => "$id-now", 'object_key' => $avatarKey, 'mime_type' => 'image/jpeg', 'size_bytes' => 1, 'is_current' => true, 'created_at' => now(), 'school_branch_id' => 'branch-1', 'teacher_id' => $id],
+            ]);
+        }
+    }
+
+    private function assign(string $teacher, string $course, string $branch = 'branch-1'): void
+    {
+        DB::table('teacher_course_preferences')->insert(['id' => "tcp-$teacher-$course", 'teacher_id' => $teacher, 'course_id' => $course, 'school_branch_id' => $branch]);
+    }
+
+    public function test_each_course_names_its_lecturer(): void
+    {
+        $this->teacher('t-1', 'Ngono Marie', 'avatars/ngono.jpg');
+        $this->assign('t-1', 'c-1');
+
+        $courses = $this->service()->getCoursesByStudentIdSemesterId($this->school(), 'stu-1', 'sem-1')->keyBy('course_code');
+        $course = $courses['SWE101']->toArray();
+
+        $this->assertSame([[
+            'id' => 't-1',
+            'name' => 'Ngono Marie',
+            'first_name' => 'Ngono',
+            'last_name' => 'Marie',
+            'avatar_object_key' => 'avatars/ngono.jpg',
+        ]], $course['lecturers']);
+        // The teacher's contact details are not sent to students.
+        $this->assertStringNotContainsString('t-1@example.com', json_encode($course));
+        $this->assertArrayNotHasKey('teacher_course_preference', $course);
+    }
+
+    public function test_a_course_without_a_teacher_has_no_lecturers(): void
+    {
+        $courses = $this->service()->getCoursesByStudentIdSemesterId($this->school(), 'stu-1', 'sem-1');
+
+        $this->assertSame([], $courses->first()->toArray()['lecturers']);
+    }
+
+    public function test_a_teacher_without_a_photo_has_no_avatar(): void
+    {
+        $this->teacher('t-2', 'Fon Emmanuel');
+        $this->assign('t-2', 'c-1');
+
+        $lecturer = $this->service()->getCoursesByStudentIdSemesterId($this->school(), 'stu-1', 'sem-1')->first()->toArray()['lecturers'][0];
+
+        $this->assertNull($lecturer['avatar_object_key']);
+    }
+
+    public function test_the_all_semesters_list_names_lecturers_too(): void
+    {
+        $this->teacher('t-1', 'Ngono Marie');
+        $this->assign('t-1', 'c-2');
+
+        $semesters = collect($this->service()->getAllCoursesByStudentId($this->school(), 'stu-1'))->keyBy('semesterId');
+
+        $this->assertSame([], $semesters['sem-1']['courses'][0]['lecturers']);
+        $this->assertSame('Ngono Marie', $semesters['sem-2']['courses'][0]['lecturers'][0]['name']);
+    }
 }

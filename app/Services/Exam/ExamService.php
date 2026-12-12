@@ -14,6 +14,7 @@ use App\Models\ExamTimetable\ExamTimetable;
 use App\Models\GradeScale\Grade;
 use Illuminate\Support\Str;
 use App\Models\SchoolGradesConfig;
+use App\Models\GradeScale\SchoolGradeScale;
 use App\Models\GradeScale\SchoolGradeScaleCategory;
 use App\Models\AccessedStudent;
 use App\Models\Examtype;
@@ -26,7 +27,6 @@ use App\Exceptions\AppException;
 use App\Models\ResitExam;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
-use App\Models\Grades;
 use App\Models\StudentResults;
 
 class ExamService
@@ -836,49 +836,64 @@ class ExamService
     {
         return app(StudentExams::class)->forSemester($currentSchool, $studentId, $semesterId);
     }
-    public function getExamGradeScale(string $examId,  object $currentSchool)
+    /**
+     * An exam's grade scale, best grade first, with the exam it belongs to.
+     *
+     * The exam's semester comes through its exam type, and its specialty and
+     * level through its school year, as in the student's exam list. The scale
+     * is the school's grade scale category the exam uses (grades_category_id);
+     * each grade's letter comes from letter_grades, its pass/fail from
+     * `result` and its description from `performance`. The response keeps
+     * the fields the student app reads (grade_status, determinant).
+     */
+    public function getExamGradeScale(string $examId, object $currentSchool)
     {
         $exam = Exam::where('school_branch_id', $currentSchool->id)
-            ->with([
-                'examtype',
-                'semester',
-                'level',
-                'specialty'
-            ])
-            ->findOrFail($examId);
+            ->with(['examType.semesters', 'schoolYear.specialty.level'])
+            ->find($examId);
 
-        $grades = Grades::where('school_branch_id', $currentSchool->id)
-            ->where('grades_category_id', $exam->grades_category_id)
-            ->with('lettergrade')
-            ->orderBy('minimum_score', 'desc')
-            ->get();
+        if (!$exam) {
+            throw new AppException(
+                "Exam Not Found",
+                404,
+                "Exam Not Found",
+                "The exam could not be found in this school branch. It may have been deleted.",
+                "/exams"
+            );
+        }
 
-        $gradeScale = $grades->map(function ($grade) {
-            return [
+        $grades = $exam->grades_category_id
+            ? SchoolGradeScale::where('school_branch_id', $currentSchool->id)
+                ->where('grades_category_id', $exam->grades_category_id)
+                ->with('grade')
+                ->orderBy('minimum_score', 'desc')
+                ->get()
+            : collect();
+
+        $specialty = $exam->schoolYear?->specialty;
+
+        return [
+            "exam" => [
+                "exam_id"         => $exam->id,
+                "exam_name"       => $exam->examType?->exam_name ?? "Unnamed Exam",
+                "exam_type"       => $exam->examType?->type ?? "Unnamed Type",
+                "semester"        => $exam->examType?->semesters?->name ?? "Unknown Semester",
+                "semester_id"     => $exam->examType?->semester_id,
+                "level_name"      => $specialty?->level?->name ?? "N/A",
+                "specialty_name"  => $specialty?->specialty_name ?? "N/A",
+                "max_score"       => $exam->max_score,
+            ],
+            "grade_scale" => $grades->map(fn($grade) => [
                 "id"             => $grade->id,
                 "minimum_score"  => (float) $grade->minimum_score,
                 "maximum_score"  => (float) $grade->maximum_score,
-                "grade_status"   => $grade->grade_status ?? "N/A",
-                "grade"          => $grade->lettergrade?->letter_grade ?? "N/A",
-                "determinant"    => $grade->determinant ?? "N/A",
-                "grade_points"  => (float) $grade->grade_points,
-            ];
-        })->values();
-
-        $result = [
-            "exam" => [
-                "exam_id"         => $exam->id,
-                "exam_name"       => $exam->examtype?->exam_name ?? "Unnamed Exam",
-                "exam_type"       => $exam->examtype?->type ?? "Unnamed Type",
-                "semester"        => $exam->semester?->name ?? "Unknown Semester",
-                "semester_id"     => $exam->semester_id,
-                "level_name"      => $exam->level?->name ?? "N/A",
-                "specialty_name"  => $exam->specialty?->specialty_name ?? "N/A",
-            ],
-            "grade_scale" => $gradeScale
+                "grade_status"   => $grade->result ?? "N/A",
+                "grade"          => $grade->grade?->letter_grade ?? "N/A",
+                "determinant"    => $grade->performance ?? "N/A",
+                "grade_points"   => (float) $grade->grade_points,
+                "resit_result"   => $grade->resit_result,
+            ])->values(),
         ];
-
-        return $result;
     }
     public function getUpcomingExams(object $currentSchool, object $student)
     {
