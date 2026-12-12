@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Exception;
 use Throwable;
 use App\Models\Studentresit;
+use App\Models\Student;
 use App\Exceptions\AppException;
 
 class ResitService
@@ -68,22 +69,28 @@ class ResitService
      * the exam they are resitting it from, the fee with what has been paid,
      * and the latest resit score.
      */
-    public function getStudentResitDetails($currentSchool, $studentResitId)
+    /** What the student app and the admin pages need to know about a resit. */
+    private const RESIT_RELATIONS = [
+        'courses',
+        'student',
+        'exam.examType.semesters',
+        'exam.schoolYear.specialty.level',
+        'exam.schoolYear.systemAcademicYear',
+        'studentResitTransactions',
+        'resitMark.grade.grade',
+    ];
+
+    public function getStudentResitDetails($currentSchool, $studentResitId, ?object $authUser = null)
     {
         // The resit has no level or specialty of its own; both come from the exam's academic year.
         $resit = Studentresit::where('school_branch_id', $currentSchool->id)
-            ->with([
-                'courses',
-                'student',
-                'exam.examType.semesters',
-                'exam.schoolYear.specialty.level',
-                'exam.schoolYear.systemAcademicYear',
-                'studentResitTransactions',
-                'resitMark.grade.grade',
-            ])
+            ->with(self::RESIT_RELATIONS)
             ->find($studentResitId);
 
-        if (!$resit) {
+        // A student may only open their own resits; anyone else's reads as missing.
+        $notTheirs = $authUser instanceof Student && $resit && $resit->student_id !== $authUser->id;
+
+        if (!$resit || $notTheirs) {
             throw new AppException(
                 "Student resit not found.",
                 404,
@@ -93,6 +100,16 @@ class ResitService
             );
         }
 
+        return $this->describeResit($resit);
+    }
+
+    /**
+     * One resit in full: course, exam, semester, level, fee and payments, and
+     * the resit result once marked. `amount` repeats `resit_fee` for clients
+     * of the older list shape.
+     */
+    private function describeResit(Studentresit $resit): array
+    {
         $specialty = $resit->exam?->schoolYear?->specialty;
         $transactions = $resit->studentResitTransactions;
         $paid = round((float) $transactions->sum('amount'), 2);
@@ -108,11 +125,13 @@ class ResitService
             'course_credit' => $resit->courses ? (float) $resit->courses->credit : null,
             'exam_name' => $resit->exam?->examType?->exam_name,
             'semester' => $resit->exam?->examType?->semesters?->name,
+            'semester_id' => $resit->exam?->examType?->semester_id,
             'academic_year' => $resit->exam?->schoolYear?->systemAcademicYear?->name,
             'specialty_name' => $specialty?->specialty_name,
             'level_name' => $specialty?->level?->name,
             'level_number' => $specialty?->level?->level,
             'resit_fee' => $fee,
+            'amount' => $fee,
             'amount_paid' => $paid,
             'balance' => max(round($fee - $paid, 2), 0),
             'payment_status' => $resit->payment_status,
@@ -127,6 +146,45 @@ class ResitService
             'updated_at' => $resit->updated_at,
         ];
     }
+
+    /** The student's resits in this branch, with everything describeResit reads. */
+    private function studentResits($currentSchool, string $studentId)
+    {
+        return Studentresit::where('school_branch_id', $currentSchool->id)
+            ->where('student_id', $studentId)
+            ->with(self::RESIT_RELATIONS)
+            ->orderBy('created_at');
+    }
+
+    /** A student may only list their own resits. */
+    private function authoriseStudent(?object $authUser, string $studentId): void
+    {
+        if ($authUser instanceof Student && $authUser->id !== $studentId) {
+            throw new AppException(
+                "Not Allowed",
+                403,
+                "Resits Not Available",
+                "You can only view your own resits.",
+                null
+            );
+        }
+    }
+
+    /** Resits grouped by the semester of the exam they come from, in semester order. */
+    private function groupBySemester($resits, string $suffix): array
+    {
+        return $resits
+            ->groupBy(fn ($resit) => $resit->exam?->examType?->semester_id ?? 'unknown-semester')
+            ->sortBy(fn ($group) => $group->first()->exam?->examType?->semesters?->count ?? PHP_INT_MAX)
+            ->map(fn ($group, $semesterId) => [
+                'type' => ($group->first()->exam?->examType?->semesters?->name ?? 'Unknown Semester') . ' ' . $suffix,
+                'typeId' => (string) $semesterId,
+                'resits' => $group->map(fn ($resit) => $this->describeResit($resit))->values()->all(),
+            ])
+            ->values()
+            ->all();
+    }
+
     public function getMyResits($currentSchool, $studentId)
     {
         $getResitData = Studentresit::where('school_branch_id', $currentSchool->id)
@@ -351,157 +409,49 @@ class ResitService
 
         return $eligibleResitExams->unique('id')->values();
     }
-    public function getResitStudentId($currentSchool, $studentId)
+    /**
+     * All of a student's resits: carry-overs first (type "Carry Over"), then
+     * one group per semester (type "<semester> Resit"). Each resit is
+     * described in full, as getStudentResitDetails does.
+     */
+    public function getResitStudentId($currentSchool, $studentId, ?object $authUser = null)
     {
-        $studentResits = StudentResit::where('school_branch_id', $currentSchool->id)
-            ->where('student_id', $studentId)
-            ->with([
-                'courses',
-                'level',
-                'specialty',
-                'exam.examtype',
-                'exam.semester'
-            ])
-            ->get();
+        $this->authoriseStudent($authUser, $studentId);
+        $resits = $this->studentResits($currentSchool, $studentId)->get();
 
-        if ($studentResits->isEmpty()) {
-            return [];
+        $carryOvers = $resits->filter(fn ($resit) => (bool) $resit->iscarry_over);
+        $groups = [];
+        if ($carryOvers->isNotEmpty()) {
+            $groups[] = [
+                'type' => 'Carry Over',
+                'typeId' => 'carry-over',
+                'resits' => $carryOvers->map(fn ($resit) => $this->describeResit($resit))->values()->all(),
+            ];
         }
-
-        $carryOverResits = $studentResits->where('iscarry_over', true);
-        $regularResits   = $studentResits->where('iscarry_over', '!=', true);
-
-        $result = collect();
-
-        if ($carryOverResits->isNotEmpty()) {
-            $result->push([
-                "type"    => "Carry Over",
-                "typeId"  => Str::uuid(),
-                "resits"  => $carryOverResits->map(function ($resit) {
-                    return [
-                        "id"              => $resit->id,
-                        "course_title"    => $resit->courses?->course_title ?? "N/A",
-                        "course_code"   => $resit->courses?->course_code ?? "N/A",
-                        "amount"          => (int) $resit->resit_fee,
-                        "course_credit"   => (int) $resit->courses?->credit ?? 0,
-                        "specialty_name"  => $resit->specialty?->specialty_name ?? "N/A",
-                        "level_name"      => $resit->level?->name ?? "N/A",
-                        "attempts"        => (int) $resit->attempt_number,
-                        "exam_name"       => $resit->exam?->examtype?->exam_name ?? "Resit Exam",
-                        "payment_status"  => $resit->paid_status
-                    ];
-                })->values()
-            ]);
-        }
-
-        $groupedBySemester = $regularResits->groupBy(function ($resit) {
-            return $resit->exam?->semester?->name ?? 'Unknown Semester';
-        });
-
-        foreach ($groupedBySemester as $semesterName => $resits) {
-            $result->push([
-                "type"   => $semesterName . " Resit",
-                "typeId" => Str::uuid(),
-                "resits" => $resits->map(function ($resit) {
-                    return [
-                        "id"              => $resit->id,
-                        "course_title"    => $resit->courses?->course_title ?? "N/A",
-                        "course_code"   => $resit->courses?->course_code ?? "N/A",
-                        "amount"          => (int) $resit->resit_fee,
-                        "course_credit"   => (int) $resit->courses?->credit ?? 0,
-                        "specialty_name"  => $resit->specialty?->specialty_name ?? "N/A",
-                        "level_name"      => $resit->level?->name ?? "N/A",
-                        "attempts"        => (int) $resit->attempt_number,
-                        "exam_name"       => $resit->exam?->examtype?->exam_name ?? "Resit Exam",
-                        "payment_status"  => $resit->paid_status
-                    ];
-                })->values()
-            ]);
-        }
-
-        return $result->values()->all();
-    }
-    public function getResitStudentIdSemesterId($currentSchool, $studentId, $semesterId)
-    {
-        $studentResits = StudentResit::where('school_branch_id', $currentSchool->id)
-            ->where('student_id', $studentId)
-            ->whereHas('exam', function ($query) use ($semesterId) {
-                $query->where('semester_id', $semesterId);
-            })
-            ->with([
-                'courses',
-                'level',
-                'specialty',
-                'exam.examtype',
-                'exam.semester'
-            ])
-            ->get();
-
-        if ($studentResits->isEmpty()) {
-            return [];
-        }
-
-        $semesterName = $studentResits->first()->exam?->semester?->name ?? "Semester";
 
         return [
-            "type"   => $semesterName . " Resit",
-            "typeId" => Str::uuid(),
-            "resits" => $studentResits->map(function ($resit) {
-                return [
-                    "id"              => $resit->id,
-                    "course_title"    => $resit->courses?->course_title ?? "Unknown Course",
-                    "amount"          => (int) $resit->resit_fee,
-                    "course_code"   => $resit->courses?->course_code ?? "N/A",
-                    "course_credit"   => (int) $resit->courses?->credit ?? 0,
-                    "specialty_name"  => $resit->specialty?->specialty_name ?? "N/A",
-                    "level_name"      => $resit->level?->name ?? "N/A",
-                    "attempts"        => (int) $resit->attempt_number,
-                    "exam_name"       => $resit->exam?->examtype?->exam_name ?? "Resit Exam",
-                    "payment_status"  => $resit->paid_status
-                ];
-            })->values()->all()
+            ...$groups,
+            ...$this->groupBySemester($resits->reject(fn ($resit) => (bool) $resit->iscarry_over), 'Resit'),
         ];
     }
-    public function getResitStudentIdCarryOver($currentSchool, $studentId)
+
+    /** A student's resits from one semester's exams, as one group (or [] when there are none). */
+    public function getResitStudentIdSemesterId($currentSchool, $studentId, $semesterId, ?object $authUser = null)
     {
-        $carryOverResits = StudentResit::where('school_branch_id', $currentSchool->id)
-            ->where('student_id', $studentId)
-            ->where('iscarry_over', true)
-            ->with([
-                'courses',
-                'level',
-                'specialty',
-                'exam.examtype',
-                'exam.semester'
-            ])
+        $this->authoriseStudent($authUser, $studentId);
+        $resits = $this->studentResits($currentSchool, $studentId)
+            ->whereHas('exam.examType', fn ($query) => $query->where('semester_id', $semesterId))
             ->get();
 
+        return $this->groupBySemester($resits, 'Resit')[0] ?? [];
+    }
 
-        $grouped = $carryOverResits->groupBy(function ($resit) {
-            return $resit->exam?->semester?->name ?? 'Unknown Semester';
-        });
+    /** A student's carry-overs, grouped by semester (type "<semester> Carry Over"). */
+    public function getResitStudentIdCarryOver($currentSchool, $studentId, ?object $authUser = null)
+    {
+        $this->authoriseStudent($authUser, $studentId);
+        $resits = $this->studentResits($currentSchool, $studentId)->where('iscarry_over', true)->get();
 
-        $result = $grouped->map(function ($resits, $semesterName) {
-            return [
-                "type"   => $semesterName . " Carry Over",
-                "typeId" => Str::uuid(),
-                "resits" => $resits->map(function ($resit) {
-                    return [
-                        "id"              => $resit->id,
-                        "course_title"    => $resit->courses?->course_title ?? "N/A",
-                        "amount"          => (int) $resit->resit_fee,
-                        "course_code"   => $resit->courses?->course_code ?? "N/A",
-                        "course_credit"   => (int) $resit->courses?->credit ?? 0,
-                        "specialty_name"  => $resit->specialty?->specialty_name ?? "N/A",
-                        "level_name"      => $resit->level?->name ?? "N/A",
-                        "attempts"        => (int) $resit->attempt_number,
-                        "exam_name"       => $resit->exam?->examtype?->exam_name ?? "Carry Over Exam",
-                        "payment_status"  => $resit->paid_status
-                    ];
-                })->values()->all()
-            ];
-        })->values();
-
-        return $result;
+        return $this->groupBySemester($resits, 'Carry Over');
     }
 }

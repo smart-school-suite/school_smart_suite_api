@@ -51,7 +51,7 @@ class ResitController extends Controller
     {
         $currentSchool = $request->attributes->get("currentSchool");
         $resitId = $request->route("resitId");
-        $getStudentResitDetails = $this->studentResitService->getStudentResitDetails($currentSchool, $resitId);
+        $getStudentResitDetails = $this->studentResitService->getStudentResitDetails($currentSchool, $resitId, $this->resolveUser());
         return ApiResponseService::success("Student Resit Details Fetched Successfully", $getStudentResitDetails, null, 200);
     }
     public function getPreparedResitEvaluationData(Request $request)
@@ -107,7 +107,7 @@ class ResitController extends Controller
     public function getResitStudentId(Request $request, $studentId)
     {
         $currentSchool = $request->attributes->get("currentSchool");
-        $studentResits = $this->studentResitService->getResitStudentId($currentSchool, $studentId);
+        $studentResits = $this->studentResitService->getResitStudentId($currentSchool, $studentId, $this->resolveUser());
         return ApiResponseService::success("Student Resits Fetched Successfully", $studentResits, null, 200);
     }
     public function getResitStudentIdSemesterId(Request $request)
@@ -115,13 +115,13 @@ class ResitController extends Controller
         $currentSchool = $request->attributes->get("currentSchool");
         $studentId = $request->route("studentId");
         $semesterId = $request->route("semesterId");
-        $studentResits = $this->studentResitService->getResitStudentIdSemesterId($currentSchool, $studentId, $semesterId);
+        $studentResits = $this->studentResitService->getResitStudentIdSemesterId($currentSchool, $studentId, $semesterId, $this->resolveUser());
         return ApiResponseService::success("Student Resits Fetched Successfully", $studentResits, null, 200);
     }
     public function getResitStudentIdCarryOver(Request $request, $studentId)
     {
         $currentSchool = $request->attributes->get("currentSchool");
-        $studentResits = $this->studentResitService->getResitStudentIdCarryOver($currentSchool, $studentId);
+        $studentResits = $this->studentResitService->getResitStudentIdCarryOver($currentSchool, $studentId, $this->resolveUser());
         return ApiResponseService::success("Student Carry Overs Fetched Succesfully", $studentResits, null, 200);
     }
     protected function resolveUser()
