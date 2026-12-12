@@ -7,6 +7,7 @@ use App\Http\Requests\Exam\PublishExamResultRequest;
 use App\Http\Resources\Exam\ExamResultResource;
 use App\Services\ApiResponseService;
 use App\Services\Exam\ExamResultService;
+use App\Services\Exam\StudentExamResult;
 use Illuminate\Http\Request;
 
 class ExamResultController extends Controller
@@ -41,6 +42,13 @@ class ExamResultController extends Controller
         $currentSchool = $request->attributes->get('currentSchool');
         $standings = $this->examResultService->getExamStandings($currentSchool, $examId);
         return ApiResponseService::success("Exam Result Standings Fetched Successfully", $standings, null, 200);
+    }
+
+    public function getStudentExamResult(Request $request, string $examId, string $studentId)
+    {
+        $currentSchool = $request->attributes->get('currentSchool');
+        $result = app(StudentExamResult::class)->get($currentSchool, $examId, $studentId, $this->resolveUser());
+        return ApiResponseService::success("Exam Result Fetched Successfully", $result, null, 200);
     }
 
     public function getExamEvaluationProgress(Request $request, string $examId)
