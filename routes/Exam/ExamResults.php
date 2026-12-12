@@ -17,3 +17,7 @@ Route::post('/publish', [ExamResultController::class, 'publishExamResult'])->nam
 
 Route::get('/exam/{examId}/publish-details', [ExamResultController::class, 'getExamResultPublishDetails'])
     ->name('get.ExamResultPublishDetails');
+
+// A student's own result in an exam, once published (the student app).
+Route::get('/exams/{examId}/students/{studentId}/results', [ExamResultController::class, 'getStudentExamResult'])
+    ->name('exam.student.result');
