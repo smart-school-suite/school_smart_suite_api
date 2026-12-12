@@ -524,7 +524,7 @@ class CourseService
 
         $courses = $this->markJointCourses(
             $this->activeCoursesForSpecialty($currentSchool, $student->specialty_id)
-                ->with(['types', 'semester', 'specialties.level'])
+                ->with($this->studentCourseRelations($currentSchool))
                 ->get(),
             $student->specialty_id
         );
@@ -583,7 +583,7 @@ class CourseService
         $courses = $this->markJointCourses(
             $this->activeCoursesForSpecialty($currentSchool, $student->specialty_id)
                 ->where('semester_id', $semesterId)
-                ->with(['types', 'semester', 'specialties.level'])
+                ->with($this->studentCourseRelations($currentSchool))
                 ->get(),
             $student->specialty_id
         );
@@ -605,7 +605,8 @@ class CourseService
      * to more than one specialty (the stored joint_course_status column is
      * never kept up to date, so it is overwritten here). Each course also
      * gets `shared_specialties`: the other specialties that take it, with
-     * their level, so the student knows who they share it with.
+     * their level, so the student knows who they share it with, and
+     * `lecturers`: who teaches it.
      */
     private function markJointCourses(Collection $courses, string $studentSpecialtyId): Collection
     {
@@ -626,7 +627,49 @@ class CourseService
                     ->all()
             );
             $course->unsetRelation('specialties');
+            $course->setAttribute('lecturers', $this->lecturersFor($course));
+            $course->unsetRelation('teacherCoursePreference');
         });
+    }
+
+    /**
+     * What a student's course list loads with each course: its types, its
+     * semester, the specialties it is taught in (to mark joint courses) and
+     * its lecturer with their current photo.
+     */
+    private function studentCourseRelations(object $currentSchool): array
+    {
+        return [
+            'types',
+            'semester',
+            'specialties.level',
+            'teacherCoursePreference' => fn($query) => $query->where('school_branch_id', $currentSchool->id),
+            // Only what the student app shows: no email, phone or other details.
+            'teacherCoursePreference.teacher:id,name,first_name,last_name',
+            'teacherCoursePreference.teacher.currentAvatar' => fn($query) => $query->where('is_current', true),
+        ];
+    }
+
+    /**
+     * The course's lecturers as the student app shows them:
+     * [{ id, name, first_name, last_name, avatar_object_key }]. A course has
+     * one teacher for now, but this is a list so a second needs no change.
+     */
+    private function lecturersFor($course): array
+    {
+        return ($course->teacherCoursePreference ?? collect())
+            ->map(fn($preference) => $preference->teacher)
+            ->filter()
+            ->unique('id')
+            ->map(fn($teacher) => [
+                'id' => $teacher->id,
+                'name' => $teacher->name,
+                'first_name' => $teacher->first_name,
+                'last_name' => $teacher->last_name,
+                'avatar_object_key' => $teacher->currentAvatar?->object_key,
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -663,7 +706,8 @@ class CourseService
                         'description',
                         'status',
                         'joint_course_status',
-                        'shared_specialties'
+                        'shared_specialties',
+                        'lecturers'
                     ]);
                 })->toArray(),
             ];
