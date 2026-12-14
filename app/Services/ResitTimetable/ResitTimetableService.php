@@ -2,6 +2,7 @@
 
 namespace App\Services\ResitTimetable;
 
+use App\Services\Notification\StudentNotifier;
 use App\Exceptions\AppException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -145,6 +146,7 @@ class ResitTimetableService
             $exam->timetable_published = true;
             $exam->save();
             DB::commit();
+            app(StudentNotifier::class)->resitTimetablePublished((string) $exam->id);
 
             AdminActionEvent::dispatch(
                 [
@@ -321,6 +323,9 @@ class ResitTimetableService
             }
 
             DB::commit();
+            if (!empty($updatedIds)) {
+                app(StudentNotifier::class)->resitTimetablePublished($resitExamId, updated: true);
+            }
             AdminActionEvent::dispatch(
                 [
                     "permissions" =>  ["schoolAdmin.resitTimetable.update"],

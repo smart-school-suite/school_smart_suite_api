@@ -46,8 +46,11 @@ class SendElectionConcludedNotificationJob implements ShouldQueue
         $electionId = $this->electionId;
         $schoolBranchId = $this->schoolBranchId;
         $election = Election::with(['electionType'])->find($electionId);
-        $students = $this->getEligibleStudents($electionId, $schoolBranchId);
-        Notification::send($students, new ElectionConcluded($election->electionType->election_title));
+        if (! $election) {
+            return;
+        }
+        $participants = $this->getEligibleStudents($electionId, $schoolBranchId);
+        Notification::send($participants, new ElectionConcluded($election));
     }
         /**
      * Get students eligible to participate in the election for the given school branch.

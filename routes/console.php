@@ -88,6 +88,13 @@ Schedule::command('notifications:push-sweep')
     ->withoutOverlapping(10)
     ->onOneServer();
 
+// Student notifications for results, announcements and events whose
+// publication time has come (published now or scheduled).
+Schedule::command('notifications:send-due')
+    ->everyMinute()
+    ->withoutOverlapping(10)
+    ->onOneServer();
+
 Schedule::command('model:prune', ['--model' => [\App\Models\PushDelivery::class]])
     ->dailyAt('03:15')
     ->timezone('Africa/Douala')

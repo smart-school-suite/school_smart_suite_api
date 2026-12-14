@@ -2,12 +2,12 @@
 
 namespace App\Services\Resit;
 
+use App\Services\Notification\StudentNotifier;
 use App\Jobs\StatisticalJobs\FinancialJobs\ResitFeeStatJob;
 use App\Models\ResitFeeTransactions;
 use App\Services\ApiResponseService;
 use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
-use App\Notifications\ResitPayment;
 use Exception;
 use App\Models\Studentresit;
 use App\Exceptions\AppException;
@@ -33,7 +33,7 @@ class ResitPaymentService
             $paymentId = Str::uuid();
             $transactionId = 'TXN-' . strtoupper(Str::random(10));
 
-            ResitFeeTransactions::create([
+            $transaction = ResitFeeTransactions::create([
                 'id' => $paymentId,
                 'transaction_id' => $transactionId,
                 'amount' => $payload['amount'],
@@ -47,12 +47,7 @@ class ResitPaymentService
             DB::commit();
 
             ResitFeeStatJob::dispatch($paymentId, $currentSchool->id);
-            $paymentDetails = [
-                'amount' => $studentResit->resit_fee,
-                'transactionRef' => $transactionId,
-                'courseName' => $studentResit->courses->course_title
-            ];
-            $studentResit->student->notify(new ResitPayment($paymentDetails));
+            app(StudentNotifier::class)->resitPaymentReceived($transaction);
             return $studentResit;
         } catch (Exception $e) {
             DB::rollBack();
@@ -121,6 +116,7 @@ class ResitPaymentService
 
             $studentResit->paid_status = "unpaid";
             $studentResit->save();
+            app(StudentNotifier::class)->resitPaymentReversed($transaction);
 
             DB::commit();
             return $transaction;
@@ -143,7 +139,7 @@ class ResitPaymentService
                 }
                 $transactionId = substr(str_replace('-', '', Str::uuid()->toString()), 0, 10);
 
-                ResitFeeTransactions::create([
+                $transaction = ResitFeeTransactions::create([
                     'amount' => $studentResitId['amount'],
                     'payment_method' => $studentResitId['payment_method'],
                     'resitfee_id' => $studentResitId['resit_id'],
@@ -153,6 +149,7 @@ class ResitPaymentService
 
                 $studentResit->payment_status = "paid";
                 $studentResit->save();
+                app(StudentNotifier::class)->resitPaymentReceived($transaction);
                 $result[] = [
                     $studentResit
                 ];
@@ -210,6 +207,7 @@ class ResitPaymentService
 
                 $studentResit->paid_status = "unpaid";
                 $studentResit->save();
+                app(StudentNotifier::class)->resitPaymentReversed($transaction);
                 $result[] = [
                     $studentResit
                 ];

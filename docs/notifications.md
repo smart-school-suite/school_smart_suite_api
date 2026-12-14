@@ -61,6 +61,48 @@ Built from the same array as the in-app row:
 
 All `data` values are strings. Amounts, names and free text are left out of `data`, because FCM and the phone's OS can read it; the app loads details over the authenticated API. The title and body are what the in-app list shows, with HTML and `**markdown**` stripped.
 
+## Student notifications
+
+Students are told about everything that concerns them. All of these go through `App\Services\Notification\StudentNotifier` and extend `App\Notifications\Student\StudentNotification`, so they share one shape: `{type, title, body, route?, ...ids}`. The body marks key values with `**bold**`; push strips it. Amounts are formatted with the branch's currency ("XAF 50,000").
+
+Rules:
+
+- **Only after commit.** Notifications are queued with `afterCommit()`, so a payment that fails or rolls back is never announced. Calling the notifier inside the transaction is safe.
+- **Never in the way.** The notifier catches and logs its own errors (`Student notification not sent`). A payment never fails because a notification could not be built.
+- **Only the student's branch.** Recipients are always filtered to the branch of the record.
+- **Email** is sent as well for receipts and records worth keeping (payments, reversals, charges, results, promotion, graduation, elections), when the student has an email address.
+
+| When | Type | Who | Opens |
+|---|---|---|---|
+| Tuition payment recorded (single or bulk) | `tuition_fee_payment_received` | the student | Transactions |
+| Additional fee payment | `additional_fee_payment_received` | the student | Additional fees |
+| Registration fee payment | `registration_fee_payment_received` | the student | Registration fee |
+| Resit fee payment | `resit_fee_payment_received` | the student | Resit |
+| Any of those reversed | `{tuition,additional,registration,resit}_fee_payment_reversed` | the student | the matching page |
+| Additional fee charged (single or bulk billing) | `additional_fee_charged` | the student | Additional fees |
+| Additional fee amount or due date changed | `additional_fee_updated` | the student | Additional fees |
+| Tuition installments set / changed | `fee_schedule_available` / `fee_schedule_updated` | the specialty's students | Fee structure |
+| Exam timetable created or activated / edited or replaced | `exam_timetable_published` / `exam_timetable_updated` | the exam's candidates | the exam timetable |
+| Resit timetable created or activated / changed | `resit_timetable_published` / `resit_timetable_updated` | the resit candidates | Resit |
+| Class timetable activated / replaced | `timetable_available` / `timetable_updated` | the specialty's enrolled students | Schedule |
+| Exam results published (with the number of courses to resit) | `exam_results_available` | the exam's candidates | the results |
+| Resit results published | `exam_resit_results_available` | the resit candidates | the results |
+| Promotion decided | `student_promoted` / `student_repeating` | the student | Home |
+| Graduation confirmed (alumni) | `student_graduated` | the student | Home |
+| Announcement published | `announcement` | its student recipients | the announcement |
+| School event published | `school_events` | its student invitees | the event |
+| Election applications / voting open, results out | `election_application_open` / `election_voting_open` / `election_results_published` | the election's participants | Elections |
+| Candidacy approved / not approved (with the reason given) | `candidacy_approved` / `candidacy_rejected` | the applicant | Applications |
+| Elected | `election_winner` | each winner | Election results |
+
+Every type is mapped to a push category in `config/push.php` (a test checks this).
+
+### Published at a time
+
+Results, announcements and events can be published now or scheduled. The scheduler runs `notifications:send-due` every minute (`DueStudentNotifications`): it announces each item whose `published_at` has come, once, by setting `exam_result_publications.notified_at`, `resit_result_publications.notified_at`, or `notification_sent_at` on announcements and events. Results published "now" are announced straight away by the same code. Only items published in the last 48 hours are considered, so older items are never announced after a deploy.
+
+Resits are not announced when a mark is entered: that would reveal results early. Students learn how many courses they resit from the results notification.
+
 ## Reliability
 
 | Concern | How it is handled |
@@ -165,7 +207,7 @@ The service account needs permission to send FCM messages: the *Firebase Cloud M
 2. Deploy as usual. Then:
    - the migrations add the `user_devices` columns and the `push_deliveries` and `notification_preferences` tables;
    - the seeders add the "Notification Settings" category and the `notification.push_enabled` branch setting, and `SyncSchoolBranchSettingSeeder` gives every branch the default, on.
-3. The new image's queue worker listens on `push,default`, and the scheduler runs `notifications:push-sweep` every 5 minutes.
+3. The new image's queue worker listens on `push,default`, and the scheduler runs `notifications:push-sweep` every 5 minutes and `notifications:send-due` every minute. A migration adds `notified_at` to the two result publication tables.
 
 ## Testing push on staging
 

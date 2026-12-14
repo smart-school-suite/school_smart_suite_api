@@ -2,9 +2,9 @@
 
 namespace App\Services\ExamTimetable;
 
+use App\Services\Notification\StudentNotifier;
 use App\Exceptions\AppException;
 use App\Jobs\NotificationJobs\SendAdminExamTimetableAvailableNotificationJob;
-use App\Jobs\NotificationJobs\SendExamTimetableAvailableNotificationJob;
 use Illuminate\Support\Facades\DB;
 use App\Models\Examtimetable;
 use App\Models\Exams;
@@ -61,6 +61,7 @@ class ExamTimetableService
             $exam->timetable_published = true;
             $exam->save();
             DB::commit();
+            app(StudentNotifier::class)->examTimetablePublished((string) $exam->id);
 
             $examData = [
                 'semester' => $exam->examtype->semesters->name,
@@ -69,11 +70,6 @@ class ExamTimetableService
                 'schoolYear' => $exam->school_year
             ];
 
-            SendExamTimetableAvailableNotificationJob::dispatch(
-                $exam->specialty_id,
-                $currentSchool->id,
-                $examData
-            );
             SendAdminExamTimetableAvailableNotificationJob::dispatch(
                 $currentSchool->id,
                 $examData
@@ -425,6 +421,8 @@ class ExamTimetableService
                     $updatedTimetables->push($timetableEntry);
                 }
             });
+            $updatedTimetables->pluck('exam_id')->filter()->unique()
+                ->each(fn ($examId) => app(StudentNotifier::class)->examTimetablePublished((string) $examId, updated: true));
 
             AdminActionEvent::dispatch(
                 [

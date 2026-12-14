@@ -3,7 +3,6 @@
 namespace App\Jobs\NotificationJobs;
 
 use App\Notifications\AdminFeeScheduleAvailable;
-use App\Notifications\FeeScheduleAvailable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;

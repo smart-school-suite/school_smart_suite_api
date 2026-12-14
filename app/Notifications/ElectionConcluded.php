@@ -2,65 +2,35 @@
 
 namespace App\Notifications;
 
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Messages\BroadcastMessage;
-use Illuminate\Notifications\Notification;
+use App\Models\Election\Election;
+use App\Notifications\Student\Formats;
+use App\Notifications\Student\StudentNotification;
 
-class ElectionConcluded extends Notification implements ShouldQueue
+/** An election's results were published. */
+class ElectionConcluded extends StudentNotification
 {
-    use Queueable;
-      public $tries = 3;
+    protected bool $mail = true;
 
-    public $backoff = [60, 300, 600];
+    public ?string $electionId;
+    public string $electionName;
 
-       protected $electionName;
-
-    public function __construct($electionName)
+    public function __construct(Election|string $election)
     {
-        $this->electionName = $electionName;
+        parent::__construct();
+        $this->electionId = $election instanceof Election ? (string) $election->id : null;
+        $this->electionName = $election instanceof Election ? ElectionNames::of($election) : $election;
     }
 
-    /**
-     * Get the notification's delivery channels.
-     *
-     * @return array<int, string>
-     */
-    public function via(object $notifiable): array
+    public function type(): string { return 'election_results_published'; }
+
+    public function title(): string { return "Results are out: {$this->electionName}"; }
+
+    public function body(): string
     {
-        return ['mail', 'database'];
+        return "The results of **{$this->electionName}** have been published. See who was elected.";
     }
 
-    public function toMail(object $notifiable): MailMessage
-    {
-        return (new MailMessage)
-            ->subject('Election Concluded – Check the Results!')
-            ->greeting("Hello {$notifiable->name},")
-            ->line("The {$this->electionName} has officially concluded.")
-            ->line('You can now view the election results and see the winners.')
-            ->action('View Results', url('/elections/results'))
-            ->line('Thank you for participating in the election process.');
-    }
+    public function ids(): array { return ['election_id' => $this->electionId]; }
 
-    /**
-     * Get the array representation of the notification.
-     *
-     * @return array<string, mixed>
-     */
-    public function toArray(object $notifiable): array
-    {
-        return [
-            'title' => 'Election Concluded',
-            'body' => "The {$this->electionName} has ended. Check out the results!",
-        ];
-    }
-
-     public function toBroadcast($notifiable):BroadcastMessage
-    {
-        return new BroadcastMessage([
-            'title' => 'Election Concluded',
-            'body' => "The {$this->electionName} has ended. Results are now available.",
-        ]);
-    }
+    public function route(): ?string { return '/setting/election/ElectionResult'; }
 }

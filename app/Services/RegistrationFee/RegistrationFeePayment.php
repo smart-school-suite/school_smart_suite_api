@@ -2,6 +2,7 @@
 
 namespace App\Services\RegistrationFee;
 
+use App\Services\Notification\StudentNotifier;
 use Illuminate\Support\Facades\DB;
 use App\Models\RegistrationFeeTransactions;
 use Illuminate\Support\Str;
@@ -47,12 +48,9 @@ class RegistrationFeePayment
                 'student' => $registrationFee->student,
                 'amount' => $data['amount'],
             ];
+            app(StudentNotifier::class)->registrationFeePaymentReceived($transaction);
             DB::commit();
             // SendAdminRegistrationFeePaidNotificationJob::dispatch(
-            //     $registrationFeeData,
-            //     $currentSchool->id
-            // );
-            // SendRegistrationFeePaidNotificationJob::dispatch(
             //     $registrationFeeData,
             //     $currentSchool->id
             // );
@@ -85,7 +83,7 @@ class RegistrationFeePayment
 
                 $transactionId = substr(str_replace('-', '', Str::uuid()->toString()), 0, 10);
 
-                RegistrationFeeTransactions::create([
+                $transaction = RegistrationFeeTransactions::create([
                     'transaction_id' => $transactionId,
                     'amount' => $feeData['amount'],
                     'payment_method' => $feeData['payment_method'],
@@ -100,13 +98,10 @@ class RegistrationFeePayment
                     'amount' => $feeData['amount'],
                 ];
                 $studentIds[] =  $registrationFee->student_id;
+                app(StudentNotifier::class)->registrationFeePaymentReceived($transaction);
             }
             DB::commit();
             // SendAdminRegistrationFeePaidNotificationJob::dispatch(
-            //     $registrationFeeData,
-            //     $currentSchool->id
-            // );
-            // SendRegistrationFeePaidNotificationJob::dispatch(
             //     $registrationFeeData,
             //     $currentSchool->id
             // );

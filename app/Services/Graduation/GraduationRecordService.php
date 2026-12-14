@@ -2,6 +2,7 @@
 
 namespace App\Services\Graduation;
 
+use App\Services\Notification\StudentNotifier;
 use App\Exceptions\AppException;
 use App\Models\Graduation\GraduationRecord;
 use App\Models\SchoolBranchSetting;
@@ -344,6 +345,7 @@ class GraduationRecordService
                 ],
                 $alumniAttributes
             );
+            app(StudentNotifier::class)->graduated($graduationRecord);
 
             return $graduationRecord;
         });
