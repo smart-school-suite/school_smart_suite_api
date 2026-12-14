@@ -51,7 +51,7 @@ class RegistrationFeeController extends Controller
         $currentSchool = $request->attributes->get('currentSchool');
         $authStudent = $this->resolveUser();
         $registrationFees = $this->registrationFeeService->getStudentRegistratonFees($currentSchool, $authStudent);
-        return ApiResponseService::success("Student Registration Fees Fetched Successfully", $registrationFees, null, 200);
+        return ApiResponseService::success("Student Registration Fees Fetched Successfully", RegistrationFeeResource::collection($registrationFees), null, 200);
     }
 
     protected function resolveUser()
