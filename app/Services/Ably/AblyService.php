@@ -3,21 +3,86 @@
 namespace App\Services\Ably;
 
 use Ably\AblyRest;
-use Ably\Models\TokenParams; // <-- Add this import
+use App\Models\Election\Election;
+use App\Models\Schooladmin;
+use App\Models\Student;
+use App\Models\Teacher;
+use RuntimeException;
 
+/**
+ * Ably token requests for the apps (GET v1/auth/ably-token).
+ *
+ * The token may only subscribe to the private channels routes/channels.php
+ * would authorise for this user: their own notification channel, their own
+ * per-branch action and progress channels, and their branch's election
+ * results. It cannot publish: only the server publishes. (It used to be
+ * "*": publish and subscribe on every channel, so any signed-in user could
+ * read anyone's notifications in any school.)
+ */
 class AblyService
 {
+    private const SUBSCRIBE = ['subscribe', 'presence', 'history'];
+    private const TTL_MS = 3600 * 1000;
+
     public function getAblyToken($authUser)
     {
-        $ably = new AblyRest(env('ABLY_KEY'));
+        $key = config('broadcasting.connections.ably.key');
+        if (empty($key)) {
+            throw new RuntimeException('Ably is not configured (ABLY_KEY).');
+        }
 
-        $tokenParams = new TokenParams();
-        $tokenParams->clientId = (string) $authUser->id;
-        $tokenParams->capability = json_encode(['*' => ['publish', 'subscribe', 'presence']]);
-        // $tokenParams->ttl = 3600; // optional
+        $ably = new AblyRest(['key' => $key]);
 
-        $tokenRequest = $ably->auth->createTokenRequest($tokenParams->toArray());
+        return $ably->auth->createTokenRequest([
+            'clientId' => (string) $authUser->id,
+            'capability' => $this->capability($authUser),
+            'ttl' => self::TTL_MS,
+        ]);
+    }
 
-        return $tokenRequest;
+    /** @return array<string, string[]> channel => operations */
+    public function capability($user): array
+    {
+        $id = (string) $user->id;
+        $branch = (string) $user->school_branch_id;
+
+        $channels = match (true) {
+            $user instanceof Student => [
+                "private:App.Models.Student.{$id}",
+                "private:schoolBranch.{$branch}.student.{$id}.actions",
+            ],
+            $user instanceof Teacher => [
+                "private:App.Models.Teacher.{$id}",
+            ],
+            $user instanceof Schooladmin => array_merge(
+                ["private:App.Models.Schooladmin.{$id}"],
+                array_map(
+                    fn ($suffix) => "private:schoolBranch.{$branch}.schoolAdmin.{$id}.{$suffix}",
+                    ['actions', 'semesterTimetable', 'jobs', 'examTimetable', 'resitTimetable']
+                ),
+            ),
+            default => [],
+        };
+
+        foreach ($this->recentElectionIds($branch) as $electionId) {
+            $channels[] = "private:election.results.{$branch}.{$electionId}";
+        }
+
+        return array_fill_keys($channels, self::SUBSCRIBE);
+    }
+
+    /** Elections whose live results the user may follow (their branch, recent). */
+    private function recentElectionIds(string $branch): array
+    {
+        if ($branch === '') {
+            return [];
+        }
+
+        return Election::where('school_branch_id', $branch)
+            ->where('updated_at', '>=', now()->subDays(30))
+            ->orderByDesc('updated_at')
+            ->limit(20)
+            ->pluck('id')
+            ->all();
     }
 }

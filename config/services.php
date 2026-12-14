@@ -36,10 +36,6 @@ return [
         'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta/'),
     ],
 
-    'firebase' => [
-        'credentials' => env('FIREBASE_CREDENTIALS', storage_path('app/firebase/firebase_credentials.json')),
-    ],
-
     'semester_timetable_scheduler' => [
         'base_url' => env('SEMESTER_TIMETABLE_SCHEDULER_BASE_URL', 'http://localhost:8000'),
     ],

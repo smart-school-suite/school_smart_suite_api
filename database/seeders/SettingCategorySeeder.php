@@ -58,6 +58,10 @@ class SettingCategorySeeder extends Seeder
             [
                 'name' => 'Graduation Settings',
                 'key' => 'setting.graduation'
+            ],
+            [
+                'name' => 'Notification Settings',
+                'key' => 'setting.category.notification'
             ]
         ];
 

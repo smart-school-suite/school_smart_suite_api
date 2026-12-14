@@ -18,6 +18,7 @@ class AblyController extends Controller
     public function getAuthAblyToken(Request $request)
     {
         $authUser = $this->resolveUser();
+        abort_if($authUser === null, 401, 'Unauthenticated.');
         $token = $this->ablyService->getAblyToken($authUser);
         return response()->json($token);
     }

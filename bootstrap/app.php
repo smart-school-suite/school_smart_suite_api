@@ -25,8 +25,11 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::prefix('api/v1/auth/school-admin')
                 ->group(base_path('routes/Auth/SchoolAdmin.php'));
 
-            Route::prefix('api/v1/school-admin')
+            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/school-admin')
                 ->group(base_path('routes/Notification/SchoolAdminNotification.php'));
+
+            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/teacher')
+                ->group(base_path('routes/Notification/TeacherNotification.php'));
 
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/student')
                 ->group(base_path('routes/Notification/StudentNotification.php'));
