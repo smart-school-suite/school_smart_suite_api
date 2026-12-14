@@ -12,5 +12,6 @@ Route::get('engagement-stats/{announcementId}', [AnnouncementController::class, 
 Route::get('read-uread/list/{announcementId}', [AnnouncementController::class, 'getAnnouncementReadUnreadList'])->name('get.announcement.read.unread.list');
 Route::put('/daft/update', [AnnouncementController::class, 'updateAnnouncementDraft'])->name("draft.announcement.update");
 Route::get('/student/announcements', [AnnouncementController::class, 'getAllStudentAnnouncement'])->name('student.announcements.get');
+Route::post('/student/announcements/{announcementId}/seen', [AnnouncementController::class, 'markStudentAnnouncementSeen'])->name('student.announcements.seen');
 Route::get('/student/announcements/label/{labelId}', [AnnouncementController::class, 'getAllStudentAnnouncementLabelId'])->name('student.announcements.label.get');
 Route::get('/stats/summary', [AnnouncementController::class, 'getAnnouncementSummary'])->name('announcement.summary');

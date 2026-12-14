@@ -258,31 +258,58 @@ class AnnouncementService
         return $tags;
     }
 
-    public function getAllStudentAnnouncements(object $currentSchool, object $student)
+    /**
+     * The announcements a student received, newest first: one row per
+     * recipient record (its seen_at) with the announcement, its category and
+     * its label. Only published, unexpired announcements: no drafts, nothing
+     * scheduled for later. Pass a label id to keep only that label's.
+     */
+    public function getAllStudentAnnouncements(object $currentSchool, object $student, ?string $labelId = null)
     {
-        $student = Student::where("school_branch_id", $currentSchool->id)
-            ->find($student->id);
-        if (!$student) {
-            throw new AppException(
-                "Student Not Found",
-                404,
-                "Student Not Found",
-                "Student Not Found the student might have been deleted please verify and try again"
-            );
-        }
-        $announcements = StudentAnnouncement::where("school_branch_id", $currentSchool->id)
-            ->where("student_id", $student->id)
-            ->with(['announcement.announcementCategory', 'announcement.announcementLabel',])
-            ->get();
-        return $announcements->sortBy('announcement.created_at')->values();
+        $student = $this->studentOf($currentSchool, $student);
+
+        return $this->studentRecipients($currentSchool, $student)
+            ->when($labelId, fn ($q) => $q->whereHas('announcement', fn ($a) => $a->where('label_id', $labelId)))
+            ->with(['announcement.announcementCategory', 'announcement.announcementLabel'])
+            ->get()
+            ->sortByDesc(fn ($row) => $row->announcement?->published_at ?? $row->announcement?->created_at)
+            ->values();
     }
 
     public function getStudentAnnouncementLabelId(object $currentSchool, object $student, string $labelId)
     {
-        $student = Student::where("school_branch_id", $currentSchool->id)
-            ->find($student->id);
+        return $this->getAllStudentAnnouncements($currentSchool, $student, $labelId);
+    }
 
-        if (!$student) {
+    /** Marks an announcement the student received as seen (once: the first time stays). */
+    public function markStudentAnnouncementSeen(object $currentSchool, object $student, string $announcementId)
+    {
+        $student = $this->studentOf($currentSchool, $student);
+
+        $recipient = $this->studentRecipients($currentSchool, $student)
+            ->where('announcement_id', $announcementId)
+            ->first();
+        if (!$recipient) {
+            throw new AppException(
+                "Announcement '{$announcementId}' not found for this student.",
+                404,
+                "Announcement Not Found",
+                "This announcement could not be found. It may have expired or been removed."
+            );
+        }
+        if ($recipient->seen_at === null) {
+            $recipient->update(['seen_at' => now()]);
+        }
+
+        return $recipient->only(['id', 'announcement_id', 'seen_at']);
+    }
+
+    private function studentOf(object $currentSchool, object $student): Student
+    {
+        $found = $student instanceof Student
+            ? Student::where("school_branch_id", $currentSchool->id)->find($student->id)
+            : null;
+        if (!$found) {
             throw new AppException(
                 "Student Not Found",
                 404,
@@ -290,18 +317,22 @@ class AnnouncementService
                 "Student Not Found the student might have been deleted please verify and try again"
             );
         }
-
-        $announcements = StudentAnnouncement::where("school_branch_id", $currentSchool->id)
-            ->where("student_id", $student->id)
-            ->whereHas('announcement.announcementLabel', function ($query) use ($labelId) {
-                $query->where("label_id", $labelId);
-            })
-            ->with(['announcement.announcementCategory'])
-            ->get();
-
-        return $announcements->sortBy('announcement.created_at')->values();
+        return $found;
     }
 
+    /** The student's recipient records for announcements that are live now. */
+    private function studentRecipients(object $currentSchool, Student $student)
+    {
+        return AnnouncementRecipient::where('school_branch_id', $currentSchool->id)
+            ->where('recipient_type', $student->getMorphClass())
+            ->where('recipient_id', $student->id)
+            ->whereHas('announcement', function ($q) use ($currentSchool) {
+                $q->where('school_branch_id', $currentSchool->id)
+                    ->where('status', 'active')
+                    ->where(fn ($p) => $p->whereNull('published_at')->orWhere('published_at', '<=', now()))
+                    ->where(fn ($e) => $e->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+            });
+    }
 
     public function getAnnoucementsByState(object $currentSchool, string $status)
     {
