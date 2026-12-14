@@ -2,6 +2,7 @@
 
 namespace App\Services\RegistrationFee;
 
+use App\Services\Notification\StudentNotifier;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\QueryException;
 use App\Models\RegistrationFeeTransactions;
@@ -56,6 +57,7 @@ class RegistrationFeeTransactionService
             $registrationFees->status = 'not paid';
             $registrationFees->save();
             $transaction->delete();
+            app(StudentNotifier::class)->registrationFeePaymentReversed($transaction);
             DB::commit();
             return $transaction;
         } catch (QueryException $e) {
@@ -139,6 +141,7 @@ class RegistrationFeeTransactionService
                 $registrationFees->status = 'not paid';
                 $registrationFees->save();
                 $transaction->delete();
+                app(StudentNotifier::class)->registrationFeePaymentReversed($transaction);
                 $result[] = [
                     $transaction
                 ];

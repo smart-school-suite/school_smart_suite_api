@@ -2,74 +2,33 @@
 
 namespace App\Notifications;
 
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Channels\BroadcastChannel;
-use Illuminate\Notifications\Messages\BroadcastMessage;
-use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
+use App\Models\Election\Election;
+use App\Notifications\Student\Formats;
+use App\Notifications\Student\StudentNotification;
 
-class ElectionWinner extends Notification implements ShouldQueue
+/** The candidate won a position. */
+class ElectionWinner extends StudentNotification
 {
-    use Queueable;
-      public $tries = 3;
+    protected bool $mail = true;
 
-    public $backoff = [60, 300, 600];
-
-    /**
-     * Create a new notification instance.
-     */
-    protected $roleName;
-    protected $electionName;
-
-    public function __construct($roleName, $electionName)
-    {
-        $this->roleName = $roleName;
-        $this->electionName = $electionName;
+    public function __construct(
+        public string $roleName,
+        public string $electionName,
+        public ?string $electionId = null,
+    ) {
+        parent::__construct();
     }
 
+    public function type(): string { return 'election_winner'; }
 
-    /**
-     * Get the notification's delivery channels.
-     *
-     * @return array<int, string>
-     */
-    public function via(object $notifiable): array
+    public function title(): string { return 'Congratulations, you won!'; }
+
+    public function body(): string
     {
-        return ['mail', 'database'];
+        return "You have been elected **{$this->roleName}** in {$this->electionName}. Congratulations, and thank you for running!";
     }
 
-    /**
-     * Get the mail representation of the notification.
-     */
-    public function toMail(object $notifiable): MailMessage
-    {
-        return (new MailMessage)
-            ->subject('Congratulations on Winning the Election!')
-            ->greeting("Congratulations  $notifiable->name !")
-            ->line("You have been elected as the new {$this->roleName} in the {$this->electionName}.")
-            ->line('Your dedication and effort are highly appreciated.')
-            ->line('We wish you a successful term!');
-    }
+    public function ids(): array { return ['election_id' => $this->electionId]; }
 
-    /**
-     * Get the array representation of the notification.
-     *
-     * @return array<string, mixed>
-     */
-    public function toArray(object $notifiable): array
-    {
-        return [
-            'title' => 'Election Winner 🎉',
-            'body' => "You have been elected as the {$this->roleName} in the {$this->electionName}.",
-        ];
-    }
-
-    public function toBroadcast($notifiable): BroadcastMessage
-    {
-        return new BroadcastMessage([
-            'title' => 'Election Winner 🎉',
-            'body' => "You have been elected as the {$this->roleName} in the {$this->electionName}.",
-        ]);
-    }
+    public function route(): ?string { return '/setting/election/ElectionResult'; }
 }

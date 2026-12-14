@@ -2,6 +2,7 @@
 
 namespace App\Services\ExamTimetable;
 
+use App\Services\Notification\StudentNotifier;
 use App\Exceptions\AppException;
 use App\Exceptions\ExamTimetable\ExamTimetableActivationConflict;
 use App\Models\Exams;
@@ -72,6 +73,8 @@ class ActivateExamTimetableService
 
             $this->clearExamSlots($currentSchool->id, $exam->id);
             $this->writeSessions($currentSchool->id, $exam->id, $version->id, $input['specialty_id'] ?? null, $sessions);
+            // Queued until the commit: nothing is sent if activation fails.
+            app(StudentNotifier::class)->examTimetablePublished((string) $exam->id, updated: (bool) $previous);
 
             return [
                 'version' => $this->versionSummary($version),

@@ -2,11 +2,11 @@
 
 namespace App\Services\TuitionFee;
 
+use App\Services\Notification\StudentNotifier;
 use App\Events\Actions\AdminActionEvent;
 use App\Events\Actions\StudentActionEvent;
 use App\Exceptions\AppException;
 use App\Jobs\NotificationJobs\SendAdminFeeScheduleNotificationJob;
-use App\Jobs\NotificationJobs\SendFeeScheduleNotificationJob;
 use App\Models\FeeSchedule;
 use App\Models\FeeScheduleSlot;
 use App\Models\Installment;
@@ -63,7 +63,7 @@ class TuitionFeeScheduleSlotService
             'semester' => null,
         ];
         SendAdminFeeScheduleNotificationJob::dispatch($currentSchool->id, $scheduleData);
-        SendFeeScheduleNotificationJob::dispatch($currentSchool->id, $specialty->id, $scheduleData);
+        app(StudentNotifier::class)->feeSchedulePublished($feeSchedule);
 
         $this->dispatchActionEvents($currentSchool, $feeSchedule, $authAdmin, 'created', 'schoolAdmin.feeScheduleSlots.create', 'tuitionFeeScheduleCreate');
 
@@ -116,6 +116,8 @@ class TuitionFeeScheduleSlotService
                 }
             }
         });
+
+        app(StudentNotifier::class)->feeSchedulePublished($feeSchedule, updated: true);
 
         $this->dispatchActionEvents($currentSchool, $feeSchedule, $authAdmin, 'updated', 'schoolAdmin.feeScheduleSlot.update', 'tuitionFeeScheduleUpdate');
 

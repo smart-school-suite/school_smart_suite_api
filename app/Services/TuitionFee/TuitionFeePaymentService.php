@@ -2,6 +2,7 @@
 
 namespace App\Services\TuitionFee;
 
+use App\Services\Notification\StudentNotifier;
 use App\Jobs\NotificationJobs\SendAdminTuitionFeePaidNotificationJob;
 // use App\Jobs\StatisticalJobs\FinancialJobs\TuitionFeePaymentStatJob;
 use App\Models\Student;
@@ -10,7 +11,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
 use App\Models\TuitionFeeTransactions;
-use App\Notifications\TuitionFeePaid;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use App\Models\RegistrationFeeTransactions;
 use App\Models\AdditionalFeeTransactions;
@@ -104,7 +104,7 @@ class TuitionFeePaymentService
             ];
 
             SendAdminTuitionFeePaidNotificationJob::dispatch($currentSchool->id, $student, $paymentDetails);
-            $student->notify(new TuitionFeePaid($paymentAmount, $newAmountLeft, now()));
+            app(StudentNotifier::class)->tuitionPaymentReceived($tuitionFeeTransaction);
 
             AdminActionEvent::dispatch([
                 "permissions" => ["schoolAdmin.tuitionFee.pay"],

@@ -2,6 +2,7 @@
 
 namespace App\Services\Exam;
 
+use App\Services\Notification\DueStudentNotifications;
 use App\Models\Exam\Exam;
 use App\Models\Exam\ExamResultPublication;
 use App\Models\SchoolBranchSetting;
@@ -48,7 +49,7 @@ class ExamResultService
             ? $payload['published_at']
             : now();
 
-        return ExamResultPublication::updateOrCreate(
+        $publication = ExamResultPublication::updateOrCreate(
             [
                 'exam_id'          => $exam->id,
                 'school_branch_id' => $currentSchool->id,
@@ -59,6 +60,10 @@ class ExamResultService
                 'authorable_type'  => get_class($authUser),
             ]
         );
+        // Published now: tell the candidates now. Scheduled: notifications:send-due will.
+        app(DueStudentNotifications::class)->examResults($exam->id);
+
+        return $publication;
     }
     public function getExamEvaluationProgress(object $currentSchool, string $examId)
     {

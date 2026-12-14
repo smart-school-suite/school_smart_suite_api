@@ -2,7 +2,7 @@
 
 namespace App\Services\AdditionalFee;
 
-use App\Jobs\NotificationJobs\SendAdditionalFeePaidNotificationJob;
+use App\Services\Notification\StudentNotifier;
 use App\Jobs\NotificationJobs\SendAdminAdditionalFeeNotificationJob;
 use App\Models\AdditionalFees;
 use App\Models\AdditionalFeeTransactions;
@@ -80,6 +80,7 @@ class AdditionalFeePaymentService
 
             $additionalFee->status = 'paid';
             $additionalFee->save();
+            app(StudentNotifier::class)->additionalFeePaymentReceived($transaction);
 
             DB::commit();
 
@@ -138,6 +139,7 @@ class AdditionalFeePaymentService
             $additionalFees->save();
 
             $transaction->delete();
+            app(StudentNotifier::class)->additionalFeePaymentReversed($transaction);
             DB::commit();
 
             return $transaction;
@@ -356,6 +358,7 @@ class AdditionalFeePaymentService
                 $additionalFees->save();
 
                 $transaction->delete();
+                app(StudentNotifier::class)->additionalFeePaymentReversed($transaction);
 
                 $reversedTransactions[] = [
                     'transaction_id' => $transactionId,
@@ -502,7 +505,9 @@ class AdditionalFeePaymentService
             DB::commit();
 
             $newTransactionIds = collect($transactionsToInsert)->pluck('id')->toArray();
-            return AdditionalFeeTransactions::whereIn('id', $newTransactionIds)->get();
+            $transactions = AdditionalFeeTransactions::whereIn('id', $newTransactionIds)->get();
+            $transactions->each(fn ($t) => app(StudentNotifier::class)->additionalFeePaymentReceived($t));
+            return $transactions;
         } catch (AppException $e) {
             DB::rollBack();
             throw $e;

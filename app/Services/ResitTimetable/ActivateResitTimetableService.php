@@ -2,6 +2,7 @@
 
 namespace App\Services\ResitTimetable;
 
+use App\Services\Notification\StudentNotifier;
 use App\Exceptions\AppException;
 use App\Exceptions\ExamTimetable\ExamTimetableActivationConflict;
 use App\Models\ResitExam;
@@ -73,6 +74,8 @@ class ActivateResitTimetableService
 
             $this->clearSlots($currentSchool->id, $resitExam->id);
             $this->writeSessions($currentSchool->id, $resitExam, $version->id, $sessions);
+            // Queued until the commit: nothing is sent if activation fails.
+            app(StudentNotifier::class)->resitTimetablePublished((string) $resitExam->id, updated: (bool) $previous);
 
             return [
                 'version' => $this->versionSummary($version),

@@ -2,6 +2,7 @@
 
 namespace App\Services\Promotion;
 
+use App\Services\Notification\StudentNotifier;
 use App\Models\Promotion\StudentPromotionRecord;
 use App\Models\SchoolBranchSetting;
 use App\Models\Specialty;
@@ -260,6 +261,7 @@ class StudentPromotionRecordService
             $record->student->update(['specialty_id' => $nextSpecialty->id]);
             $this->billPromotedStudent($record->student, $nextSpecialty, $this->billsRegistrationFeeOnPromotion($currentSchool->id));
         }
+        app(StudentNotifier::class)->promotionDecided($record);
 
         return null;
     }

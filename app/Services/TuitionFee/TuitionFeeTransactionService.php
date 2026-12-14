@@ -2,6 +2,7 @@
 
 namespace App\Services\TuitionFee;
 
+use App\Services\Notification\StudentNotifier;
 use App\Models\TuitionFees;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\QueryException;
@@ -71,6 +72,7 @@ class TuitionFeeTransactionService
                 // Transactions are the record of what was paid: removing one
                 // is the whole reversal, the balance follows from the rest.
                 $transaction->delete();
+                app(StudentNotifier::class)->tuitionPaymentReversed($transaction);
                 $results[] = [
                     $transaction
                 ];
@@ -258,6 +260,7 @@ class TuitionFeeTransactionService
             }
 
             $transaction->delete();
+            app(StudentNotifier::class)->tuitionPaymentReversed($transaction);
 
             DB::commit();
             // AdminActionEvent::dispatch(

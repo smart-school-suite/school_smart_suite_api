@@ -4,6 +4,8 @@ namespace App\Services\Election;
 
 use App\Jobs\NotificationJobs\SendAdminApplicationApprovedNotification;
 use App\Jobs\NotificationJobs\SendCandidacyApprovedNotification;
+use App\Notifications\CandidacyRejected;
+use App\Notifications\ElectionNames;
 use App\Models\Election\Election;
 use App\Models\Election\ElectionApplication;
 use App\Models\Election\ElectionCandidate;
@@ -235,6 +237,14 @@ class ElectionApplicationService
             $this->markReviewed($application, ElectionApplication::STATUS_REJECTED, $reviewer, $remarks);
             // A previously approved application loses its candidacy.
             $application->candidate?->delete();
+
+            $application->loadMissing(['election.electionType', 'position', 'applicantable']);
+            $application->applicantable?->notify(new CandidacyRejected(
+                (string) $application->position?->name,
+                ElectionNames::of($application->election),
+                (string) $application->election_id,
+                $remarks ?: null,
+            ));
 
             return $application->fresh(self::RELATIONS);
         });

@@ -2,6 +2,7 @@
 
 namespace App\Services\ResitResult;
 
+use App\Services\Notification\DueStudentNotifications;
 use App\Exceptions\AppException;
 use App\Models\ResitExam;
 use App\Models\ResitResultPublication;
@@ -83,6 +84,8 @@ class ResitResultService
                 'authorable_type' => get_class($authUser),
             ]
         );
+        // Published now: tell the candidates now. Scheduled: notifications:send-due will.
+        app(DueStudentNotifications::class)->resitResults($exam->id);
 
         return $this->getPublishDetails($currentSchool, $exam->id);
     }

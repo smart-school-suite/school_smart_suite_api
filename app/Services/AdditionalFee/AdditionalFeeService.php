@@ -3,6 +3,7 @@
 namespace App\Services\AdditionalFee;
 
 
+use App\Services\Notification\StudentNotifier;
 use App\Models\AdditionalFees;
 use App\Models\Student;
 use Illuminate\Support\Str;
@@ -28,6 +29,7 @@ class AdditionalFeeService
         $additionalFee->specialty_id = $student->specialty_id;
         $additionalFee->student_id = $student->id;
         $additionalFee->save();
+        app(StudentNotifier::class)->additionalFeeCharged($additionalFee);
         return $additionalFee;
     }
     public function deleteStudentAdditionalFees(string $feeId, object $currentSchool, object $authAdmin)
@@ -87,6 +89,9 @@ class AdditionalFeeService
 
         try {
             $additionalFee->update($removedEmptyInputs);
+            if ($additionalFee->wasChanged(['amount', 'due_date'])) {
+                app(StudentNotifier::class)->additionalFeeUpdated($additionalFee);
+            }
             return $additionalFee;
         } catch (Exception $e) {
             throw new AppException(
@@ -239,6 +244,9 @@ class AdditionalFeeService
 
                 if ($updateData->isNotEmpty()) {
                     $fee->update($updateData->toArray());
+                    if ($fee->wasChanged(['amount', 'due_date'])) {
+                        app(StudentNotifier::class)->additionalFeeUpdated($fee);
+                    }
                     $successfulUpdates[] = $feeId;
                     $studentIds[] = $fee->student_id;
                 } elseif (in_array($feeId, array_column($failedUpdates, 'id'))) {
@@ -352,6 +360,7 @@ class AdditionalFeeService
 
             if (!empty($studentsToInsert)) {
                 DB::table('additional_fees')->insert($studentsToInsert);
+                app(StudentNotifier::class)->additionalFeesCharged(array_column($studentsToInsert, 'id'));
             }
 
             DB::commit();

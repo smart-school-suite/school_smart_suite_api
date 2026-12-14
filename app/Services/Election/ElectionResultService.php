@@ -2,6 +2,8 @@
 
 namespace App\Services\Election;
 
+use App\Notifications\ElectionNames;
+use App\Notifications\ElectionWinner;
 use App\Models\Election\Election;
 use App\Models\Election\ElectionCandidate;
 use App\Models\Election\ElectionOfficeHolder;
@@ -196,6 +198,12 @@ class ElectionResultService
                     $candidate = ElectionCandidate::with('candidateable')->find($candidateId);
                     $voteCount = collect($position['candidates'])->firstWhere('candidate_id', $candidateId)['vote_count'];
                     $this->officeHolderService->createElectedHolder($election, $positions[$position['position_id']], $candidate, $voteCount);
+                    // Sent after the commit (the notification waits for it).
+                    $candidate?->candidateable?->notify(new ElectionWinner(
+                        (string) $positions[$position['position_id']]->name,
+                        ElectionNames::of($election),
+                        (string) $election->id,
+                    ));
                 }
             }
 

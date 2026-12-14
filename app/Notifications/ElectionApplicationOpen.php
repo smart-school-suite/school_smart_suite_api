@@ -3,62 +3,38 @@
 namespace App\Notifications;
 
 use App\Models\Election\Election;
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
+use App\Notifications\Student\Formats;
+use App\Notifications\Student\StudentNotification;
 
-class ElectionApplicationOpen extends Notification
+/**
+ * Applications to run in an election opened. Sent to its participants
+ * (students, teachers or admins) and to election managers.
+ */
+class ElectionApplicationOpen extends StudentNotification
 {
-    use Queueable;
-      public $tries = 3;
+    protected bool $mail = true;
 
-    public $backoff = [60, 300, 600];
+    public string $electionId;
+    public string $electionName;
+    public ?string $closesOn;
 
-    /**
-     * Create a new notification instance.
-     */
-    protected $election;
     public function __construct(Election $election)
     {
-        $this->election = $election;
+        parent::__construct();
+        $this->electionId = (string) $election->id;
+        $this->electionName = ElectionNames::of($election);
+        $this->closesOn = Formats::date($election->application_end);
     }
 
-    /**
-     * Get the notification's delivery channels.
-     *
-     * @return array<int, string>
-     */
-    public function via(object $notifiable): array
+    public function type(): string { return 'election_application_open'; }
+
+    public function title(): string { return "Applications open: {$this->electionName}"; }
+
+    public function body(): string
     {
-        return ['mail', 'database'];
+        $until = $this->closesOn ? " until **{$this->closesOn}**" : '';
+        return "Applications for **{$this->electionName}** are open{$until}. If you would like to run for a position, apply in the app.";
     }
 
-    /**
-     * Get the mail representation of the notification.
-     */
-    public function toMail(object $notifiable): MailMessage
-    {
-        return (new MailMessage)
-                    ->subject('Election Application Window Open')
-                    ->greeting("Helle $notifiable->name !")
-                    ->line('The application period for the "' . $this->election->title . '" election has officially opened!')
-                    ->line('You can now submit your application.')
-                    ->action('View Election & Apply', url('/elections/' . $this->election->id . '/apply')) // Customize this URL as needed
-                    ->line('Thank you for your interest and participation!');
-    }
-
-    /**
-     * Get the array representation of the notification.
-     *
-     * @return array<string, mixed>
-     */
-    public function toArray(object $notifiable): array
-    {
-        return [
-            'election_id' => $this->election->id,
-            'title' => $this->election->electionType->election_title,
-            'body' => 'The application period for "' . $this->election->electionType->election_title . '" has opened.',
-        ];
-    }
+    public function ids(): array { return ['election_id' => $this->electionId]; }
 }

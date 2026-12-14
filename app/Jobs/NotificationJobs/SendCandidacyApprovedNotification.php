@@ -5,6 +5,7 @@ namespace App\Jobs\NotificationJobs;
 use App\Models\Election\ElectionApplication;
 use App\Models\Student;
 use App\Notifications\CandidacyApproved;
+use App\Notifications\ElectionNames;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
@@ -47,8 +48,9 @@ class SendCandidacyApprovedNotification implements ShouldQueue
             }
 
             $student->notify(new CandidacyApproved(
-                $application->position->name,
-                $application->election->electionType->election_title,
+                (string) $application->position?->name,
+                ElectionNames::of($application->election),
+                (string) $application->election_id,
             ));
         }
     }

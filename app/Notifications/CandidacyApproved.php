@@ -2,65 +2,33 @@
 
 namespace App\Notifications;
 
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Messages\BroadcastMessage;
-use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
+use App\Models\Election\Election;
+use App\Notifications\Student\Formats;
+use App\Notifications\Student\StudentNotification;
 
-class CandidacyApproved extends Notification
+/** The applicant's candidacy was approved. */
+class CandidacyApproved extends StudentNotification
 {
-    use Queueable;
+    protected bool $mail = true;
 
-      public $tries = 3;
-
-    public $backoff = [60, 300, 600];
-    protected $roleName;
-    protected $electionName;
-
-    public function __construct($roleName, $electionName)
-    {
-        $this->roleName = $roleName;
-        $this->electionName = $electionName;
+    public function __construct(
+        public string $roleName,
+        public string $electionName,
+        public ?string $electionId = null,
+    ) {
+        parent::__construct();
     }
 
+    public function type(): string { return 'candidacy_approved'; }
 
-    /**
-     * Get the notification's delivery channels.
-     *
-     * @return array<int, string>
-     */
-    public function via(object $notifiable): array
+    public function title(): string { return 'Your candidacy was approved'; }
+
+    public function body(): string
     {
-        return ['mail', 'database'];
+        return "Your application to run for **{$this->roleName}** in {$this->electionName} has been approved. You are now a candidate. Good luck!";
     }
 
-    /**
-     * Get the mail representation of the notification.
-     */
-    public function toMail(object $notifiable): MailMessage
-    {
-       return (new MailMessage)
-            ->subject('Candidacy Application Approved')
-            ->greeting("Hello {$notifiable->name},")
-            ->line("Your application for the role of {$this->roleName} in the {$this->electionName} has been approved.")
-            ->line('We wish you the best of luck in the upcoming election!')
-            ->line('Thank you for your interest in leadership.');
-    }
+    public function ids(): array { return ['election_id' => $this->electionId]; }
 
-     public function toArray($notifiable): array
-    {
-        return [
-            'title' => 'Candidacy Approved',
-            'body' => "Your application for the role of {$this->roleName} in {$this->electionName} has been approved. Best of luck!",
-        ];
-    }
-
-    public function toBroadcast($notifiable): BroadcastMessage
-    {
-        return new BroadcastMessage([
-            'title' => 'Candidacy Approved',
-            'body' => "Your application for the role of {$this->roleName} in {$this->electionName} has been approved.",
-        ]);
-    }
+    public function route(): ?string { return '/setting/election/Application'; }
 }
