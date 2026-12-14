@@ -105,6 +105,14 @@ class AnnouncementController extends Controller
         $announcements = $this->announcementService->getStudentAnnouncementLabelId($currentSchool, $authenticatedUser['authUser'], $labelId);
         return ApiResponseService::success("Student Announcements Fetched Successfully", $announcements, null, 200);
     }
+    public function markStudentAnnouncementSeen(Request $request, string $announcementId)
+    {
+        $currentSchool = $request->attributes->get('currentSchool');
+        $authenticatedUser = $this->getAuthenticatedUser();
+        $seen = $this->announcementService->markStudentAnnouncementSeen($currentSchool, $authenticatedUser['authUser'], $announcementId);
+        return ApiResponseService::success("Announcement Marked As Seen", $seen, null, 200);
+    }
+
     private function getAuthenticatedUser(): array
     {
         $user = Auth::user();

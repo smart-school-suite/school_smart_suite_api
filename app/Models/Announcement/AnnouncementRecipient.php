@@ -19,6 +19,10 @@ class AnnouncementRecipient extends Model
         'seen_at'
     ];
 
+    protected $casts = [
+        'seen_at' => 'datetime',
+    ];
+
     public $incrementing = false;
     public $keyType = 'string';
     public $table = "announcement_recipients";

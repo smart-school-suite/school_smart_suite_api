@@ -83,6 +83,15 @@ abstract class StudentNotification extends Notification implements ShouldQueue
         ] + array_map('strval', array_filter($this->ids(), fn ($v) => $v !== null && $v !== '')), fn ($v) => $v !== null);
     }
 
+    /**
+     * The "type" on Ably: the same machine name as in the in-app list and the
+     * push (Laravel would put the class name there instead).
+     */
+    public function broadcastType(): string
+    {
+        return $this->type();
+    }
+
     public function toBroadcast(object $notifiable): BroadcastMessage
     {
         return new BroadcastMessage($this->toArray($notifiable));

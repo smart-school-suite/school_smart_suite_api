@@ -306,6 +306,19 @@ class StudentNotificationsTest extends TestCase
         $this->assertCount(1, $this->push->sent, 'and a push');
     }
 
+    public function test_the_ably_message_carries_the_same_type_as_the_in_app_list(): void
+    {
+        $notification = new TuitionFeePaymentReceived('tuition-1', '50,000 FCFA', '0 FCFA', true, 'TXN-1');
+        $event = new \Illuminate\Notifications\Events\BroadcastNotificationCreated(
+            Student::find('stu-1'), $notification, $notification->toArray(Student::find('stu-1')),
+        );
+
+        $payload = $event->broadcastWith();
+        $this->assertSame('tuition_fee_payment_received', $payload['type']);
+        $this->assertSame('Tuition fully paid', $payload['title']);
+        $this->assertSame('private-App.Models.Student.stu-1', $event->broadcastOn()[0]->name);
+    }
+
     public function test_no_notification_class_can_email_a_student(): void
     {
         $student = Student::find('stu-1');
