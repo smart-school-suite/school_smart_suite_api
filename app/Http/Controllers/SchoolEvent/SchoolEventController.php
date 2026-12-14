@@ -36,8 +36,9 @@ class SchoolEventController extends Controller
     public function likeSchoolEvent(Request $request, string $schoolEventId)
     {
         $currentSchool = $request->attributes->get('currentSchool');
-        $this->eventService->likeSchoolEvent($currentSchool, $this->getAuthenticatedUser(), $schoolEventId);
-        return ApiResponseService::success("Event Liked Successfully", null, null, 200);
+        // { event_id, likes_count, is_liked }: liking again takes the like back.
+        $like = $this->eventService->likeSchoolEvent($currentSchool, $this->getAuthenticatedUser(), $schoolEventId);
+        return ApiResponseService::success($like['is_liked'] ? "Event Liked Successfully" : "Event Like Removed", $like, null, 200);
     }
     public function getSchoolEventByCategory(Request $request, string $eventCategoryId)
     {
