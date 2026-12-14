@@ -89,7 +89,7 @@ class Teacher extends Model
     }
     public function routeNotificationForFcm()
     {
-        return $this->devices()->pluck('token')->toArray();
+        return $this->devices()->pluck('device_token')->toArray();
     }
     public function teacherAnnouncement(): HasMany
     {

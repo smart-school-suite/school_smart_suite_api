@@ -31,6 +31,7 @@ class SettingDefinationSeeder extends Seeder
         $this->graduationSetting();
         $this->semesterSetting();
         $this->academicYearSetting();
+        $this->notificationSetting();
 
         app(AutoCreationSettingsUpgrade::class)->run();
         $this->removeUndefinedSettings();
@@ -61,6 +62,19 @@ class SettingDefinationSeeder extends Seeder
         $this->command?->info('Removed settings no longer defined: ' . $removed->implode(', '));
     }
 
+
+    public function notificationSetting(): void
+    {
+        $this->seedDefinitions('Notification Settings', [
+            [
+                'key' => 'notification.push_enabled',
+                'label' => 'Push Notifications',
+                'data_type' => 'boolean',
+                'default_value' => true,
+                'description' => 'Whether students, teachers and staff of this school receive push notifications on their phones by default. Each person can still turn push on or off, or per category, in the app. Notifications always appear in the in-app list whatever this is set to.',
+            ],
+        ]);
+    }
 
     public function studentAdditionalFeeSetting(): void
     {

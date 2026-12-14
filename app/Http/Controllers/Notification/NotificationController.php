@@ -3,61 +3,99 @@
 namespace App\Http\Controllers\Notification;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use App\Models\Schooladmin;
-use App\Notifications\testNotification;
+use App\Http\Requests\Notification\UpdateNotificationPreferencesRequest;
+use App\Notifications\TestNotification;
 use App\Services\ApiResponseService;
 use App\Services\Notification\NotificationService;
-use App\Http\Requests\Auth\RegisterDeviceRequest;
+use App\Services\Push\NotificationPreferenceService;
+use Illuminate\Http\Request;
+
+/**
+ * The signed-in user's notifications (students, teachers and school admins
+ * share these routes; see routes/Notification/Shared.php). Every query is
+ * scoped to that user's own notifications.
+ */
 class NotificationController extends Controller
 {
-        protected NotificationService $notificationService;
-    public function __construct(NotificationService $notificationService)
-    {
-        $this->notificationService = $notificationService;
-    }
-    public function registerDevice(RegisterDeviceRequest $request)
-    {
-            $currentSchool = $request->attributes->get('currentSchool');
-            $authStudent = $this->resolveUser();
-            $registerDevice = $this->notificationService->registerDevice($request->all(), $currentSchool, $authStudent);
-            return ApiResponseService::success("Device Registered Successfully", $registerDevice, null, 201);
-    }
+    public function __construct(
+        protected NotificationService $notificationService,
+        protected NotificationPreferenceService $preferences,
+    ) {}
 
+    /** All notifications, split into unread and read (the shape the apps already read). */
     public function getNotifications(Request $request)
     {
-        $user = $this->resolveUser();
-        $getNotifications = $this->notificationService->getNotifications($user);
+        $getNotifications = $this->notificationService->getNotifications($this->authenticatedUser());
         return ApiResponseService::success("Notifications Fetched Successfully", $getNotifications, null, 200);
+    }
+
+    /** Newest first, paginated. ?status=unread|read, ?per_page=1..100. */
+    public function feed(Request $request)
+    {
+        $validated = $request->validate([
+            'status' => 'sometimes|in:all,unread,read',
+            'per_page' => 'sometimes|integer|min:1|max:100',
+        ]);
+        $page = $this->notificationService->feed($this->authenticatedUser(), $validated['status'] ?? 'all', (int) ($validated['per_page'] ?? 20));
+        return ApiResponseService::success("Notifications Fetched Successfully", $page, null, 200);
+    }
+
+    public function unreadCount()
+    {
+        $count = $this->notificationService->unreadCount($this->authenticatedUser());
+        return ApiResponseService::success("Unread Count Fetched Successfully", ['unread' => $count], null, 200);
     }
 
     public function readAllNofications(Request $request)
     {
-        $user = $this->resolveUser();
-        $this->notificationService->markAllAsRead($user);
-        return ApiResponseService::success("All Notifications Marked As Read Successfully", null, null, 200);
+        $updated = $this->notificationService->markAllAsRead($this->authenticatedUser());
+        return ApiResponseService::success("All Notifications Marked As Read Successfully", ['updated' => $updated], null, 200);
     }
-
 
     public function markNotificationAsRead(Request $request, $notificationId)
     {
-        $user = $this->authenticatedUser();
-        $notification = $this->notificationService->markAsRead($user, $notificationId);
+        $notification = $this->notificationService->markAsRead($this->authenticatedUser(), $notificationId);
         return ApiResponseService::success("Notification Marked As Read Successfully", $notification, null, 200);
     }
 
     public function deleteNotification(Request $request, $notificationId)
     {
-        $user = $this->authenticatedUser();
-        $deleted = $this->notificationService->deleteNotification($user, $notificationId);
+        $deleted = $this->notificationService->deleteNotification($this->authenticatedUser(), $notificationId);
         return ApiResponseService::success("Notification Deleted Successfully", $deleted, null, 200);
     }
 
     public function deleteAllNotifications(Request $request)
     {
-        $user = $this->authenticatedUser();
-        $deleted = $this->notificationService->deleteAllNotifications($user);
+        $deleted = $this->notificationService->deleteAllNotifications($this->authenticatedUser());
         return ApiResponseService::success("All Notifications Deleted Successfully", $deleted, null, 200);
+    }
+
+    public function preferences()
+    {
+        return ApiResponseService::success("Notification Preferences Fetched Successfully", $this->preferences->summary($this->authenticatedUser()), null, 200);
+    }
+
+    public function updatePreferences(UpdateNotificationPreferencesRequest $request)
+    {
+        $summary = $this->preferences->update($this->authenticatedUser(), $request->validated());
+        return ApiResponseService::success("Notification Preferences Updated Successfully", $summary, null, 200);
+    }
+
+    /**
+     * Sends a test notification to the signed-in user over every channel
+     * (in-app, Ably, and push to their registered devices). Only to
+     * yourself; rate limited.
+     */
+    public function testNotification()
+    {
+        $user = $this->authenticatedUser();
+        $user->notify(new TestNotification(
+            'Test notification',
+            'Notifications are working on this device.',
+            'test',
+            null
+        ));
+        return ApiResponseService::success("Test Notification Queued", null, null, 202);
     }
 
     /** The signed-in user, or a 401 when nobody is signed in. */
@@ -77,20 +115,5 @@ class NotificationController extends Controller
             }
         }
         return null;
-    }
-
-    public function testNotification($actorId)
-    {
-        $schoolAdmin = Schooladmin::findOrFail($actorId);
-        $title = "test notification";
-        $body = "This is the notification body";
-        $type = "test";
-        $data = "Test notification Data";
-        $schoolAdmin->notify(new testNotification(
-            $title,
-            $body,
-            $type,
-            $data
-        ));
     }
 }

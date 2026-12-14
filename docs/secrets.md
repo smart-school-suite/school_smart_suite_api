@@ -78,6 +78,19 @@ on the next deploy.
 The database settings use the `MYSQL_DB_*` prefix (not Laravel's default `DB_*`), and MongoDB uses
 `MONGO_DB_*`.
 
+### Notifications (Ably and push)
+
+| Variable | Value | Notes |
+|---|---|---|
+| `BROADCAST_CONNECTION` | `ably` on `staging` and `prod` | `log` writes broadcasts to the log instead of sending them to the apps |
+| `ABLY_KEY` | the Ably **server** key | Never put it in an app. The apps get short-lived, scoped tokens from `GET v1/auth/ably-token` |
+| `FCM_ENABLED` | `true` or `false` | `false` stops push only; the in-app list and Ably keep working |
+| `FCM_PROJECT_ID` | `smartschoolsuite-60e0b` | Must match `project_id` inside `FIREBASE_CREDENTIALS`, or every push fails with a configuration error |
+| `FIREBASE_CREDENTIALS` | the whole Firebase Admin service-account JSON, as one secret | Paste the file's content, not a path: there is no credentials file on the server. Base64 of the JSON also works, if an export ever mangles the JSON. Never log it or put it in an app |
+| `PUSH_QUEUE` | optional, default `push` | The queue worker listens on `push,default` |
+
+See [notifications.md](notifications.md) for how notifications are delivered.
+
 ## Using it for local development
 
 ### Install the CLI

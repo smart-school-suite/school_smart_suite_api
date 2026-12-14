@@ -1,0 +1,192 @@
+# Notifications: in-app, Ably and push
+
+Every notification reaches the user through up to three channels:
+
+| Channel | What it is for | Source of truth? |
+|---|---|---|
+| **In-app** (`notifications` table, Laravel `database` channel) | The notification list in every app: unread/read, pagination, delete | **Yes.** Everything else points at this row's id |
+| **Ably** (Laravel `broadcast` channel, `BROADCAST_CONNECTION=ably`) | Live updates while an app is open (desktop today) | No. Missed while offline; the list fills the gap |
+| **Push** (FCM HTTP v1) | Phones, when the app is in the background or closed | No. Best effort, recorded in `push_deliveries` |
+
+The three are independent: if one fails, the other two still deliver, and turning push off (`FCM_ENABLED=false`, or a user's preference) does not affect the other two.
+
+## How a notification flows
+
+```
+Domain action (exam results published, fee billed, timetable published…)
+  └─ service dispatches a queued job (app/Jobs/NotificationJobs/*)
+       └─ Notification::send($recipients, new SomeNotification(...))     ShouldQueue
+            ├─ queued job per channel: database  → notifications row (id = UUID)
+            │     └─ NotificationSent event → QueuePushForDatabaseNotification
+            │           └─ PushDispatcher: pushable category? FCM on? has a device?
+            │                 └─ SendPushNotification job (queue "push")
+            │                       └─ per device: claim push_deliveries row → FCM → record result
+            ├─ queued job per channel: broadcast → Ably  private:App.Models.{Type}.{id}
+            └─ queued job per channel: fcm (only if via() lists it) → FcmChannel → PushDispatcher
+```
+
+Laravel queues **one job per channel** for each recipient, and every channel gets the **same notification id**. So:
+
+- the Ably payload's `id`, the push's `data.notification_id` and the in-app row's `id` are identical, which is how the apps show a notification once;
+- a failing channel retries on its own without repeating the others.
+
+Nothing in an HTTP request talks to FCM or Ably: the request queues jobs, and workers do the network calls.
+
+### Which notifications are pushed
+
+Every notification gets a **category** (`config/push.php`) from its data `type`, or from its class name when it has none. Categories in `push_categories` are pushed: exams, timetable, fees, announcements, events, academic, elections, teaching and account. The `activity` category covers admin records such as "a student was created" or "a department was deleted": these stay in-app and on Ably, but don't buzz a phone. A notification class that lists `'fcm'` in `via()` is always pushed.
+
+To push a new notification type, give it a `type` in `toArray()`/`toDatabase()` and map that type to a category in `config/push.php`.
+
+### What a push contains
+
+Built from the same array as the in-app row:
+
+```json
+{
+  "token": "<device token>",
+  "notification": { "title": "Results are out", "body": "Your CA results are available." },
+  "data": {
+    "notification_id": "9b2f6c1e-…",          // = notifications.id = Ably "id"
+    "type": "exam_results_available",
+    "category": "exams",
+    "exam_id": "…"                             // only keys ending in _id, plus "route"
+  },
+  "android": { "priority": "high", "ttl": "86400s",
+               "notification": { "channel_id": "sss-general", "tag": "<notification_id>" } },
+  "apns": { "headers": { "apns-priority": "10", "apns-collapse-id": "<notification_id>" },
+            "payload": { "aps": { "sound": "default" } } }
+}
+```
+
+All `data` values are strings. Amounts, names and free text are left out of `data`, because FCM and the phone's OS can read it; the app loads details over the authenticated API. The title and body are what the in-app list shows, with HTML and `**markdown**` stripped.
+
+## Reliability
+
+| Concern | How it is handled |
+|---|---|
+| No duplicate pushes | One `push_deliveries` row per (notification, device), unique. A job sends to a device only after atomically claiming its row (`pending` → `sending`). A sent row is never sent again, even when the job retries, the sweeper requeues it, or the notification also lists `fcm` |
+| Temporary FCM failures (5xx, timeouts, quota) | The row goes back to `pending` and the job throws, so the queue retries it (5 tries, backoff 10s/30s/90s/300s). Only outstanding devices are retried |
+| Invalid tokens (`UNREGISTERED`, malformed, `SENDER_ID_MISMATCH`) | The device row is deleted at once; the delivery is marked `invalid_token` |
+| Permanent errors (bad credentials, rejected message) | Marked `failed` with the FCM error code, and logged. Credential errors don't count against the device |
+| Worker dies mid-send | A `sending` claim older than 5 minutes can be claimed again |
+| Push lost between saving the row and queuing the job | `notifications:push-sweep` runs every 5 minutes. It finds in-app rows from the last 2 hours that have no `push_deliveries` rows and whose recipient has a device, and queues them. This is the outbox |
+| Retries exhausted | `failed()` marks what is still outstanding as `failed` / `RETRIES_EXHAUSTED` and logs a warning |
+| Ordering and priority | Push jobs run on the `push` queue; the worker runs `--queue=push,default`, so pushes go out before bulk work |
+| Old records | `push_deliveries` rows older than 30 days are pruned daily (`model:prune`) |
+
+Delivery records are for monitoring. For example, failures by code over the last day:
+
+```sql
+SELECT status, error_code, COUNT(*) FROM push_deliveries
+WHERE created_at > NOW() - INTERVAL 1 DAY GROUP BY status, error_code;
+```
+
+Failed queue jobs are in `failed_jobs` (`php artisan queue:failed`). Push problems are also logged as `Push notifications are misconfigured…` (errors) and `Push notification failed after retries.` (warnings), which Sentry picks up.
+
+## Preferences
+
+Only push can be switched off; the in-app list and Ably always get everything. The first rule that applies wins:
+
+1. The user turned push off altogether → off.
+2. The user chose for this category → that choice.
+3. The user turned push on altogether → on.
+4. The school branch setting `notification.push_enabled` ("Notification Settings", default on).
+
+User choices are stored in `notification_preferences` (only choices that differ from the default).
+
+## Security
+
+- Every notification, device and preference endpoint works on the **signed-in user only**. Another user's notification returns 404.
+- The routes for all three user types sit behind `auth:sanctum` + `IdentifyTenant`. The school-admin notification routes used to have no auth middleware.
+- The device registered stores the user's `school_branch_id`.
+- Device tokens are never returned by the API (`$hidden`).
+- `POST …/notifications/test` sends only to yourself and is rate limited.
+- **Ably tokens** (`GET v1/auth/ably-token`) can now only subscribe, and only to the channels `routes/channels.php` authorises for that user:
+  - their `App.Models.{Type}.{id}` channel;
+  - their own `schoolBranch.{branch}.{role}.{id}.*` channels;
+  - their branch's recent election results.
+
+  They used to have publish and subscribe on `*`, so any signed-in user could read any user's notifications in any school.
+- The Firebase service account is read from `FIREBASE_CREDENTIALS` in memory only. It is never written to disk, logged, or put in an error or API response.
+
+## API
+
+Every route below exists under each prefix: `api/v1/student`, `api/v1/teacher` and `api/v1/school-admin`.
+
+| Method and path | Body / query | Returns |
+|---|---|---|
+| `GET notifications` | | `{unread: [...], read: [...]}` (existing shape) |
+| `GET notifications/feed` | `?status=all\|unread\|read&per_page=1..100&page=` | `{notifications, unread_count, pagination}` |
+| `GET notifications/unread-count` | | `{unread}` |
+| `POST notification/{id}/read` | | `{id, read_at}` |
+| `POST notification/read` (also `notifications/read`) | | Marks all read, returns `{updated}` |
+| `DELETE notification/{id}` | | `{id}` |
+| `DELETE notifications` | | `{deleted}` |
+| `POST notifications/test` | | 202; sends a test on every channel to yourself |
+| `GET notification-preferences` | | `{push_enabled, branch_default, categories: [{category, enabled}]}` |
+| `PUT notification-preferences` | `{push_enabled?: bool, categories?: {exams: false, …}}` | Same as GET |
+| `GET devices` | | Your devices, without tokens |
+| `POST devices` | `{token, provider:"fcm", platform:"android\|ios", device_id, device_name, device_model, os_version, app_version, app_build}` | Registers or refreshes a device |
+| `POST devices/unregister` | `{token}` or `{device_id}` | `{removed}`; call before signing out |
+
+`POST devices` behaviour:
+
+- Registering a token another user had moves it to you (a shared phone).
+- Registering a new token with the same `device_id` replaces the old token (an FCM token refresh).
+- The older fields `device_token` and `platform: "andriod"` are still accepted.
+
+To connect the student app, use one line in its push adapter (see its `docs/PUSH_NOTIFICATIONS.md`):
+
+```js
+setPushTokenSyncAdapter({
+  register: (registration) => authAxios.post("student/devices", registration),
+  unregister: (registration) => authAxios.post("student/devices/unregister", registration),
+});
+```
+
+## Configuration
+
+`config/push.php`, set from Infisical (see [secrets.md](secrets.md#notifications-ably-and-push)):
+
+| Variable | Purpose |
+|---|---|
+| `FCM_ENABLED` | Master switch for push |
+| `FCM_PROJECT_ID` | `smartschoolsuite-60e0b`; checked against the service account |
+| `FIREBASE_CREDENTIALS` | The whole service-account JSON (or base64 of it; a file path locally) |
+| `PUSH_QUEUE` | Default `push` |
+| `BROADCAST_CONNECTION`, `ABLY_KEY` | Ably |
+
+The service account needs permission to send FCM messages: the *Firebase Cloud Messaging API Admin* role, or the default `firebase-adminsdk` account. The **Firebase Cloud Messaging API (V1)** must be enabled in the Google Cloud project.
+
+## Deploying
+
+1. In Infisical, check that `FCM_ENABLED`, `FCM_PROJECT_ID` and `FIREBASE_CREDENTIALS` exist in `staging` and `prod`, and that `BROADCAST_CONNECTION=ably` and `ABLY_KEY` are set.
+2. Deploy as usual. Then:
+   - the migrations add the `user_devices` columns and the `push_deliveries` and `notification_preferences` tables;
+   - the seeders add the "Notification Settings" category and the `notification.push_enabled` branch setting, and `SyncSchoolBranchSettingSeeder` gives every branch the default, on.
+3. The new image's queue worker listens on `push,default`, and the scheduler runs `notifications:push-sweep` every 5 minutes.
+
+## Testing push on staging
+
+1. Install a development or ad hoc build of the student app that registers its token (connect the adapter shown above), and sign in on a real device. iOS simulators don't receive pushes.
+2. Check the device was registered: `GET api/v1/student/devices` should list it.
+3. Background or close the app, then `POST api/v1/student/notifications/test` with the student's token. Within seconds:
+   - the phone shows "Test notification";
+   - `GET api/v1/student/notifications/feed` lists it;
+   - `push_deliveries` has a `sent` row with the same `notification_id`.
+4. If nothing arrives, check `push_deliveries.error_code`:
+
+   | Code | Meaning |
+   |---|---|
+   | `CONFIGURATION` | `FIREBASE_CREDENTIALS` is missing, unreadable, or for another project |
+   | `THIRD_PARTY_AUTH_ERROR` | On iOS, the APNs key is missing in Firebase |
+   | `PERMISSION_DENIED` / `AUTHENTICATION_ERROR` | The service account lacks the role, or the FCM API is disabled |
+   | `UNREGISTERED` | The app was uninstalled or its token is stale; the device row was removed |
+
+   If there is no row at all, check that the queue worker is running and listening on `push`, and look in `failed_jobs`.
+5. For preferences: `PUT notification-preferences {"categories":{"account":false}}`, send a test again, and the row is `skipped` / `PREFERENCE`. The test notification is in the `account` category.
+
+## Tests
+
+`php artisan test tests/Feature/Notification tests/Unit/Push`. Firebase and Ably are never called: `Tests\Concerns\FakePushGateway` replaces FCM, and the gateway tests mock the SDK client.

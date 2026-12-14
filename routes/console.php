@@ -80,3 +80,15 @@ Schedule::command('system-jobs:fail-stalled-imports')
     ->withoutOverlapping(300)
     ->runInBackground()
     ->onOneServer();
+
+// Push notifications: queue pushes that were lost between saving the
+// in-app notification and queuing its push (see docs/notifications.md).
+Schedule::command('notifications:push-sweep')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(10)
+    ->onOneServer();
+
+Schedule::command('model:prune', ['--model' => [\App\Models\PushDelivery::class]])
+    ->dailyAt('03:15')
+    ->timezone('Africa/Douala')
+    ->onOneServer();

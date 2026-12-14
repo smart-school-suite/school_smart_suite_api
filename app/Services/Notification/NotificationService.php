@@ -2,41 +2,11 @@
 
 namespace App\Services\Notification;
 
-use App\Models\UserDevices;
-use Exception;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 
 class NotificationService
 {
-    public function registerDevice($data, $currentSchool, $student)
-    {
-        try {
-            DB::beginTransaction();
-            $deviceExist = UserDevices::where("devicesable_id", $student->id)
-                ->exists();
-            if ($deviceExist) {
-                $deviceExist->delete();
-            }
-            $userDevice = UserDevices::create([
-                'devicesable_id' => $student->id,
-                'devicesable_type' => get_class($student),
-                'device_token' => $data['device_token'],
-                'platform' => $data['platform'],
-                'school_branch_id' => $currentSchool->id
-            ]);
-
-            DB::commit();
-            return $userDevice;
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw $e;
-        }
-    }
-
     public function getNotifications($user)
     {
-        Log::info('Getting notifications for user: ' . get_class($user) . ' with ID: ' . $user->id);
         return [
             'unread' => $user->unreadNotifications,
             'read' => $user->readNotifications
@@ -51,9 +21,38 @@ class NotificationService
         return ['id' => $id, 'read_at' => $notification->read_at];
     }
 
-    public function markAllAsRead($user)
+    /** Newest first, paginated; $status is all, unread or read. */
+    public function feed($user, string $status = 'all', int $perPage = 20)
     {
-        $user->unreadNotifications->markAsRead();
+        $query = $user->notifications()->latest()->orderByDesc('id');
+        if ($status === 'unread') {
+            $query->whereNull('read_at');
+        } elseif ($status === 'read') {
+            $query->whereNotNull('read_at');
+        }
+
+        $page = $query->paginate($perPage);
+        return [
+            'notifications' => $page->items(),
+            'unread_count' => $this->unreadCount($user),
+            'pagination' => [
+                'current_page' => $page->currentPage(),
+                'per_page' => $page->perPage(),
+                'total' => $page->total(),
+                'last_page' => $page->lastPage(),
+            ],
+        ];
+    }
+
+    public function unreadCount($user): int
+    {
+        return $user->unreadNotifications()->count();
+    }
+
+    /** One UPDATE, however many notifications are unread. */
+    public function markAllAsRead($user): int
+    {
+        return $user->unreadNotifications()->update(['read_at' => now()]);
     }
 
     /**
