@@ -5,8 +5,6 @@ namespace App\Notifications\Student;
 /** The end-of-year decision: promoted to the next level, or repeating. */
 class PromotionDecided extends StudentNotification
 {
-    protected bool $mail = true;
-
     public function __construct(
         public bool $promoted,
         public ?string $level,

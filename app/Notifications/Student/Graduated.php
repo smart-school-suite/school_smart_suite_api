@@ -5,8 +5,6 @@ namespace App\Notifications\Student;
 /** The student's graduation was confirmed: they are now an alumnus. */
 class Graduated extends StudentNotification
 {
-    protected bool $mail = true;
-
     public function __construct(public ?string $specialty) {
         parent::__construct();
     }

@@ -9,8 +9,6 @@ namespace App\Notifications\Student;
  */
 class PaymentReversed extends StudentNotification
 {
-    protected bool $mail = true;
-
     private const ROUTES = [
         'tuition_fee' => '/setting/finances/Transaction',
         'additional_fee' => '/setting/finances/AdditionalFee',

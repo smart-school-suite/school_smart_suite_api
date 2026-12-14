@@ -5,8 +5,6 @@ namespace App\Notifications\Student;
 /** The student's tuition payment plan (installments and due dates) was published or changed. */
 class FeeSchedulePublished extends StudentNotification
 {
-    protected bool $mail = true;
-
     public function __construct(
         public string $feeScheduleId,
         public ?string $academicYear,

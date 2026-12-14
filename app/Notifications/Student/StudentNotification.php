@@ -2,6 +2,7 @@
 
 namespace App\Notifications\Student;
 
+use App\Models\Student;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\BroadcastMessage;
@@ -20,12 +21,17 @@ use Illuminate\Notifications\Notification;
  *
  * Sent after the surrounding transaction commits, on the queue: a payment
  * that rolls back is never announced.
+ *
+ * Students get these in the app only: the in-app list (database), live on
+ * Ably (broadcast) and as a push (which follows the database notification).
+ * Never by email. A few of these also go to teachers and school admins
+ * (elections); for them a class can keep email with $mail.
  */
 abstract class StudentNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
-    /** Also send an email (receipts and other records worth keeping). */
+    /** Also email recipients who are not students (teachers, school admins). */
     protected bool $mail = false;
 
     public function __construct()
@@ -61,7 +67,7 @@ abstract class StudentNotification extends Notification implements ShouldQueue
     public function via(object $notifiable): array
     {
         $channels = ['database', 'broadcast'];
-        if ($this->mail && ! empty($notifiable->email)) {
+        if ($this->mail && ! $notifiable instanceof Student && ! empty($notifiable->email)) {
             $channels[] = 'mail';
         }
         return $channels;
@@ -90,6 +96,6 @@ abstract class StudentNotification extends Notification implements ShouldQueue
             ->subject($this->title())
             ->greeting($name !== '' ? "Hello {$name}," : 'Hello,')
             ->line(str_replace('**', '', $this->body()))
-            ->line('You can see the details in the SSS Student app.');
+            ->line('You can see the details in Smart School Suite.');
     }
 }

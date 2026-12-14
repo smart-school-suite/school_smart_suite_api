@@ -5,8 +5,6 @@ namespace App\Notifications\Student;
 /** The student was billed an additional fee (lab fee, ID card…). */
 class AdditionalFeeCharged extends StudentNotification
 {
-    protected bool $mail = true;
-
     public function __construct(
         public string $feeId,
         public string $category,

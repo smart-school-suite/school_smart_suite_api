@@ -70,7 +70,7 @@ Rules:
 - **Only after commit.** Notifications are queued with `afterCommit()`, so a payment that fails or rolls back is never announced. Calling the notifier inside the transaction is safe.
 - **Never in the way.** The notifier catches and logs its own errors (`Student notification not sent`). A payment never fails because a notification could not be built.
 - **Only the student's branch.** Recipients are always filtered to the branch of the record.
-- **Email** is sent as well for receipts and records worth keeping (payments, reversals, charges, results, promotion, graduation, elections), when the student has an email address.
+- **Never by email.** Students get notifications in the app only: the in-app list, live over Ably, and as a push. `App\Listeners\Notification\KeepStudentNotificationsInApp` cancels the mail channel for any notification sent to a student, whatever its `via()` says. The notification's other channels still go out. Teachers and school admins who receive election notifications still get them by email. Account emails (sign-in codes, password resets) are sent with `Mail::to()`, not as notifications, and are unaffected.
 
 | When | Type | Who | Opens |
 |---|---|---|---|
@@ -94,6 +94,7 @@ Rules:
 | Election applications / voting open, results out | `election_application_open` / `election_voting_open` / `election_results_published` | the election's participants | Elections |
 | Candidacy approved / not approved (with the reason given) | `candidacy_approved` / `candidacy_rejected` | the applicant | Applications |
 | Elected | `election_winner` | each winner | Election results |
+| Subscription activated / ending soon | `subscription_activated` / `subscription_renewal_reminder` | the student | Notifications |
 
 Every type is mapped to a push category in `config/push.php` (a test checks this).
 

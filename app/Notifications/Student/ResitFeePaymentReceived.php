@@ -5,8 +5,6 @@ namespace App\Notifications\Student;
 /** A resit fee was paid. */
 class ResitFeePaymentReceived extends StudentNotification
 {
-    protected bool $mail = true;
-
     public function __construct(
         public string $studentResitId,
         public string $course,

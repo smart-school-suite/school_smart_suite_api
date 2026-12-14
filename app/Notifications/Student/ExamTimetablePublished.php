@@ -5,8 +5,6 @@ namespace App\Notifications\Student;
 /** An exam's timetable was published or changed. */
 class ExamTimetablePublished extends StudentNotification
 {
-    protected bool $mail = true;
-
     public function __construct(
         public string $examId,
         public string $examName,

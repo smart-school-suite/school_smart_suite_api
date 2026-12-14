@@ -5,8 +5,6 @@ namespace App\Notifications\Student;
 /** A tuition fee payment was recorded for the student. */
 class TuitionFeePaymentReceived extends StudentNotification
 {
-    protected bool $mail = true;
-
     public function __construct(
         public string $tuitionId,
         public string $amount,
