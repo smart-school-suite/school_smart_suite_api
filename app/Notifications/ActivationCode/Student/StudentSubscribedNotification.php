@@ -2,56 +2,27 @@
 
 namespace App\Notifications\ActivationCode\Student;
 
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Messages\BroadcastMessage;
-use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
+use App\Notifications\Student\Formats;
+use App\Notifications\Student\StudentNotification;
 
-class StudentSubscribedNotification extends Notification implements ShouldQueue
+/** The student's subscription was activated. In-app, live and push; no email. */
+class StudentSubscribedNotification extends StudentNotification
 {
-    use Queueable;
-
     public $tries = 3;
     public $backoff = [60, 300, 600];
 
-    protected string $subscriptionExpiry;
-
-    public function __construct(string $subscriptionExpiry)
+    public function __construct(public string $subscriptionExpiry)
     {
-        $this->subscriptionExpiry = $subscriptionExpiry;
+        parent::__construct();
     }
 
-    public function via(object $notifiable): array
-    {
-        return ['mail', 'database', 'broadcast'];
-    }
+    public function type(): string { return 'subscription_activated'; }
 
-    public function toMail(object $notifiable): MailMessage
-    {
-        return (new MailMessage)
-            ->subject('Your Subscription is Active!')
-            ->greeting("Hello {$notifiable->name},")
-            ->line('Congratulations! Your school subscription has been successfully activated.')
-            ->line("✅ Your access is now valid until **{$this->subscriptionExpiry}**.")
-            ->line('You can now use all features without interruption.')
-            ->action('Go to Dashboard', url('/student/dashboard'))
-            ->line('Thank you for using Smart School Suite!');
-    }
+    public function title(): string { return 'Subscription activated'; }
 
-    public function toArray(object $notifiable): array
+    public function body(): string
     {
-        return [
-            'title' => 'Subscription Activated',
-            'body'  => "Your school subscription is active until {$this->subscriptionExpiry}. You can now access all features.",
-        ];
-    }
-
-    public function toBroadcast(object $notifiable): BroadcastMessage
-    {
-        return new BroadcastMessage([
-            'title' => 'Subscription Activated',
-            'body'  => "Your school subscription is active until {$this->subscriptionExpiry}. You can now access all features.",
-        ]);
+        $until = Formats::date($this->subscriptionExpiry) ?? $this->subscriptionExpiry;
+        return "Your subscription is active until **{$until}**. You now have access to every feature of the app.";
     }
 }

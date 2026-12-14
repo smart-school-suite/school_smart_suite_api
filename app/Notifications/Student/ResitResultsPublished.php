@@ -5,8 +5,6 @@ namespace App\Notifications\Student;
 /** The student's resit results were published. */
 class ResitResultsPublished extends StudentNotification
 {
-    protected bool $mail = true;
-
     public function __construct(
         public string $resitExamId,
         public string $examName,

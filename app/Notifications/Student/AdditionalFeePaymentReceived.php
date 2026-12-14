@@ -5,8 +5,6 @@ namespace App\Notifications\Student;
 /** An additional fee was paid. */
 class AdditionalFeePaymentReceived extends StudentNotification
 {
-    protected bool $mail = true;
-
     public function __construct(
         public string $feeId,
         public string $category,

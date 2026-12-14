@@ -6,6 +6,11 @@ use App\Events\Actions\AdminActionEvent;
 use App\Events\Actions\StudentActionEvent;
 use App\Exceptions\AppException;
 use App\Models\Student;
+use App\Models\Teacher;
+use App\Notifications\ActivationCode\Student\StudentSubscribedNotification;
+use App\Notifications\ActivationCode\Student\StudentSubscriptionRenewalReminderNotification;
+use App\Notifications\ElectionWinner;
+use Illuminate\Notifications\Events\NotificationSent;
 use App\Models\TuitionFeeTransactions;
 use App\Notifications\CandidacyRejected;
 use App\Notifications\Student\Formats;
@@ -272,6 +277,79 @@ class StudentNotificationsTest extends TestCase
         $this->assertSame('candidacy_rejected', $data['type']);
         $this->assertSame('Your application to run for **Class Delegate** in Student Council 2027 was not approved. Reason given: Your GPA is below the minimum.', $data['body']);
         $this->assertSame('el-1', $data['election_id']);
+    }
+
+    // ------------------------------------------------------------- channels
+
+    /** @return array<int, string> the channels notifications went out on, for one notifiable */
+    private function channelsSentTo(object $notifiable, callable $send): array
+    {
+        $channels = [];
+        Event::listen(NotificationSent::class, function (NotificationSent $e) use ($notifiable, &$channels) {
+            if ($e->notifiable->is($notifiable)) {
+                $channels[] = $e->channel;
+            }
+        });
+        $send();
+        sort($channels);
+        return $channels;
+    }
+
+    public function test_students_get_notifications_in_the_app_live_and_by_push_never_by_email(): void
+    {
+        $student = Student::find('stu-1');
+        $this->device($student, 'token-1');
+
+        $channels = $this->channelsSentTo($student, fn () => $this->payTuition(50000));
+
+        $this->assertSame(['broadcast', 'database'], $channels, 'in-app list and Ably; no mail');
+        $this->assertCount(1, $this->push->sent, 'and a push');
+    }
+
+    public function test_no_notification_class_can_email_a_student(): void
+    {
+        $student = Student::find('stu-1');
+
+        // A class that still lists mail in via(), like the older ones did.
+        $legacy = new class extends \Illuminate\Notifications\Notification {
+            public function via($n) { return ['mail', 'database']; }
+            public function toMail($n) { return (new \Illuminate\Notifications\Messages\MailMessage())->line('x'); }
+            public function toArray($n) { return ['title' => 'Legacy', 'body' => 'x']; }
+        };
+        $channels = $this->channelsSentTo($student, fn () => $student->notify($legacy));
+
+        $this->assertNotContains('mail', $channels);
+        $this->assertContains('database', $channels, 'the in-app copy still goes out');
+    }
+
+    public function test_election_notifications_still_email_staff_but_not_students(): void
+    {
+        $teacher = Teacher::find('tea-1');
+        $student = Student::find('stu-1');
+
+        $toTeacher = $this->channelsSentTo($teacher, fn () => $teacher->notify(new ElectionWinner('Staff Rep', 'Staff Council', 'el-1')));
+        $toStudent = $this->channelsSentTo($student, fn () => $student->notify(new ElectionWinner('Class Delegate', 'Student Council', 'el-2')));
+
+        $this->assertContains('mail', $toTeacher);
+        $this->assertSame(['broadcast', 'database'], $toStudent);
+    }
+
+    public function test_subscription_notifications_are_in_app_with_a_type_and_push_category(): void
+    {
+        $student = Student::find('stu-1');
+
+        $channels = $this->channelsSentTo($student, function () use ($student) {
+            $student->notify(new StudentSubscribedNotification('2027-09-30'));
+            $student->notify(new StudentSubscriptionRenewalReminderNotification(daysRemaining: 7, expiryDate: '2027-09-30'));
+        });
+
+        $this->assertSame(['broadcast', 'broadcast', 'database', 'database'], $channels);
+        [$activated, $reminder] = $this->inbox();
+        $this->assertSame('subscription_activated', $activated['type']);
+        $this->assertSame('Your subscription is active until **30 Sep 2027**. You now have access to every feature of the app.', $activated['body']);
+        $this->assertSame('Your subscription ends in 7 days', $reminder['title']);
+        $this->assertSame('account', config('push.types.subscription_activated'));
+        $this->assertSame('account', config('push.types.subscription_renewal_reminder'));
     }
 
     public function test_the_notifier_never_breaks_the_action_it_reports(): void

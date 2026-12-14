@@ -5,8 +5,6 @@ namespace App\Notifications\Student;
 /** The student's results for an exam were published. */
 class ExamResultsPublished extends StudentNotification
 {
-    protected bool $mail = true;
-
     public function __construct(
         public string $examId,
         public string $examName,

@@ -118,6 +118,8 @@ return [
         'availability_request' => 'teaching',
         'availability_submitted' => 'teaching',
         'test' => 'account',
+        'subscription_activated' => 'account',
+        'subscription_renewal_reminder' => 'account',
         'admin_fee_schedule_published' => 'activity',
         'exam_created' => 'activity',
         'exam_timetable_created' => 'activity',

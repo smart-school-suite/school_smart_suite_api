@@ -2,57 +2,31 @@
 
 namespace App\Notifications\ActivationCode\Student;
 
-use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Notifications\Messages\BroadcastMessage;
-use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Notifications\Notification;
+use App\Notifications\Student\Formats;
+use App\Notifications\Student\StudentNotification;
 
-class StudentSubscriptionRenewalReminderNotification extends Notification implements ShouldQueue
+/** The student's subscription ends soon. In-app, live and push; no email. */
+class StudentSubscriptionRenewalReminderNotification extends StudentNotification
 {
-    use Queueable;
-
     public $tries = 3;
     public $backoff = [60, 300, 600];
 
-    protected string $expiryDate;
-    protected int $daysRemaining;
-
-    public function __construct(string $expiryDate, int $daysRemaining)
+    public function __construct(public string $expiryDate, public int $daysRemaining)
     {
-        $this->expiryDate = $expiryDate;
-        $this->daysRemaining = $daysRemaining;
+        parent::__construct();
     }
 
-    public function via(object $notifiable): array
+    public function type(): string { return 'subscription_renewal_reminder'; }
+
+    public function title(): string
     {
-        return ['mail', 'database', 'broadcast'];
+        return $this->daysRemaining === 1 ? 'Your subscription ends tomorrow' : "Your subscription ends in {$this->daysRemaining} days";
     }
 
-    public function toMail(object $notifiable): MailMessage
+    public function body(): string
     {
-        return (new MailMessage)
-            ->subject("Your subscription expires in {$this->daysRemaining} days")
-            ->greeting("Hello {$notifiable->name},")
-            ->line("Your school subscription will expire in **{$this->daysRemaining} days** (on {$this->expiryDate}).")
-            ->line('Please remind your school administrator to renew your subscription to avoid service interruption.')
-            ->action('Go to Dashboard', url('/student/dashboard'))
-            ->line('Smart School Suite Team');
-    }
-
-    public function toArray(object $notifiable): array
-    {
-        return [
-            'title' => 'Subscription Renewal Reminder',
-            'body'  => "Your subscription expires in {$this->daysRemaining} days (on {$this->expiryDate}). Please remind your school administrator to renew it.",
-        ];
-    }
-
-    public function toBroadcast(object $notifiable): BroadcastMessage
-    {
-        return new BroadcastMessage([
-            'title' => 'Subscription Renewal Reminder',
-            'body'  => "Your subscription expires in {$this->daysRemaining} days (on {$this->expiryDate}). Please remind your school administrator to renew it.",
-        ]);
+        $on = Formats::date($this->expiryDate) ?? $this->expiryDate;
+        $days = $this->daysRemaining === 1 ? '1 day' : "{$this->daysRemaining} days";
+        return "Your subscription expires in **{$days}** (on {$on}). Please ask your school to renew it so you keep access to the app.";
     }
 }
