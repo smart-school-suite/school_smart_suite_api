@@ -109,12 +109,21 @@ class RegistrationFeeService
         }
     }
 
+    /**
+     * The signed-in student's registration fees, one per level they were
+     * billed for, with the payments recorded against each so the app can show
+     * when it was paid. An empty list is a normal answer.
+     */
     public function getStudentRegistratonFees(object $currentSchool, object $student)
     {
-        $registrationFees = RegistrationFee::where("school_branch_id", $currentSchool->id)
-            ->where("student_id", $student->id)
-            ->with(['specialty', 'level'])
-            ->get();
-        return $registrationFees;
+        try {
+            return RegistrationFee::where("school_branch_id", $currentSchool->id)
+                ->where("student_id", $student->id)
+                ->with(['student', 'specialty.level', 'registrationFeeTransactions'])
+                ->orderByDesc('created_at')
+                ->get();
+        } catch (Throwable $e) {
+            throw AppException::unexpected('load your registration fees', $e);
+        }
     }
 }
