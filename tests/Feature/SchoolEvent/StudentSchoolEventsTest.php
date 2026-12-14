@@ -1,0 +1,87 @@
+<?php
+
+namespace Tests\Feature\SchoolEvent;
+
+use App\Models\Student;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Tests\Concerns\SeedsNotificationUsers;
+use Tests\TestCase;
+
+/** The school events a student sees in the app (Home), and liking one. */
+class StudentSchoolEventsTest extends TestCase
+{
+    use RefreshDatabase, SeedsNotificationUsers;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seedNotificationUsers();
+
+        DB::table('event_categories')->insert(['id' => 'cat-1', 'name' => 'Culture', 'status' => true, 'school_branch_id' => 'branch-1']);
+        $this->event('ev-later', now()->addDays(5), now()->addDays(6));
+        $this->event('ev-soon', now()->addDay(), now()->addDays(2));
+        $this->event('ev-ongoing', now()->subHour(), now()->addHour());
+        $this->event('ev-over', now()->subDays(3), now()->subDay());
+        $this->event('ev-draft', now()->addDay(), now()->addDays(2), 'draft');
+        $this->event('ev-not-invited', now()->addDay(), now()->addDays(2), 'active', []);
+        DB::table('school_event_pics')->insert([
+            'id' => Str::uuid(), 'event_id' => 'ev-soon', 'object_key' => 'events/ev-soon/1.jpg', 'is_current' => true,
+            'position' => 0, 'width' => 1200, 'height' => 800, 'mime_type' => 'image/jpeg', 'size_bytes' => 1000, 'school_branch_id' => 'branch-1', 'created_at' => now(),
+        ]);
+    }
+
+    private function event(string $id, $start, $end, string $status = 'active', array $invitees = ['stu-1', 'stu-2']): void
+    {
+        DB::table('school_events')->insert([
+            'id' => $id, 'title' => "Event $id", 'description' => 'About it', 'location' => 'Main hall', 'organizer' => 'SUG',
+            'status' => $status, 'start_date' => $start, 'end_date' => $end, 'published_at' => $status === 'draft' ? null : now()->subDay(),
+            'event_category_id' => 'cat-1', 'school_branch_id' => 'branch-1', 'tags' => json_encode([['id' => 't', 'name' => 'Music']]),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        foreach ($invitees as $student) {
+            DB::table('event_invitee')->insert([
+                'id' => Str::uuid(), 'event_id' => $id, 'actorable_id' => $student,
+                'actorable_type' => (new Student())->getMorphClass(), 'school_branch_id' => 'branch-1',
+            ]);
+        }
+    }
+
+    public function test_a_student_gets_their_current_and_upcoming_events_soonest_first(): void
+    {
+        $events = $this->signIn('student', 'stu-1')
+            ->getJson('/api/v1/school-event/student/event-upcoming')
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame(['ev-ongoing', 'ev-soon', 'ev-later'], array_column($events, 'event_id'));
+        $soon = $events[1];
+        $this->assertSame('Culture', $soon['category']);
+        $this->assertSame('events/ev-soon/1.jpg', $soon['images'][0]['object_key']);
+        $this->assertSame(0, $soon['likes_count']);
+        $this->assertFalse($soon['is_liked']);
+    }
+
+    public function test_liking_toggles_and_returns_the_new_count(): void
+    {
+        $liked = $this->signIn('student', 'stu-1')->postJson('/api/v1/school-event/ev-soon/like')->assertOk()->json('data');
+        $this->assertSame(['event_id' => 'ev-soon', 'likes_count' => 1, 'is_liked' => true], $liked);
+
+        $events = collect($this->getJson('/api/v1/school-event/student/event-upcoming')->json('data'))->keyBy('event_id');
+        $this->assertSame(1, $events['ev-soon']['likes_count']);
+        $this->assertTrue($events['ev-soon']['is_liked']);
+
+        $other = $this->signIn('student', 'stu-2')->postJson('/api/v1/school-event/ev-soon/like')->assertOk()->json('data');
+        $this->assertSame(2, $other['likes_count']);
+
+        $undone = $this->signIn('student', 'stu-1')->postJson('/api/v1/school-event/ev-soon/like')->assertOk()->json('data');
+        $this->assertSame(['event_id' => 'ev-soon', 'likes_count' => 1, 'is_liked' => false], $undone);
+    }
+
+    public function test_a_student_cannot_like_an_event_they_are_not_invited_to(): void
+    {
+        $this->signIn('student', 'stu-1')->postJson('/api/v1/school-event/ev-not-invited/like')->assertForbidden();
+        $this->postJson('/api/v1/school-event/ev-draft/like')->assertNotFound();
+    }
+}
