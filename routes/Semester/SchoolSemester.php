@@ -14,6 +14,9 @@ Route::put('/{schoolSemesterId}', [SchoolSemesterController::class, 'updateSchoo
 Route::get('/creation-options', [SchoolSemesterController::class, 'getCreationOptions'])
 ->name('school-semesters.creation-options');
 
+Route::get('/student/semesters', [SchoolSemesterController::class, 'getStudentSemesters'])
+->name('school-semesters.student');
+
 Route::get('/active', [SchoolSemesterController::class, 'getActiveSchoolSemesters'])
 ->name('school-semesters.active');
 
