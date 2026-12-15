@@ -163,6 +163,55 @@ class StudentExamTimetableTest extends TestCase
         $this->assertNull($data['courses'][0]['date']);
     }
 
+    /** A January resit of the December exam: stu-1 resits Data Structures only. */
+    private function resit(): void
+    {
+        DB::table('exam_types')->insert(['id' => 'resit-1', 'exam_name' => 'First Semester Resit', 'semester' => 'first', 'type' => 'resit', 'program_name' => 'r1', 'semester_id' => 'first']);
+        DB::table('resit_exams')->insert(['id' => 'resit-jan', 'school_branch_id' => 'branch-1', 'exam_type_id' => 'resit-1', 'school_year_id' => 'sy-swe', 'start_date' => '2027-01-11', 'end_date' => '2027-01-12']);
+        DB::table('resit_exam_references')->insert(['id' => 'ref-1', 'school_branch_id' => 'branch-1', 'exam_id' => 'exam-now', 'resit_exam_id' => 'resit-jan']);
+        DB::table('resit_candidates')->insert(['id' => 'rc-1', 'resit_exam_id' => 'resit-jan', 'student_id' => 'stu-1', 'school_branch_id' => 'branch-1']);
+        DB::table('student_resits')->insert(['id' => 'sr-1', 'school_branch_id' => 'branch-1', 'student_id' => 'stu-1', 'course_id' => 'swe201', 'exam_id' => 'exam-now']);
+        foreach ([['rs-2', 'swe203', '2027-01-12'], ['rs-1', 'swe201', '2027-01-11']] as [$id, $course, $date]) {
+            DB::table('resit_exam_timetable_slots')->insert(['id' => $id, 'school_branch_id' => 'branch-1', 'resit_exam_id' => 'resit-jan', 'course_id' => $course, 'date' => $date, 'start_time' => '09:00', 'end_time' => '11:00', 'duration' => '2h', 'specialty_id' => 'swe', 'level_id' => 'lvl-2']);
+        }
+        DB::table('resit_session_halls')->insert(['id' => 'rsh-1', 'resit_slot_id' => 'rs-1', 'hall_id' => 'hall-b', 'candidate_count' => 12, 'school_branch_id' => 'branch-1']);
+        DB::table('resit_invigilators')->insert(['id' => 'ri-1', 'resit_exam_id' => 'resit-jan', 'actorable_id' => 'tea-1', 'actorable_type' => \App\Models\Teacher::class, 'school_branch_id' => 'branch-1']);
+        DB::table('resit_session_invigs')->insert(['id' => 'rsi-1', 'resit_slot_id' => 'rs-1', 'resit_session_hall_id' => 'rsh-1', 'invigilator_id' => 'ri-1', 'school_branch_id' => 'branch-1']);
+    }
+
+    public function test_a_student_gets_the_resit_papers_they_write(): void
+    {
+        $this->resit();
+        $data = $this->as('stu-1')->getJson('/api/v1/exam-timetable/student/stu-1/resit/resit-jan/timetable')
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame('resit-jan', $data['exam']['exam_id']);
+        $this->assertSame('First Semester Resit', $data['exam']['exam_name']);
+        $this->assertSame('resit', $data['exam']['exam_kind']);
+        // Algorithms is on the resit timetable, but stu-1 does not resit it.
+        $this->assertSame(['rs-1'], array_column($data['slots'], 'id'));
+        $this->assertSame(['SWE201', '2027-01-11', '09:00', '11:00'], [$data['slots'][0]['course_code'], $data['slots'][0]['date'], $data['slots'][0]['start_time'], $data['slots'][0]['end_time']]);
+        $this->assertSame(['Hall B'], $data['slots'][0]['halls']);
+        $this->assertSame('Dr. Ada Lovelace', $data['slots'][0]['invigilators'][0]['name']);
+
+        // Not a candidate: not theirs.
+        $this->as('stu-2')->getJson('/api/v1/exam-timetable/student/stu-2/resit/resit-jan/timetable')->assertNotFound();
+    }
+
+    public function test_home_moves_on_to_the_resit_once_the_exam_is_over(): void
+    {
+        $this->resit();
+        $this->as('stu-1');
+
+        $this->getJson('/api/v1/exam-timetable/student/stu-1/current')->assertJsonPath('data.exam.exam_id', 'exam-now');
+        Carbon::setTestNow('2026-12-20 09:00:00');
+        $this->getJson('/api/v1/exam-timetable/student/stu-1/current')
+            ->assertJsonPath('data.exam.exam_id', 'resit-jan')
+            ->assertJsonPath('data.exam.exam_kind', 'resit')
+            ->assertJsonCount(1, 'data.slots');
+    }
+
     public function test_students_only_see_their_own_exams(): void
     {
         $this->as('stu-1');
