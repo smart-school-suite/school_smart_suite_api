@@ -25,3 +25,4 @@ Route::get('/scheduled', [SchoolEventController::class, 'getScheduledSchoolEvent
 Route::get('/draft', [SchoolEventController::class, 'getDraftSchoolEvents'])->name("get.draft.school-events");
 Route::get('/draft/event-category/{eventCategoryId}', [SchoolEventController::class, 'getDraftSchoolEventsByCategory'])->name("get.draft.school.events.by.category");
 Route::get('/student/event-upcoming', [SchoolEventController::class, 'getStudentUpcomingSchoolEvents'])->name("get.upcoming.school.events");
+Route::get('/student/events/{schoolEventId}', [SchoolEventController::class, 'getStudentSchoolEventDetails'])->name("get.student.school.event.details");

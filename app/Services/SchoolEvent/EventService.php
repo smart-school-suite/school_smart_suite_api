@@ -441,26 +441,64 @@ class EventService
             })
             ->orderBy('start_date')
             ->get()
-            ->map(fn($event) => [
-                "event_id" => $event->id,
-                "title" => $event->title,
-                "description" => $event->description ?? "No description available",
-                "images" => $event->currentImages->map(fn($image) => [
-                    "id" => $image->id,
-                    "object_key" => $image->object_key,
-                    "width" => $image->width,
-                    "height" => $image->height,
-                ])->values(),
-                "location" => $event->location,
-                "organizer" => $event->organizer,
-                "start_date" => $event->start_date,
-                "end_date" => $event->end_date,
-                "category" => $event->eventCategory?->name,
-                "tags" => $event->tags ?? [],
-                "likes_count" => $event->likes_count ?? 0,
-                "is_liked" => (bool) ($event->is_liked ?? false),
-            ])
+            ->map(fn($event) => $this->presentForStudent($event))
             ->values();
+    }
+
+    /**
+     * One event as the student app shows it (the same shape as
+     * getStudentUpcomingEvents), for an event the student is invited to that
+     * has been published. Past events are included so an old invitation still
+     * opens; drafts and other students' events are not found.
+     */
+    public function getStudentEventDetails(object $currentSchool, object $student, string $eventId): array
+    {
+        $authUser = ['userId' => $student->id, 'userType' => get_class($student)];
+
+        $event = $this->eventQuery($currentSchool, $authUser)
+            ->whereIn('status', ['active', 'scheduled', 'expired'])
+            ->whereNotNull('published_at')
+            ->where('published_at', '<=', Carbon::now())
+            ->whereHas('invitees', function (Builder $query) use ($student) {
+                $query->where('actorable_id', $student->id)
+                    ->where('actorable_type', $student->getMorphClass());
+            })
+            ->find($eventId);
+
+        if (!$event) {
+            throw new AppException(
+                "School event '{$eventId}' is not available to this student.",
+                404,
+                "Event Not Found",
+                "This event isn't available. It may have been removed, or you weren't invited to it.",
+                null
+            );
+        }
+
+        return $this->presentForStudent($event);
+    }
+
+    private function presentForStudent(SchoolEvent $event): array
+    {
+        return [
+            "event_id" => $event->id,
+            "title" => $event->title,
+            "description" => $event->description ?? "No description available",
+            "images" => $event->currentImages->map(fn($image) => [
+                "id" => $image->id,
+                "object_key" => $image->object_key,
+                "width" => $image->width,
+                "height" => $image->height,
+            ])->values(),
+            "location" => $event->location,
+            "organizer" => $event->organizer,
+            "start_date" => $event->start_date,
+            "end_date" => $event->end_date,
+            "category" => $event->eventCategory?->name,
+            "tags" => $event->tags ?? [],
+            "likes_count" => $event->likes_count ?? 0,
+            "is_liked" => (bool) ($event->is_liked ?? false),
+        ];
     }
 
     private function eventQuery(object $currentSchool, ?array $authUser = null): Builder

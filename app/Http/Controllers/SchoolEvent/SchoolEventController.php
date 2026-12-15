@@ -151,6 +151,14 @@ class SchoolEventController extends Controller
         $schoolEvents = $this->eventService->getStudentUpcomingEvents($currentSchool, $authStudent['authUser']);
         return ApiResponseService::success("Upcoming School Events Fetched Successfully", $schoolEvents, null, 200);
     }
+    public function getStudentSchoolEventDetails(Request $request, string $schoolEventId)
+    {
+        $currentSchool = $request->attributes->get('currentSchool');
+        $authStudent = $this->getAuthenticatedUser();
+        $schoolEvent = $this->eventService->getStudentEventDetails($currentSchool, $authStudent['authUser'], $schoolEventId);
+        return ApiResponseService::success("School Event Details Fetched Successfully", $schoolEvent, null, 200);
+    }
+
     private function getAuthenticatedUser()
     {
         $user = Auth::user();
