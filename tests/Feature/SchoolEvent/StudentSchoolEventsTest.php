@@ -84,4 +84,40 @@ class StudentSchoolEventsTest extends TestCase
         $this->signIn('student', 'stu-1')->postJson('/api/v1/school-event/ev-not-invited/like')->assertForbidden();
         $this->postJson('/api/v1/school-event/ev-draft/like')->assertNotFound();
     }
+
+    public function test_a_student_opens_an_event_they_are_invited_to(): void
+    {
+        $this->signIn('student', 'stu-1')->postJson('/api/v1/school-event/ev-soon/like')->assertOk();
+
+        $event = $this->getJson('/api/v1/school-event/student/events/ev-soon')->assertOk()->json('data');
+
+        $this->assertSame('ev-soon', $event['event_id']);
+        $this->assertSame('Event ev-soon', $event['title']);
+        $this->assertSame('Culture', $event['category']);
+        $this->assertSame('Main hall', $event['location']);
+        $this->assertSame('SUG', $event['organizer']);
+        $this->assertSame('events/ev-soon/1.jpg', $event['images'][0]['object_key']);
+        $this->assertSame([['id' => 't', 'name' => 'Music']], $event['tags']);
+        $this->assertSame(1, $event['likes_count']);
+        $this->assertTrue($event['is_liked']);
+        // Same shape as an item of the upcoming list.
+        $upcoming = collect($this->getJson('/api/v1/school-event/student/event-upcoming')->json('data'))->firstWhere('event_id', 'ev-soon');
+        $this->assertSame(array_keys($upcoming), array_keys($event));
+    }
+
+    public function test_a_past_event_still_opens(): void
+    {
+        $this->signIn('student', 'stu-1')
+            ->getJson('/api/v1/school-event/student/events/ev-over')
+            ->assertOk()
+            ->assertJsonPath('data.event_id', 'ev-over');
+    }
+
+    public function test_drafts_and_events_the_student_is_not_invited_to_are_not_found(): void
+    {
+        $this->signIn('student', 'stu-1');
+        $this->getJson('/api/v1/school-event/student/events/ev-draft')->assertNotFound();
+        $this->getJson('/api/v1/school-event/student/events/ev-not-invited')->assertNotFound();
+        $this->getJson('/api/v1/school-event/student/events/no-such-event')->assertNotFound();
+    }
 }
