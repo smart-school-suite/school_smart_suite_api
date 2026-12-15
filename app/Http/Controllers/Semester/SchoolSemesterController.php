@@ -11,6 +11,8 @@ use App\Http\Requests\SchoolSemester\BulkUpdateSchoolSemesterRequest;
 use App\Services\ApiResponseService;
 use App\Services\Semester\SchoolSemesterCreationOptions;
 use App\Services\Semester\SchoolSemesterService;
+use App\Services\Semester\StudentSemesters;
+use App\Models\Student;
 use Exception;
 
 class SchoolSemesterController extends Controller
@@ -85,6 +87,17 @@ class SchoolSemesterController extends Controller
         $currentSchool = $request->attributes->get("currentSchool");
         $activeSchoolSemesters = $this->schoolSemesterService->getActiveSchoolSemesters($currentSchool);
         return ApiResponseService::success("Active School Semesters Fetched Successfully", $activeSchoolSemesters, null, 200);
+    }
+    /** The signed-in student's own semesters (see StudentSemesters). */
+    public function getStudentSemesters(Request $request, StudentSemesters $studentSemesters)
+    {
+        $currentSchool = $request->attributes->get("currentSchool");
+        $student = $this->resolveUser();
+        if (!$student instanceof Student) {
+            return ApiResponseService::error("Only students can view their semesters", null, 403);
+        }
+        $semesters = $studentSemesters->forStudent($currentSchool, $student);
+        return ApiResponseService::success("Student Semesters Fetched Successfully", $semesters, null, 200);
     }
     protected function resolveUser()
     {
