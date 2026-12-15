@@ -87,9 +87,24 @@ class AdditionalFeeService
             );
         }
 
+        if (array_key_exists('amount', $removedEmptyInputs)) {
+            $paid = $additionalFee->paidAmount();
+            if (bccomp((string) $removedEmptyInputs['amount'], (string) $paid, 2) < 0) {
+                throw new AppException(
+                    "Cannot set the amount of fee ID '{$feeId}' below the {$paid} already paid.",
+                    400,
+                    "Amount Below What Was Paid 💰",
+                    "The student has already paid {$paid} towards this fee, so the amount cannot be lower than that.",
+                    null
+                );
+            }
+        }
+
         try {
             $additionalFee->update($removedEmptyInputs);
-            if ($additionalFee->wasChanged(['amount', 'due_date'])) {
+            $notify = $additionalFee->wasChanged(['amount', 'due_date']);
+            $additionalFee->syncPaymentStatus();
+            if ($notify) {
                 app(StudentNotifier::class)->additionalFeeUpdated($additionalFee);
             }
             return $additionalFee;
@@ -156,6 +171,7 @@ class AdditionalFeeService
         try {
             $data = AdditionalFees::where("school_branch_id", $currentSchool->id)
                 ->with(['student.currentAvatar', 'specialty.level', 'feeCategory'])
+                ->withSum('additionalFeeTranctions as amount_paid_sum', 'amount')
                 ->get();
 
             if ($data->isEmpty()) {
@@ -231,12 +247,13 @@ class AdditionalFeeService
                 $updateData = $data->except('fee_id');
                 $originalAmount = $fee->amount;
 
-                if ($fee->status === 'paid' && $updateData->has('amount')) {
-                    if (bccomp($originalAmount, $updateData['amount'], 2) !== 0) {
+                if ($updateData->has('amount')) {
+                    $paid = $fee->paidAmount();
+                    if (bccomp((string) $updateData['amount'], (string) $paid, 2) < 0) {
                         $failedUpdates[] = [
                             'id' => $feeId,
-                            'reason' => "Cannot update 'amount' because the fee is already paid (Current Amount: {$originalAmount}).",
-                            'status' => 'paid',
+                            'reason' => "Cannot set 'amount' below the {$paid} already paid (Current Amount: {$originalAmount}).",
+                            'status' => $fee->status,
                         ];
                         $updateData = $updateData->except('amount');
                     }
@@ -244,7 +261,9 @@ class AdditionalFeeService
 
                 if ($updateData->isNotEmpty()) {
                     $fee->update($updateData->toArray());
-                    if ($fee->wasChanged(['amount', 'due_date'])) {
+                    $notify = $fee->wasChanged(['amount', 'due_date']);
+                    $fee->syncPaymentStatus();
+                    if ($notify) {
                         app(StudentNotifier::class)->additionalFeeUpdated($fee);
                     }
                     $successfulUpdates[] = $feeId;
@@ -300,6 +319,7 @@ class AdditionalFeeService
     {
         $allowedStatus = collect([
             "unpaid",
+            "partially_paid",
             "paid",
             "due"
         ]);
@@ -308,7 +328,7 @@ class AdditionalFeeService
                 "Invalid Additional Fee Status",
                 404,
                 "Invalid Additional Fee Status",
-                "Invalid Additional Fee Status, Additional Fee Status Must Only Be unpaid paid or due"
+                "Invalid Additional Fee Status, Additional Fee Status Must Only Be unpaid, partially_paid, paid or due"
             );
         }
 

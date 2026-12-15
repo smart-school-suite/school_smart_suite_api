@@ -17,6 +17,8 @@ class AdditionalFeeResource extends JsonResource
         return [
             'id' => $this->id,
             'amount' => $this->amount ?? null,
+            'amount_paid' => $this->paidAmount(),
+            'balance' => $this->balance(),
             'status' => $this->status ?? null,
             'student_name' => $this->student->name ?? null,
             'first_name' => $this->student->first_name ?? null,

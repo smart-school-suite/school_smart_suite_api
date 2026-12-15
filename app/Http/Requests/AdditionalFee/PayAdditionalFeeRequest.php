@@ -22,7 +22,7 @@ class PayAdditionalFeeRequest extends FormRequest
                 'required',
                 'numeric',
                 'regex:/^\d{1,6}(\.\d{1,2})?$/',
-                'min:0',
+                'gt:0',
             ],
             'fee_id' => 'required|string|exists:additional_fees,id',
             'payment_method' => 'required|string',

@@ -30,6 +30,7 @@ class AdditionalFeePaymentService
 
             $additionalFee = AdditionalFees::where('school_branch_id', $currentSchool->id)
                 ->with(['feeCategory', 'student', 'specialty'])
+                ->lockForUpdate()
                 ->find($feeId);
 
             if (!$additionalFee) {
@@ -54,13 +55,14 @@ class AdditionalFeePaymentService
                 );
             }
 
-            if (bccomp($amountPaid, $additionalFee->amount, 2) > 0) {
+            $balance = $additionalFee->balance();
+            if (bccomp((string) $amountPaid, (string) $balance, 2) > 0) {
                 DB::rollBack();
                 throw new AppException(
-                    "Amount paid ('{$amountPaid}') exceeds the total amount owed ('{$additionalFee->amount}') for this additional fee.",
+                    "Amount paid ('{$amountPaid}') exceeds the balance owed ('{$balance}') for this additional fee.",
                     400,
                     "Overpayment Not Allowed 💰",
-                    "The amount you entered for payment is greater than the total amount required for this additional fee. Please enter the exact remaining amount.",
+                    "The amount entered is more than what is still owed on this additional fee ({$balance}). Enter an amount up to the remaining balance.",
                     null
                 );
             }
@@ -75,11 +77,9 @@ class AdditionalFeePaymentService
                 'payment_method' => $additionalFeesData['payment_method'],
                 'fee_id' => $feeId,
                 'school_branch_id' => $currentSchool->id,
-                'additional_fee_id' => $feeId,
             ]);
 
-            $additionalFee->status = 'paid';
-            $additionalFee->save();
+            $additionalFee->syncPaymentStatus();
             app(StudentNotifier::class)->additionalFeePaymentReceived($transaction);
 
             DB::commit();
@@ -135,10 +135,8 @@ class AdditionalFeePaymentService
                 );
             }
 
-            $additionalFees->status = 'unpaid';
-            $additionalFees->save();
-
             $transaction->delete();
+            $additionalFees->syncPaymentStatus();
             app(StudentNotifier::class)->additionalFeePaymentReversed($transaction);
             DB::commit();
 
@@ -343,7 +341,7 @@ class AdditionalFeePaymentService
                     continue;
                 }
 
-                $additionalFees = AdditionalFees::where('id', $transaction->additional_fee_id)
+                $additionalFees = AdditionalFees::where('id', $transaction->fee_id)
                     ->with(['specialty'])
                     ->where('school_branch_id', $currentSchool->id)
                     ->first();
@@ -354,10 +352,8 @@ class AdditionalFeePaymentService
                     continue;
                 }
 
-                $additionalFees->status = 'unpaid';
-                $additionalFees->save();
-
                 $transaction->delete();
+                $additionalFees->syncPaymentStatus();
                 app(StudentNotifier::class)->additionalFeePaymentReversed($transaction);
 
                 $reversedTransactions[] = [
@@ -420,14 +416,20 @@ class AdditionalFeePaymentService
         $failedPayments = [];
         $feeIds = collect($feeDataList)->pluck('fee_id')->toArray();
 
-        $additionalFees = AdditionalFees::where('school_branch_id', $currentSchool->id)
-            ->whereIn('id', $feeIds)
-            ->with(['feeCategory', 'student', 'specialty'])
-            ->get()
-            ->keyBy('id');
         DB::beginTransaction();
 
         try {
+            $additionalFees = AdditionalFees::where('school_branch_id', $currentSchool->id)
+                ->whereIn('id', $feeIds)
+                ->with(['feeCategory', 'student', 'specialty'])
+                ->withSum('additionalFeeTranctions as amount_paid_sum', 'amount')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+            // What each fee still owes, reduced as this batch pays it, so two
+            // rows for one fee cannot together pay more than its balance.
+            $remaining = $additionalFees->map(fn ($fee) => $fee->balance());
+
             foreach ($feeDataList as $feeData) {
                 $feeId = $feeData['fee_id'];
                 $amountPaid = $feeData['amount'];
@@ -438,15 +440,16 @@ class AdditionalFeePaymentService
                     continue;
                 }
 
-                if (bccomp(round($amountPaid, 2), round($additionalFee->amount, 2), 2) > 0) {
-                    $failedPayments[] = ['id' => $feeId, 'reason' => "Amount paid (€{$amountPaid}) exceeds the amount owed (€{$additionalFee->amount})."];
-                    continue;
-                }
-
                 if ($additionalFee->status === 'paid') {
                     $failedPayments[] = ['id' => $feeId, 'reason' => "Fee is already marked as paid."];
                     continue;
                 }
+
+                if (bccomp((string) round((float) $amountPaid, 2), (string) $remaining[$feeId], 2) > 0) {
+                    $failedPayments[] = ['id' => $feeId, 'reason' => "Amount paid ({$amountPaid}) exceeds the balance owed ({$remaining[$feeId]})."];
+                    continue;
+                }
+                $remaining[$feeId] = round($remaining[$feeId] - (float) $amountPaid, 2);
 
                 $transactionsToInsert[] = [
                     'id' => $transactionUuid = Str::uuid()->toString(),
@@ -455,7 +458,6 @@ class AdditionalFeePaymentService
                     'payment_method' => $feeData['payment_method'],
                     'fee_id' => $feeId,
                     'school_branch_id' => $currentSchool->id,
-                    'additional_fee_id' => $feeId,
                     'created_at' => now(),
                     'updated_at' => now(),
                 ];
@@ -499,8 +501,8 @@ class AdditionalFeePaymentService
 
             DB::table('additional_fee_transactions')->insert($transactionsToInsert);
 
-            $successfulFeeIds = collect($transactionsToInsert)->pluck('fee_id')->toArray();
-            AdditionalFees::whereIn('id', $successfulFeeIds)->update(['status' => 'paid']);
+            collect($transactionsToInsert)->pluck('fee_id')->unique()
+                ->each(fn ($feeId) => $additionalFees->get($feeId)->syncPaymentStatus());
 
             DB::commit();
 
