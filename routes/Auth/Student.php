@@ -8,6 +8,7 @@ use App\Http\Controllers\Auth\Student\GetAuthStudentController;
 use App\Http\Controllers\Auth\Student\ChangePasswordController;
 use App\Http\Controllers\Auth\Student\ResetPasswordController;
 use App\Http\Controllers\Auth\Student\ValidateOtpController;
+use App\Http\Controllers\Auth\Student\UpdateStudentProfileController;
 use App\Http\Middleware\IdentifyTenant;
 use App\Http\Middleware\SchoolAdminAccountControl\CheckSchoolAdminAccountStatus;
 use App\Http\Middleware\StudentAccountControl\CheckStudentAccountStatus;
@@ -48,6 +49,11 @@ Route::middleware(['auth:sanctum', IdentifyTenant::class])->group(function () {
 
         Route::post('/password/change', [ChangePasswordController::class, 'changeStudentPassword'])
             ->name('student.password.change');
+
+        // Only the fields in UpdateStudentProfileService::EDITABLE.
+        Route::patch('/profile', [UpdateStudentProfileController::class, 'update'])
+            ->middleware('throttle:20,1')
+            ->name('student.profile.update');
     });
 
     // Creating a student is a school admin action (the desktop app), never a student's.
