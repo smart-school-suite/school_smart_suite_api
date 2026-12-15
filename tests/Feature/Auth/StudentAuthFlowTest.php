@@ -220,6 +220,54 @@ class StudentAuthFlowTest extends TestCase
         $this->assertTrue(Hash::check('brand-new-password', Student::find('student-1')->password));
     }
 
+    public function test_a_wrong_current_password_is_refused_without_signing_the_student_out(): void
+    {
+        $token = $this->signIn();
+
+        $this->postJson('/api/v1/auth/student/password/change', [
+            'current_password' => 'not-my-password',
+            'new_password' => 'brand-new-password',
+        ], ['Authorization' => "Bearer $token"])
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Current password is incorrect.');
+
+        $this->assertTrue(Hash::check(self::PASSWORD, Student::find('student-1')->password));
+        $this->getJson('/api/v1/auth/student/me', ['Authorization' => "Bearer $token"])->assertOk();
+    }
+
+    public function test_changing_the_password_signs_out_other_devices_only(): void
+    {
+        $other = $this->signIn();
+        $token = $this->signIn();
+        $this->assertSame(2, Student::find('student-1')->tokens()->count());
+
+        $this->postJson('/api/v1/auth/student/password/change', [
+            'current_password' => self::PASSWORD,
+            'new_password' => 'brand-new-password',
+        ], ['Authorization' => "Bearer $token"])->assertOk();
+
+        $this->assertSame(1, Student::find('student-1')->tokens()->count());
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/v1/auth/student/me', ['Authorization' => "Bearer $token"])->assertOk();
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/v1/auth/student/me', ['Authorization' => "Bearer $other"])->assertUnauthorized();
+    }
+
+    public function test_the_new_password_must_differ_and_be_long_enough(): void
+    {
+        $token = $this->signIn();
+
+        $this->postJson('/api/v1/auth/student/password/change', [
+            'current_password' => self::PASSWORD,
+            'new_password' => self::PASSWORD,
+        ], ['Authorization' => "Bearer $token"])->assertStatus(409);
+
+        $this->postJson('/api/v1/auth/student/password/change', [
+            'current_password' => self::PASSWORD,
+            'new_password' => 'short',
+        ], ['Authorization' => "Bearer $token"])->assertStatus(422)->assertJsonValidationErrors('new_password');
+    }
+
     public function test_a_student_token_cannot_register_students(): void
     {
         $token = $this->signIn();
