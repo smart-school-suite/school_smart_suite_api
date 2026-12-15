@@ -4,6 +4,8 @@ namespace App\Http\Requests\Auth\Student;
 
 use App\Models\Student;
 use App\Services\Auth\Student\UpdateStudentProfileService;
+use App\Support\Student\StudentUsername;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -19,7 +21,7 @@ class UpdateStudentProfileRequest extends FormRequest
     {
         $tidy = [];
         if ($this->has('username') && is_string($this->input('username'))) {
-            $tidy['username'] = strtolower(trim($this->input('username')));
+            $tidy['username'] = StudentUsername::normalize($this->input('username'));
         }
         if ($this->has('phone') && is_string($this->input('phone'))) {
             // "+237 6 77-12.34 56" -> "+237677123456"
@@ -34,10 +36,18 @@ class UpdateStudentProfileRequest extends FormRequest
 
         return [
             'username' => [
-                'sometimes', 'required', 'string', 'min:3', 'max:30',
-                // Letters, numbers, dots and underscores; starts with a letter or number.
-                'regex:/^[a-z0-9][a-z0-9._]*$/',
-                Rule::unique((new Student())->getTable(), 'username')->ignore($studentId),
+                'sometimes', 'required', 'string',
+                // Letters, numbers, dots, underscores and emoji, 3 to 30 of them.
+                function (string $attribute, mixed $value, Closure $fail) use ($studentId) {
+                    if (! is_string($value)) {
+                        return; // the string rule reports it
+                    }
+                    if ($problem = StudentUsername::problem($value)) {
+                        $fail($problem);
+                    } elseif (StudentUsername::isTaken($value, $studentId)) {
+                        $fail('That username is taken. Try another.');
+                    }
+                },
             ],
             'phone' => [
                 'sometimes', 'required', 'string',
@@ -51,10 +61,6 @@ class UpdateStudentProfileRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'username.min' => 'Your username needs at least 3 characters.',
-            'username.max' => 'Your username can be at most 30 characters.',
-            'username.regex' => 'Use only letters, numbers, dots and underscores, starting with a letter or number.',
-            'username.unique' => 'That username is taken. Try another.',
             'phone.regex' => 'Enter a valid phone number, with the country code if you have one.',
             'phone.unique' => 'That phone number is already used by another student.',
         ];

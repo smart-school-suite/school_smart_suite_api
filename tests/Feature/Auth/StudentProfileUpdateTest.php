@@ -72,6 +72,47 @@ class StudentProfileUpdateTest extends TestCase
         $this->patchJson(self::URL, [])->assertStatus(422)->assertJsonValidationErrors('profile');
     }
 
+    public function test_usernames_can_have_emoji(): void
+    {
+        $this->signIn('student', 'stu-1');
+
+        // Graphemes count once: a skin-toned, joined emoji, a flag and a keycap.
+        $this->patchJson(self::URL, ['username' => ' Ada👩🏽‍💻🇨🇲1️⃣ '])->assertOk()->assertJsonPath('data.username', 'ada👩🏽‍💻🇨🇲1️⃣');
+        $this->assertSame('ada👩🏽‍💻🇨🇲1️⃣', Student::find('stu-1')->username);
+
+        $this->patchJson(self::URL, ['username' => '🔥🔥🔥'])->assertOk();
+        // 30 graphemes, 145 code points: still fits the column.
+        $this->patchJson(self::URL, ['username' => 'ab'.str_repeat('👨‍👩‍👧‍👦', 20)])->assertOk();
+    }
+
+    public function test_emoji_usernames_follow_the_same_rules(): void
+    {
+        $this->signIn('student', 'stu-1');
+
+        $this->patchJson(self::URL, ['username' => '🔥🔥'])->assertStatus(422)
+            ->assertJsonValidationErrors(['username' => 'at least 3 characters']);
+        $this->patchJson(self::URL, ['username' => str_repeat('😀', 31)])->assertStatus(422)
+            ->assertJsonValidationErrors(['username' => 'at most 30 characters']);
+        $this->patchJson(self::URL, ['username' => str_repeat('👨‍👩‍👧‍👦', 25)])->assertStatus(422)
+            ->assertJsonValidationErrors(['username' => 'at most 30 characters']);
+        $this->patchJson(self::URL, ['username' => '_😀😀'])->assertStatus(422)
+            ->assertJsonValidationErrors(['username' => 'Start your username']);
+        // Accented letters, symbols that are not emoji, spaces and invisible characters stay out.
+        foreach (['josé', 'a+b©', 'ab 😀', "ab\u{200B}c"] as $bad) {
+            $this->patchJson(self::URL, ['username' => $bad])->assertStatus(422)->assertJsonValidationErrors('username');
+        }
+    }
+
+    public function test_an_emoji_username_must_be_free_but_a_different_emoji_does_not_clash(): void
+    {
+        DB::table('students')->where('id', 'stu-2')->update(['username' => 'jane😀']);
+        $this->signIn('student', 'stu-1');
+
+        $this->patchJson(self::URL, ['username' => 'Jane😀'])->assertStatus(422)
+            ->assertJsonValidationErrors(['username' => 'taken']);
+        $this->patchJson(self::URL, ['username' => 'jane🎉'])->assertOk();
+    }
+
     public function test_keeping_your_own_username_is_fine(): void
     {
         $this->signIn('student', 'stu-2')->patchJson(self::URL, ['username' => 'taken.name', 'phone' => '+237670000002'])->assertOk();
