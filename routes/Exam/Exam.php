@@ -55,6 +55,7 @@ Route::post('/bulk-add-grading-configs', [ExamController::class, 'bulkAddExamGra
 
 
 Route::get('/student/{studentId}/exams-all', [ExamController::class, 'getAllExamsByStudentId'])->name("get.all.exams.by.studentId");
+Route::get('/student/{studentId}/exam/{examId}/form-b', [\App\Http\Controllers\Exam\StudentExamTimetableController::class, 'formB'])->name('exam.student.form-b');
 Route::get('/student/{studentId}/semester/{semesterId}', [ExamController::class, "getAllExamsByStudentIdSemesterId"])->name("get.exams.by.studentId.semesteId");
 Route::get('/{examId}/grade-scale', [ExamController::class, 'getExamGradeScale'])->name('get.exams.grade-scale')
     ->whereUuid('examId');
