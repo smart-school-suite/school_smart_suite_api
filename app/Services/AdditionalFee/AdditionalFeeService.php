@@ -155,7 +155,7 @@ class AdditionalFeeService
     {
         try {
             $data = AdditionalFees::where("school_branch_id", $currentSchool->id)
-                ->with(['student', 'specialty.level', 'feeCategory'])
+                ->with(['student.currentAvatar', 'specialty.level', 'feeCategory'])
                 ->get();
 
             if ($data->isEmpty()) {
