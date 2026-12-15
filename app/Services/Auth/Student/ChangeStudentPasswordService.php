@@ -16,7 +16,9 @@ class ChangeStudentPasswordService
         }
 
         if (!$this->checkCurrentPassword($authStudent, $passwordData["current_password"])) {
-            throw new AuthException("Current password is incorrect.", 401, "Authentication Failed", "The current password you entered does not match our records.");
+            // 422, not 401: the student is signed in, and the app treats a 401
+            // as an expired session and signs them out.
+            throw new AuthException("Current password is incorrect.", 422, "Incorrect Password", "The current password you entered does not match our records.");
         }
 
         if ($this->checkCurrentPassword($authStudent, $passwordData["new_password"])) {
@@ -30,6 +32,23 @@ class ChangeStudentPasswordService
         if (!$this->updatePassword($authStudent, $passwordData["new_password"])) {
             throw new AuthException("An unexpected error occurred while saving the new password.", 500, "Server Error", "We encountered an issue while updating your password. Please try again later.");
         }
+
+        $this->signOutOtherDevices($authStudent);
+    }
+
+    /**
+     * Revokes every other token of the student, so a device signed in with the
+     * old password is signed out. The token making this request keeps working.
+     */
+    protected function signOutOtherDevices($authStudent): void
+    {
+        if (!method_exists($authStudent, 'tokens')) {
+            return;
+        }
+        $current = $authStudent->currentAccessToken();
+        $authStudent->tokens()
+            ->when($current?->getKey(), fn($query, $id) => $query->whereKeyNot($id))
+            ->delete();
     }
 
     protected function checkCurrentPassword($authStudent, string $password): bool
