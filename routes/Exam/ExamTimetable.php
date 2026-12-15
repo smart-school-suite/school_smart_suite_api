@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Exam\StudentExamTimetableController;
 use App\Http\Controllers\ExamEvaluation\ExamEvaluationController;
 use App\Http\Controllers\ExamTimetable\ExamTimetableGenerationController;
 
@@ -26,7 +27,9 @@ Route::middleware(['permission:schoolAdmin.exam.timetable.delete'])->delete('/en
 Route::middleware(['permission:schoolAdmin.exam.timetable.delete'])->delete('/exam/{examId}/timetable', [ExamEvaluationController::class, 'deleteTimetable'])
     ->name('exams.timetable.destroy');
 
-Route::get('/student/{studentId}/exam/{examId}/timetable', [ExamEvaluationController::class, 'getExamTimetableStudentIdExamId'])->name('get.exam-timetable.studentid.examid');
+// A student's own exam timetables (the student app).
+Route::get('/student/{studentId}/exam/{examId}/timetable', [StudentExamTimetableController::class, 'show'])->name('get.exam-timetable.studentid.examid');
+Route::get('/student/{studentId}/current', [StudentExamTimetableController::class, 'current'])->name('exam-timetable.student.current');
 
 // Automatic generation, following the semester timetable flow.
 Route::post('/generate', [ExamTimetableGenerationController::class, 'generateTimetable'])->name('examTimetable.generate');

@@ -76,6 +76,23 @@ class StudentExams
             ->values();
     }
 
+    /** The ids of the student's exams (not resits): the same exams items() lists. */
+    public function examIdsFor(Student $student): Collection
+    {
+        return $this->examQuery($student)->pluck('id')->map(fn ($id) => (string) $id);
+    }
+
+    private function examQuery(Student $student)
+    {
+        return Exam::where('school_branch_id', $student->school_branch_id)
+            ->where(function ($query) use ($student) {
+                $query->whereHas('examCandidate', fn($q) => $q->where('student_id', $student->id));
+                if ($student->school_academic_year_id) {
+                    $query->orWhere('school_year_id', $student->school_academic_year_id);
+                }
+            });
+    }
+
     private function student(object $currentSchool, string $studentId): Student
     {
         $student = Student::where('school_branch_id', $currentSchool->id)->find($studentId);
@@ -106,13 +123,7 @@ class StudentExams
     /** The student's exams and resit exams, sorted by start date. */
     private function items(Student $student): Collection
     {
-        $exams = Exam::where('school_branch_id', $student->school_branch_id)
-            ->where(function ($query) use ($student) {
-                $query->whereHas('examCandidate', fn($q) => $q->where('student_id', $student->id));
-                if ($student->school_academic_year_id) {
-                    $query->orWhere('school_year_id', $student->school_academic_year_id);
-                }
-            })
+        $exams = $this->examQuery($student)
             ->with(self::RELATIONS)
             ->get();
 
