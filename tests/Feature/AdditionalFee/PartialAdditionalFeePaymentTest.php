@@ -37,34 +37,34 @@ class PartialAdditionalFeePaymentTest extends TestCase
         return $this->postJson('/api/v1/additional-fees/pay', ['fee_id' => $feeId, 'amount' => $amount, 'payment_method' => 'cash']);
     }
 
-    private function status(string $feeId = 'fee-1'): string
+    private function feeStatus(string $feeId = 'fee-1'): string
     {
         return AdditionalFees::find($feeId)->status;
     }
 
     public function test_a_part_payment_leaves_the_fee_partially_paid(): void
     {
-        $this->pay(4000)->assertOk();
+        $this->pay(4000)->assertSuccessful();
 
-        $this->assertSame('partially_paid', $this->status());
+        $this->assertSame('partially_paid', $this->feeStatus());
         $this->assertSame(6000.0, AdditionalFees::find('fee-1')->balance());
     }
 
     public function test_payments_that_cover_the_amount_mark_the_fee_paid(): void
     {
-        $this->pay(4000)->assertOk();
-        $this->pay(6000)->assertOk();
+        $this->pay(4000)->assertSuccessful();
+        $this->pay(6000)->assertSuccessful();
 
-        $this->assertSame('paid', $this->status());
+        $this->assertSame('paid', $this->feeStatus());
         $this->assertSame(2, AdditionalFeeTransactions::count());
     }
 
     public function test_a_payment_above_the_remaining_balance_is_rejected(): void
     {
-        $this->pay(4000)->assertOk();
+        $this->pay(4000)->assertSuccessful();
         $this->pay(6000.01)->assertStatus(400);
 
-        $this->assertSame('partially_paid', $this->status());
+        $this->assertSame('partially_paid', $this->feeStatus());
         $this->assertSame(1, AdditionalFeeTransactions::count());
     }
 
@@ -75,16 +75,16 @@ class PartialAdditionalFeePaymentTest extends TestCase
 
     public function test_reversing_a_payment_recomputes_the_status(): void
     {
-        $this->pay(4000)->assertOk();
-        $this->pay(6000)->assertOk();
+        $this->pay(4000)->assertSuccessful();
+        $this->pay(6000)->assertSuccessful();
         $last = AdditionalFeeTransactions::where('amount', 6000)->first();
 
-        $this->deleteJson("/api/v1/additional-fees/transaction/{$last->id}/reverse")->assertOk();
-        $this->assertSame('partially_paid', $this->status());
+        $this->deleteJson("/api/v1/additional-fees/transaction/{$last->id}/reverse")->assertSuccessful();
+        $this->assertSame('partially_paid', $this->feeStatus());
 
         $first = AdditionalFeeTransactions::first();
-        $this->postJson('/api/v1/additional-fees/transaction/bulk-reverse', ['transactionIds' => [['transaction_id' => $first->id]]])->assertOk();
-        $this->assertSame('unpaid', $this->status());
+        $this->postJson('/api/v1/additional-fees/transaction/bulk-reverse', ['transactionIds' => [['transaction_id' => $first->id]]])->assertSuccessful();
+        $this->assertSame('unpaid', $this->feeStatus());
     }
 
     public function test_bulk_pay_accepts_part_payments_and_caps_each_fee_at_its_balance(): void
@@ -92,10 +92,10 @@ class PartialAdditionalFeePaymentTest extends TestCase
         $this->postJson('/api/v1/additional-fees/bulk-pay', ['additional_fee' => [
             ['fee_id' => 'fee-1', 'amount' => 2500, 'payment_method' => 'cash'],
             ['fee_id' => 'fee-2', 'amount' => 10000, 'payment_method' => 'cash'],
-        ]])->assertOk();
+        ]])->assertSuccessful();
 
-        $this->assertSame('partially_paid', $this->status('fee-1'));
-        $this->assertSame('paid', $this->status('fee-2'));
+        $this->assertSame('partially_paid', $this->feeStatus('fee-1'));
+        $this->assertSame('paid', $this->feeStatus('fee-2'));
 
         // Two rows for one fee that together exceed its 7,500 balance.
         $this->postJson('/api/v1/additional-fees/bulk-pay', ['additional_fee' => [
@@ -107,18 +107,18 @@ class PartialAdditionalFeePaymentTest extends TestCase
 
     public function test_the_amount_cannot_drop_below_what_was_paid_and_changes_recompute_the_status(): void
     {
-        $this->pay(4000)->assertOk();
+        $this->pay(4000)->assertSuccessful();
 
         $this->putJson('/api/v1/additional-fees/fee-1', ['amount' => 3000])->assertStatus(400);
-        $this->assertSame('partially_paid', $this->status());
+        $this->assertSame('partially_paid', $this->feeStatus());
 
-        $this->putJson('/api/v1/additional-fees/fee-1', ['amount' => 4000])->assertOk();
-        $this->assertSame('paid', $this->status());
+        $this->putJson('/api/v1/additional-fees/fee-1', ['amount' => 4000])->assertSuccessful();
+        $this->assertSame('paid', $this->feeStatus());
     }
 
     public function test_the_list_reports_amount_paid_and_balance(): void
     {
-        $this->pay(4000)->assertOk();
+        $this->pay(4000)->assertSuccessful();
 
         $fee = collect($this->getJson('/api/v1/additional-fees')->assertOk()->json('data'))->firstWhere('id', 'fee-1');
         $this->assertEquals(4000, $fee['amount_paid']);

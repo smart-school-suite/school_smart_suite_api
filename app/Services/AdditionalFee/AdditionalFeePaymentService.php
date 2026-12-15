@@ -34,7 +34,6 @@ class AdditionalFeePaymentService
                 ->find($feeId);
 
             if (!$additionalFee) {
-                DB::rollBack();
                 throw new AppException(
                     "Student additional fee record ID '{$feeId}' not found for school branch ID '{$currentSchool->id}'.",
                     404,
@@ -45,7 +44,6 @@ class AdditionalFeePaymentService
             }
 
             if ($additionalFee->status === 'paid') {
-                DB::rollBack();
                 throw new AppException(
                     "Student additional fee record ID '{$feeId}' is already marked as paid.",
                     409,
@@ -56,8 +54,7 @@ class AdditionalFeePaymentService
             }
 
             $balance = $additionalFee->balance();
-            if (bccomp((string) $amountPaid, (string) $balance, 2) > 0) {
-                DB::rollBack();
+            if (AdditionalFees::cents($amountPaid) > AdditionalFees::cents($balance)) {
                 throw new AppException(
                     "Amount paid ('{$amountPaid}') exceeds the balance owed ('{$balance}') for this additional fee.",
                     400,
@@ -91,7 +88,6 @@ class AdditionalFeePaymentService
             DB::rollBack();
             throw $e;
         } catch (Throwable $e) {
-            DB::rollBack();
             throw new AppException(
                 "A system error occurred during the fee payment process: " . $e->getMessage(),
                 500,
@@ -445,7 +441,7 @@ class AdditionalFeePaymentService
                     continue;
                 }
 
-                if (bccomp((string) round((float) $amountPaid, 2), (string) $remaining[$feeId], 2) > 0) {
+                if (AdditionalFees::cents($amountPaid) > AdditionalFees::cents($remaining[$feeId])) {
                     $failedPayments[] = ['id' => $feeId, 'reason' => "Amount paid ({$amountPaid}) exceeds the balance owed ({$remaining[$feeId]})."];
                     continue;
                 }
@@ -476,7 +472,6 @@ class AdditionalFeePaymentService
             }
 
             if (!empty($failedPayments)) {
-                DB::rollBack();
                 $failedList = collect($failedPayments)->map(fn($f) => "ID {$f['id']} ({$f['reason']})")->implode('; ');
 
                 throw new AppException(
@@ -489,7 +484,6 @@ class AdditionalFeePaymentService
             }
 
             if (empty($transactionsToInsert)) {
-                DB::rollBack();
                 throw new AppException(
                     "No valid fees remain to be paid after all checks.",
                     400,

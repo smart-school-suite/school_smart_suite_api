@@ -89,7 +89,7 @@ class AdditionalFeeService
 
         if (array_key_exists('amount', $removedEmptyInputs)) {
             $paid = $additionalFee->paidAmount();
-            if (bccomp((string) $removedEmptyInputs['amount'], (string) $paid, 2) < 0) {
+            if (AdditionalFees::cents($removedEmptyInputs['amount']) < AdditionalFees::cents($paid)) {
                 throw new AppException(
                     "Cannot set the amount of fee ID '{$feeId}' below the {$paid} already paid.",
                     400,
@@ -249,7 +249,7 @@ class AdditionalFeeService
 
                 if ($updateData->has('amount')) {
                     $paid = $fee->paidAmount();
-                    if (bccomp((string) $updateData['amount'], (string) $paid, 2) < 0) {
+                    if (AdditionalFees::cents($updateData['amount']) < AdditionalFees::cents($paid)) {
                         $failedUpdates[] = [
                             'id' => $feeId,
                             'reason' => "Cannot set 'amount' below the {$paid} already paid (Current Amount: {$originalAmount}).",

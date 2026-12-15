@@ -64,6 +64,12 @@ class AdditionalFees extends Model
         return round((float) $this->additionalFeeTranctions()->sum('amount'), 2);
     }
 
+    /** A money amount in whole cents, so amounts compare exactly. */
+    public static function cents($amount): int
+    {
+        return (int) round(((float) $amount) * 100);
+    }
+
     /** What is still owed, never below zero. */
     public function balance(): float
     {
