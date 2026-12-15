@@ -19,6 +19,13 @@ class StudentExamTimetableController extends Controller
         return ApiResponseService::success('Exam Timetable Fetched Successfully', $timetable, null, 200);
     }
 
+    public function resit(Request $request, string $studentId, string $resitExamId)
+    {
+        $timetable = $this->timetables->forResit($request->attributes->get('currentSchool'), $studentId, $resitExamId);
+
+        return ApiResponseService::success('Resit Timetable Fetched Successfully', $timetable, null, 200);
+    }
+
     public function current(Request $request, string $studentId)
     {
         $timetable = $this->timetables->current($request->attributes->get('currentSchool'), $studentId);
