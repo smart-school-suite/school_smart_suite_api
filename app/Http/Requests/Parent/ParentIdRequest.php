@@ -19,7 +19,7 @@ class ParentIdRequest extends FormRequest
     {
         return [
             'parentIds' => 'required|array',
-            "parentIds.*parent_id" => 'required|string|exists:parents,id',
+            "parentIds.*.parent_id" => 'required|string|exists:parents,id',
         ];
     }
 }
