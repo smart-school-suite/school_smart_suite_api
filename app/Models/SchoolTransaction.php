@@ -31,6 +31,10 @@ class SchoolTransaction extends Model
     public function paymentMethod(): BelongsTo {
          return $this->belongsTo(PaymentMethod::class, 'payment_method_id');
     }
+    public function activationCodes(): HasMany
+    {
+        return $this->hasMany(ActivationCode::class, 'school_transaction_id');
+    }
     public function affiliateCommission(): HasMany
     {
         return $this->hasMany(AffiliateCommission::class);

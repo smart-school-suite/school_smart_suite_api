@@ -20,4 +20,10 @@ class ActivationCodeTransactionController extends Controller
       $transactions = $this->activationCodeTransactionService->getTransactions($currentSchool);
       return ApiResponseService::success("Transactions Fetched Successfully", $transactions, null, 200);
    }
+
+   public function getActivationCodeTransactionDetails(Request $request, string $transactionId){
+      $currentSchool = $request->attributes->get("currentSchool");
+      $transaction = $this->activationCodeTransactionService->getTransactionDetails($currentSchool, $transactionId);
+      return ApiResponseService::success("Transaction Fetched Successfully", $transaction, null, 200);
+   }
 }
