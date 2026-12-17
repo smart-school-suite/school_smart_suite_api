@@ -104,6 +104,17 @@ class StudentController extends Controller
         $bulkMarkStudentAsDropout = $this->studentService->bulkMarkStudentAsDropOut($request->dropout_list, $currentSchool, $authAdmin);
         return ApiResponseService::success("Student Marked As Dropout Succesfully", $bulkMarkStudentAsDropout, null, 200);
     }
+    /** Which of the given students can be deleted, and why the others cannot. */
+    public function checkDeletion(Request $request)
+    {
+        $request->validate([
+            'student_ids' => 'required|array|min:1',
+            'student_ids.*' => 'required|string',
+        ]);
+        $currentSchool = $request->attributes->get('currentSchool');
+        $check = app(\App\Services\Student\StudentDeletionService::class)->check($request->student_ids, $currentSchool);
+        return ApiResponseService::success("Deletion Check Completed", $check, null, 200);
+    }
     public function bulkDeleteStudent(StudentIdRequest $request)
     {
         $authAdmin = $this->resolveUser();

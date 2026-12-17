@@ -20,6 +20,9 @@ use App\Http\Controllers\Student\StudentController;
     Route::post('/bulk-delete', [StudentController::class, 'bulkDeleteStudent'])
         ->name('students.bulk-delete');
 
+    Route::post('/delete-check', [StudentController::class, 'checkDeletion'])
+        ->name('students.delete-check');
+
     Route::post('/bulk-activate', [StudentController::class, 'bulkActivateStudent'])
         ->name('students.bulk-activate');
 

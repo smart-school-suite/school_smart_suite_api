@@ -35,7 +35,9 @@ class StudentService
         if (!$studentExists) {
             return ApiResponseService::error("Student Not found", null, 404);
         }
-        $studentExists->delete();
+        $deletion = app(StudentDeletionService::class);
+        $deletion->assertDeletable(collect([$studentExists]));
+        DB::transaction(fn () => $deletion->purge($studentExists));
         AdminActivityNotifier::notify(StudentActivity::deleted($studentExists->id, AdminActivity::personName($studentExists)), $currentSchool, $authAdmin);
         return $studentExists;
     }
@@ -194,11 +196,16 @@ class StudentService
     {
         $result = [];
         $processedIds = [];
+        $students = collect($studentIds)->map(
+            fn ($studentId) => Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentId['student_id'])
+        );
+        $deletion = app(StudentDeletionService::class);
+        // All or nothing: a student with history stops the whole delete.
+        $deletion->assertDeletable($students);
         try {
             DB::beginTransaction();
-            foreach ($studentIds as $studentId) {
-                $student = Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentId['student_id']);
-                $student->delete();
+            foreach ($students as $student) {
+                $deletion->purge($student);
                 $result[] = $student;
                 $processedIds[] = $student->id;
             }
