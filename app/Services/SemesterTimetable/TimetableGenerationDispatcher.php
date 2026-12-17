@@ -13,11 +13,19 @@ class TimetableGenerationDispatcher
 {
     public function dispatch(object $currentSchool, array $payload, object $user): SemesterTimetableVersion
     {
+        $snapshot = $payload['constraint_snapshot'] ?? null;
+        unset($payload['constraint_snapshot']);
+
         $version = !empty($payload['version_id'])
             ? SemesterTimetableVersion::where('school_branch_id', $currentSchool->id)->find($payload['version_id'])
             : null;
         $version ??= SemesterTimetableVersion::createNext($currentSchool->id, $payload['school_semester_id']);
-        $version->update(['scheduler_status' => SemesterTimetableVersion::STATUS_GENERATING]);
+        $version->update([
+            'scheduler_status' => SemesterTimetableVersion::STATUS_GENERATING,
+            // The settings this run uses become the version's settings and
+            // the record of what produced its timetable.
+            ...($snapshot !== null ? ['constraints' => $snapshot, 'generated_constraints' => $snapshot] : []),
+        ]);
         $payload['version_id'] = $version->id;
 
         $systemJob = SystemJob::create([

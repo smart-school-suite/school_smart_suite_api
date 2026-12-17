@@ -8,6 +8,8 @@ use Carbon\Carbon;
 
 class SemesterTimetableVersionService
 {
+    public const EMPTY_CONSTRAINTS = ['configured' => []];
+
     public function getVersionSchoolSemesterId(object $currentSchool, string $schoolSemesterId)
     {
         $versions = SemesterTimetableVersion::where("school_branch_id", $currentSchool->id)
@@ -24,18 +26,93 @@ class SemesterTimetableVersionService
                 'label' => $version->label,
                 'scheduler_status' => $version->scheduler_status,
                 'is_latest' => $version->id === $latestId,
+                ...$this->constraintSummary($version),
                 'created_at' => $version->created_at,
                 'updated_at' => $version->updated_at,
             ];
         });
     }
+    /**
+     * A new version starts empty, or with the constraint settings of an
+     * earlier version of the same school (`copy_from_version_id`).
+     */
     public function createVersion(object $currentSchool, array $data)
     {
-        return SemesterTimetableVersion::createNext(
+        $constraints = null;
+        if (!empty($data['copy_from_version_id'])) {
+            $constraints = $this->findVersion($currentSchool, $data['copy_from_version_id'])->constraints;
+        }
+
+        $version = SemesterTimetableVersion::createNext(
             $currentSchool->id,
             $data['school_semester_id'],
             SemesterTimetableVersion::STATUS_PENDING
         );
+        // An explicit empty snapshot tells the client the version was started
+        // empty on purpose (null is a version from before settings were saved).
+        $version->update(['constraints' => $constraints ?? self::EMPTY_CONSTRAINTS]);
+
+        return $version;
+    }
+
+    /** The settings a version is configured with and the ones it was generated with. */
+    public function getConstraints(object $currentSchool, string $versionId): array
+    {
+        $version = $this->findVersion($currentSchool, $versionId);
+
+        return [
+            'version_id' => $version->id,
+            'constraints' => $version->constraints,
+            'generated_constraints' => $version->generated_constraints,
+            ...$this->constraintSummary($version),
+        ];
+    }
+
+    public function saveConstraints(object $currentSchool, string $versionId, ?array $constraints): array
+    {
+        $version = $this->findVersion($currentSchool, $versionId);
+        $version->update(['constraints' => $constraints ?? self::EMPTY_CONSTRAINTS]);
+
+        return $this->getConstraints($currentSchool, $versionId);
+    }
+
+    /** What the version list shows about a version's settings. */
+    private function constraintSummary(SemesterTimetableVersion $version): array
+    {
+        $configured = array_values($version->constraints['configured'] ?? []);
+        $generated = $version->generated_constraints;
+
+        return [
+            'configured_constraints' => $configured,
+            'has_generated_constraints' => $generated !== null,
+            // Settings edited after the timetable was generated: the result
+            // shown no longer matches them.
+            'constraints_changed' => $generated !== null
+                && $this->comparable($version->constraints) != $this->comparable($generated),
+        ];
+    }
+
+    private function comparable(?array $snapshot): array
+    {
+        return [
+            'hard_constraints' => $snapshot['hard_constraints'] ?? [],
+            'soft_constraints' => $snapshot['soft_constraints'] ?? [],
+        ];
+    }
+
+    private function findVersion(object $currentSchool, string $versionId): SemesterTimetableVersion
+    {
+        $version = SemesterTimetableVersion::where('school_branch_id', $currentSchool->id)->find($versionId);
+        if (!$version) {
+            throw new AppException(
+                "Timetable Version Not Found",
+                404,
+                "Timetable Version Not Found",
+                "The timetable version you are trying to access does not exist or has been deleted."
+            );
+        }
+
+        return $version;
     }
 
     public function deleteVersion(object $currentSchool, string $versionId)

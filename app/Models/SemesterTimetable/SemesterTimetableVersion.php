@@ -30,6 +30,19 @@ class SemesterTimetableVersion extends Model
         'scheduler_status',
         'school_branch_id',
         'school_semester_id',
+        'constraints',
+        'generated_constraints',
+    ];
+
+    /**
+     * `constraints`: the settings the version is configured with, saved by
+     * the client as an opaque snapshot ({ hard_constraints, soft_constraints,
+     * configured }). `generated_constraints`: the snapshot its timetable was
+     * last generated with.
+     */
+    protected $casts = [
+        'constraints' => 'array',
+        'generated_constraints' => 'array',
     ];
 
     public $incrementing = false;
