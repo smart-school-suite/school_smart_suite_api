@@ -3,7 +3,6 @@
 namespace App\Services\RegistrationFee;
 
 use App\Exceptions\AppException;
-use App\Jobs\StatisticalJobs\FinancialJobs\RegistrationFeeStatJob;
 use App\Models\RegistrationFee;
 use App\Models\RegistrationFeeTransactions;
 use App\Services\Notification\StudentNotifier;
@@ -152,7 +151,6 @@ class RegistrationFeePayment
 
     private function afterPayment(RegistrationFeeTransactions $transaction, object $currentSchool): void
     {
-        RegistrationFeeStatJob::dispatch($transaction->id, $currentSchool->id);
         app(StudentNotifier::class)->registrationFeePaymentReceived($transaction);
     }
 }

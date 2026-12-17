@@ -3,7 +3,6 @@
 namespace App\Services\Resit;
 
 use App\Exceptions\AppException;
-use App\Jobs\StatisticalJobs\FinancialJobs\ResitFeeStatJob;
 use App\Models\ResitFeeTransactions;
 use App\Models\Studentresit;
 use App\Services\Notification\StudentNotifier;
@@ -241,7 +240,6 @@ class ResitPaymentService
 
     private function afterPayment(ResitFeeTransactions $transaction, object $currentSchool): void
     {
-        ResitFeeStatJob::dispatch($transaction->id, $currentSchool->id);
         app(StudentNotifier::class)->resitPaymentReceived($transaction);
     }
 
