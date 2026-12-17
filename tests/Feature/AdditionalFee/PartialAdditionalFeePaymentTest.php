@@ -109,7 +109,7 @@ class PartialAdditionalFeePaymentTest extends TestCase
     {
         $this->pay(4000)->assertSuccessful();
 
-        $this->putJson('/api/v1/additional-fees/fee-1', ['amount' => 3000])->assertStatus(400);
+        $this->putJson('/api/v1/additional-fees/fee-1', ['amount' => 3000])->assertStatus(409);
         $this->assertSame('partially_paid', $this->feeStatus());
 
         $this->putJson('/api/v1/additional-fees/fee-1', ['amount' => 4000])->assertSuccessful();
