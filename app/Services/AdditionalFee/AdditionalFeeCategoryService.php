@@ -88,13 +88,30 @@ class AdditionalFeeCategoryService
                 '/additional-fee-categories'
             );
         }
+        // Fees keep a foreign key to their category, so a category in use
+        // cannot be removed without deleting student charges and receipts.
+        $feeCount = $feeCategoryExists->additionalFees()->count();
+        if ($feeCount > 0) {
+            throw new AppException(
+                "This category is used by {$feeCount} additional " . ($feeCount === 1 ? 'fee' : 'fees'),
+                409,
+                "Category In Use",
+                "Students have been billed under this category, so deleting it would remove their charges and payment history. Delete its fees first if the category really has to go.",
+                null
+            );
+        }
         $feeCategoryExists->delete();
         return $feeCategoryExists;
     }
 
     public function getAdditionalFeeCategory($currentSchool)
     {
-        $additionalFeeCategory = AdditionalFeesCategory::where("school_branch_id", $currentSchool->id)->get();
+        $additionalFeeCategory = AdditionalFeesCategory::where("school_branch_id", $currentSchool->id)
+            ->withCount([
+                'additionalFees as fees_count',
+                'additionalFees as unpaid_fees_count' => fn ($query) => $query->where('status', '!=', 'paid'),
+            ])
+            ->get();
         if ($additionalFeeCategory->isEmpty()) {
             throw new AppException(
                 "No Additional Fee Categories Found",
