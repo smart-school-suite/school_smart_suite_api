@@ -32,6 +32,9 @@ use App\Http\Controllers\Student\StudentController;
     Route::patch('/bulk-update', [StudentController::class, 'bulkUpdateStudent'])
         ->name('students.bulk-update');
 
+    Route::get('/creation-options', [StudentController::class, 'getCreationOptions'])
+        ->name('students.creation-options');
+
     Route::get('/students', [StudentController::class, 'getStudents'])
         ->name('students.index');
 

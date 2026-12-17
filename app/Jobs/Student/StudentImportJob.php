@@ -60,7 +60,7 @@ class StudentImportJob extends BaseImportJob
             'student_batch_id' => ['required'],
             'guardian_id' => ['required'],
             'relationship_id' => ['required'],
-            'student_source_id' => ['required'],
+            'student_source_id' => ['nullable'],
         ];
     }
 

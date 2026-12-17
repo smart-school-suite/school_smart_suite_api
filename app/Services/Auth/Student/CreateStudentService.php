@@ -18,7 +18,9 @@ class CreateStudentService
 {
     public function createStudent(array $studentData, object $currentSchool, $authAdmin)
     {
-
+        // Only roll back the transaction this method began: the checks that
+        // run before it must not roll back a caller's transaction.
+        $began = false;
         try {
 
             $actorHelper = app(ActorHelperService::class);
@@ -28,6 +30,9 @@ class CreateStudentService
             }
 
             $username = $actorHelper->generateUsername($fullName, Student::class);
+            // The full name defaults to "first last" when it isn't given.
+            $studentData['name'] = trim((string) ($studentData['name'] ?? '')) ?: $fullName;
+            $matricule = self::normalizeMatricule($studentData['matricule'] ?? null);
 
             $specialty = Specialty::where('school_branch_id', $currentSchool->id)
                 ->with(['level'])
@@ -61,7 +66,12 @@ class CreateStudentService
                 );
             }
 
+            if ($matricule !== null) {
+                self::assertMatriculeFree($matricule, $currentSchool->id);
+            }
+
             DB::beginTransaction();
+            $began = true;
 
             $password = $this->generateRandomPassword();
 
@@ -69,7 +79,8 @@ class CreateStudentService
             $student->name = $studentData["name"];
             $student->first_name = $studentData["first_name"];
             $student->gender_id = $studentData['gender_id'];
-            $student->student_source_id = $studentData['student_source_id'];
+            $student->student_source_id = $studentData['student_source_id'] ?? null;
+            $student->matricule = $matricule;
             $student->phone = $studentData['phone'] ?? null;
             $student->last_name = $studentData["last_name"];
             $student->guardian_id = $studentData["guardian_id"];
@@ -88,6 +99,7 @@ class CreateStudentService
             StudentRegistered::dispatch($student);
 
             DB::commit();
+            $began = false;
 
             AdminActivityNotifier::notify(
                 StudentActivity::registered($student->id, $student->name, SpecialtyActivity::label($specialty)),
@@ -97,7 +109,9 @@ class CreateStudentService
 
             return $student;
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
-            DB::rollBack();
+            if ($began) {
+                DB::rollBack();
+            }
             throw new AppException(
                 "The specified specialty ID '{$studentData["specialty_id"]}' was not found.",
                 404,
@@ -106,16 +120,44 @@ class CreateStudentService
                 null
             );
         } catch (AuthException | AppException $e) {
-            DB::rollBack();
+            if ($began) {
+                DB::rollBack();
+            }
             throw $e;
         } catch (\Exception $e) {
-            DB::rollBack();
+            if ($began) {
+                DB::rollBack();
+            }
             throw new AppException(
                 "A fatal system error occurred during student registration: " . $e->getMessage(),
                 500,
                 "Registration Failed Due to System Error",
                 "We were unable to complete the student registration due to an unexpected system issue. The attempt has been rolled back. Please try again or contact support.",
                 null
+            );
+        }
+    }
+
+    /** Trimmed and upper-cased; empty means none. */
+    public static function normalizeMatricule(?string $matricule): ?string
+    {
+        $matricule = strtoupper(trim((string) $matricule));
+        return $matricule === '' ? null : $matricule;
+    }
+
+    /** A matricule identifies one student of the branch. */
+    public static function assertMatriculeFree(string $matricule, string $schoolBranchId, ?string $exceptStudentId = null): void
+    {
+        $owner = Student::where('school_branch_id', $schoolBranchId)
+            ->where('matricule', $matricule)
+            ->when($exceptStudentId, fn ($query) => $query->where('id', '!=', $exceptStudentId))
+            ->first(['id', 'name']);
+        if ($owner) {
+            throw new AppException(
+                "Matricule {$matricule} is already used",
+                409,
+                "Matricule Already Used",
+                "The matricule '{$matricule}' already belongs to {$owner->name}. Each student needs their own matricule; leave it empty if you don't have one yet."
             );
         }
     }

@@ -18,6 +18,7 @@ class StudentResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name ?? null,
             'username' => $this->username ?? null,
+            'matricule' => $this->matricule ?? null,
             'first_name' => $this->first_name ?? null,
             'last_name' => $this->last_name ?? null,
             'dob' => $this->DOB ?? null,

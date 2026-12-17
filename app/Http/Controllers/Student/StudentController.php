@@ -162,4 +162,10 @@ class StudentController extends Controller
         }
         return null;
     }
+
+    public function getCreationOptions(Request $request, \App\Services\Student\StudentCreationOptionsService $options)
+    {
+        $currentSchool = $request->attributes->get('currentSchool');
+        return ApiResponseService::success("Student Creation Options Fetched Successfully", $options->getCreationOptions($currentSchool), null, 200);
+    }
 }

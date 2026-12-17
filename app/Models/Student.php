@@ -54,7 +54,8 @@ class Student extends Authenticatable
         'password',
         "sub_status",
         'relationship_id',
-        'student_source_id'
+        'student_source_id',
+        'matricule',
     ];
     protected $hidden = [
         'password',
