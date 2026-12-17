@@ -23,7 +23,7 @@ class BulkPayAdditionalFeeRequest extends FormRequest
                 'required',
                 'numeric',
                 'regex:/^\d{1,6}(\.\d{1,2})?$/',
-                'min:0',
+                'gt:0',
             ],
            'additional_fee.*.fee_id' => 'required|string|exists:additional_fees,id',
            'additional_fee.*.payment_method' => 'required|string',
