@@ -2,12 +2,10 @@
 
 namespace Tests\Feature\Resit;
 
-use App\Jobs\StatisticalJobs\FinancialJobs\ResitFeeStatJob;
 use App\Models\ResitFeeTransactions;
 use App\Models\Schooladmin;
 use App\Models\Studentresit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -20,7 +18,6 @@ class ResitPaymentTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Bus::fake([ResitFeeStatJob::class]);
 
         DB::table('school_branches')->insert(['id' => 'branch-1', 'school_id' => 'school-1', 'name' => 'Main', 'abbreviation' => 'MN']);
         DB::table('school_branches')->insert(['id' => 'branch-2', 'school_id' => 'school-1', 'name' => 'Other', 'abbreviation' => 'OT']);

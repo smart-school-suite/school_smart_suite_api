@@ -2,12 +2,10 @@
 
 namespace Tests\Feature\RegistrationFee;
 
-use App\Jobs\StatisticalJobs\FinancialJobs\RegistrationFeeStatJob;
 use App\Models\RegistrationFee;
 use App\Models\RegistrationFeeTransactions;
 use App\Models\Schooladmin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -20,7 +18,6 @@ class RegistrationFeePaymentTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Bus::fake([RegistrationFeeStatJob::class]);
 
         DB::table('school_branches')->insert(['id' => 'branch-1', 'school_id' => 'school-1', 'name' => 'Main', 'abbreviation' => 'MN']);
         DB::table('specialties')->insert(['id' => 'swe-1', 'specialty_name' => 'SWE', 'registration_fee' => 5000, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'branch-1', 'department_id' => 'd', 'level_id' => 'lvl-1']);
