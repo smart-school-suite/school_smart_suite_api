@@ -155,7 +155,13 @@ class AdditionalFeePaymentService
     {
         try {
             $getAdditionalFeesTransactions = AdditionalFeeTransactions::where("school_branch_id", $currentSchool->id)
-                ->with(['additionFee.feeCategory', 'additionFee.student.specialty', 'additionFee.student.specialty.level'])
+                ->with([
+                    'additionFee' => fn ($query) => $query->withSum('additionalFeeTranctions as amount_paid_sum', 'amount'),
+                    'additionFee.feeCategory',
+                    'additionFee.student.specialty.level',
+                    'additionFee.student.currentAvatar',
+                ])
+                ->latest()
                 ->get();
 
             if ($getAdditionalFeesTransactions->isEmpty()) {
