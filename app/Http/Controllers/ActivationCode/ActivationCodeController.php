@@ -69,6 +69,12 @@ class ActivationCodeController extends Controller
         $preview = $this->activationCodeService->previewStudentActivation($currentSchool, $studentId);
         return ApiResponseService::success("Student Activation Preview Fetched Successfully", $preview, null, 200);
     }
+    public function previewTeacherActivation(Request $request, string $teacherId)
+    {
+        $currentSchool = $request->attributes->get('currentSchool');
+        $preview = $this->activationCodeService->previewTeacherActivation($currentSchool, $teacherId);
+        return ApiResponseService::success("Teacher Activation Preview Fetched Successfully", $preview, null, 200);
+    }
     public function getStudentSubscriptionDetail(Request $request, $studentId)
     {
         $currentSchool = $request->attributes->get('currentSchool');

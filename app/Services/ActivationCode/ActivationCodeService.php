@@ -95,53 +95,61 @@ class ActivationCodeService
             );
         }
 
-        $codes = [];
-        $expiresAt = Carbon::now()->addYear();
-
-        for ($i = 0; $i < $teacherCount; $i++) {
-            $codes[] = [
-                'id' => (string) Str::uuid(),
-                'code' => 'TEA-' . strtoupper(Str::random(8)),
-                'activation_code_type_id' => $types['teacher']->id,
-                'price' => $teacherPrice,
-                'duration' => 365,
-                'expires_at' => $expiresAt,
-                'school_branch_id' => $currentSchool->id,
+        // The purchase and its codes are stored together: each code keeps
+        // the transaction it was bought in.
+        [$transaction, $codes] = DB::transaction(function () use ($currentSchool, $paymentMethod, $types, $teacherCount, $studentCount, $teacherPrice, $studentPrice, $totalAmount) {
+            $transaction = SchoolTransaction::create([
+                'type' => 'activation_code_purchase',
+                'amount' => $totalAmount,
+                'payment_ref' => 'PAY-' . strtoupper(Str::random(10)),
+                'transaction_id' => 'TRX-' . strtoupper(Str::random(12)),
+                'status' => 'completed',
+                'payment_method_id' => $paymentMethod->id,
                 'country_id' => $currentSchool->school->country_id,
+                'school_branch_id' => $currentSchool->id,
                 'created_at' => now(),
                 'updated_at' => now(),
-            ];
-        }
+            ]);
 
-        for ($i = 0; $i < $studentCount; $i++) {
-            $codes[] = [
-                'id' => (string) Str::uuid(),
-                'code' => 'STU-' . strtoupper(Str::random(8)),
-                'activation_code_type_id' => $types['student']->id,
-                'price' => $studentPrice,
-                'duration' => 365,
-                'expires_at' => $expiresAt,
-                'school_branch_id' => $currentSchool->id,
-                'country_id' => $currentSchool->school->country_id,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ];
-        }
+            $codes = [];
+            $expiresAt = Carbon::now()->addYear();
 
-        ActivationCode::insert($codes);
+            for ($i = 0; $i < $teacherCount; $i++) {
+                $codes[] = [
+                    'id' => (string) Str::uuid(),
+                    'code' => 'TEA-' . strtoupper(Str::random(8)),
+                    'activation_code_type_id' => $types['teacher']->id,
+                    'school_transaction_id' => $transaction->id,
+                    'price' => $teacherPrice,
+                    'duration' => 365,
+                    'expires_at' => $expiresAt,
+                    'school_branch_id' => $currentSchool->id,
+                    'country_id' => $currentSchool->school->country_id,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
+            }
 
-        $transaction = SchoolTransaction::create([
-            'type' => 'activation_code_purchase',
-            'amount' => $totalAmount,
-            'payment_ref' => 'PAY-' . strtoupper(Str::random(10)),
-            'transaction_id' => 'TRX-' . strtoupper(Str::random(12)),
-            'status' => 'completed',
-            'payment_method_id' => $paymentMethod->id,
-            'country_id' => $currentSchool->school->country_id,
-            'school_branch_id' => $currentSchool->id,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+            for ($i = 0; $i < $studentCount; $i++) {
+                $codes[] = [
+                    'id' => (string) Str::uuid(),
+                    'code' => 'STU-' . strtoupper(Str::random(8)),
+                    'activation_code_type_id' => $types['student']->id,
+                    'school_transaction_id' => $transaction->id,
+                    'price' => $studentPrice,
+                    'duration' => 365,
+                    'expires_at' => $expiresAt,
+                    'school_branch_id' => $currentSchool->id,
+                    'country_id' => $currentSchool->school->country_id,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ];
+            }
+
+            ActivationCode::insert($codes);
+
+            return [$transaction, $codes];
+        });
 
         $authAdmin->notify(new AdminPurchaseSuccessfullNotification(
             [
@@ -166,16 +174,30 @@ class ActivationCodeService
             'student_codes' => $studentCount,
         ];
     }
+    /**
+     * Every code of the branch with what a details view needs: its price
+     * and validity, the purchase it came from and, once used, who redeemed
+     * it, when, until when and (students) for which school year.
+     */
     public function getSchoolBranchActivationCodes(object $currentSchool)
     {
         $activationCodes = ActivationCode::where("school_branch_id", $currentSchool->id)
-            ->with(['country', 'activationCodeType', 'activationCodeUsage'])
+            ->with([
+                'activationCodeType',
+                'transaction.paymentMethod',
+                'activationCodeUsage.actorable',
+                'activationCodeUsage.schoolAcademicYear.systemAcademicYear',
+            ])
+            ->orderByDesc('created_at')
             ->get();
+        $resolver = app(StudentActivationYear::class);
 
-        return $activationCodes->map(function ($a) {
+        return $activationCodes->map(function ($a) use ($resolver) {
             $now = now();
-            $isUsed = $a->activationCodeUsage->isNotEmpty();
+            $usage = $a->activationCodeUsage->first();
+            $isUsed = $usage !== null;
             $isExpired = $a->expires_at && $now->greaterThan($a->expires_at);
+            $actor = $usage?->actorable;
 
             return [
                 "id" => $a->id,
@@ -193,6 +215,27 @@ class ActivationCodeService
                     'short' => false,
                     'syntax' => \Carbon\CarbonInterface::DIFF_RELATIVE_TO_NOW,
                 ]) : null,
+                'transaction' => $a->transaction ? [
+                    'id' => $a->transaction->id,
+                    'transaction_id' => $a->transaction->transaction_id,
+                    'payment_ref' => $a->transaction->payment_ref,
+                    'payment_method' => $a->transaction->paymentMethod?->name,
+                    'amount' => $a->transaction->amount,
+                    'created_at' => $a->transaction->created_at,
+                ] : null,
+                'usage' => $usage ? [
+                    'account_type' => str($usage->actorable_type)->afterLast('\\')->lower()->value(),
+                    'account_id' => $usage->actorable_id,
+                    'name' => $actor?->name,
+                    'first_name' => $actor?->first_name,
+                    'last_name' => $actor?->last_name,
+                    'username' => $actor?->username,
+                    'profile_picture' => $actor?->profile_picture,
+                    'activated_at' => $usage->activated_at?->toDateTimeString(),
+                    'expires_at' => $usage->expires_at?->toDateTimeString(),
+                    'school_year' => $resolver->label($usage->schoolAcademicYear),
+                    'status' => $usage->expires_at && $usage->expires_at->isFuture() ? 'active' : 'expired',
+                ] : null,
             ];
         });
     }
@@ -392,11 +435,110 @@ class ActivationCodeService
             ])->values(),
         ];
     }
+    /**
+     * Teacher activations are not tied to an academic year: whenever the
+     * code is redeemed, access lasts this many days.
+     */
+    public const TEACHER_ACTIVATION_DAYS = 365;
+
+    /**
+     * Activates a teacher account for TEACHER_ACTIVATION_DAYS from now with
+     * an unused teacher code. Runs in one transaction with the teacher and
+     * the code locked, so two requests can never redeem the same code or
+     * give the teacher two overlapping subscriptions.
+     */
     public function activateTeacherAccount(array $payload, object $currentSchool)
     {
-        $teacher = Teacher::where('school_branch_id', $currentSchool->id)
-            ->find($payload['teacher_id']);
+        try {
+            [$teacher, $codeUsage, $expiresAt] = DB::transaction(function () use ($payload, $currentSchool) {
+                $teacher = Teacher::where('school_branch_id', $currentSchool->id)
+                    ->lockForUpdate()
+                    ->find($payload['teacher_id']);
 
+                if (!$teacher) {
+                    throw new AppException(
+                        "Teacher Not Found",
+                        404,
+                        "Teacher Not Found",
+                        "The teacher account could not be found. Please ensure it has not been deleted."
+                    );
+                }
+
+                $activeUsage = ActivationCodeUsage::where('actorable_id', $teacher->id)
+                    ->where('actorable_type', Teacher::class)
+                    ->where('expires_at', '>', now())
+                    ->first();
+
+                if ($activeUsage) {
+                    throw new AppException(
+                        "Active Subscription Exists",
+                        409,
+                        "Already Subscribed",
+                        "{$teacher->name} already has an active subscription until {$activeUsage->expires_at?->format('d M Y')}. Only one active subscription is allowed per teacher."
+                    );
+                }
+
+                $code = $this->findRedeemableCode($payload['activation_code'] ?? '', $currentSchool, 'teacher', lock: true);
+
+                if ($code->expires_at <= now()) {
+                    throw new AppException(
+                        "Code Expired",
+                        409,
+                        "Code Expired",
+                        "The activation code '{$payload['activation_code']}' has expired. Please use a valid, non-expired code."
+                    );
+                }
+
+                $expiresAt = $this->teacherExpiresAt();
+
+                $codeUsage = ActivationCodeUsage::create([
+                    'school_branch_id' => $currentSchool->id,
+                    'activation_code_id' => $code->id,
+                    'country_id' => $currentSchool->school->country_id,
+                    'activated_at' => now(),
+                    'expires_at' => $expiresAt,
+                    'actorable_id' => $teacher->id,
+                    'actorable_type' => Teacher::class,
+                ]);
+
+                return [$teacher, $codeUsage, $expiresAt];
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            throw new AppException(
+                "Activation already recorded",
+                409,
+                "Code Already Used",
+                "This code was just redeemed by another request. Refresh and use another unused code.",
+                null,
+                $e
+            );
+        }
+
+        // Teachers have no subscription columns; the usage row is their subscription.
+        $teacher->notify(new TeacherSubscribedNotification($expiresAt));
+        return [
+            'message' => 'Teacher account activated successfully.',
+            'activation' => $codeUsage,
+            'teacher' => $teacher->fresh(),
+            'expires_at' => $expiresAt,
+        ];
+    }
+
+    private function teacherExpiresAt(): \Carbon\CarbonInterface
+    {
+        return now()->addDays(self::TEACHER_ACTIVATION_DAYS);
+    }
+
+    /**
+     * What activating this teacher would do, for the activation modal: when
+     * access would end, why it can't be activated (if it can't) and the
+     * teacher's past activations.
+     */
+    public function previewTeacherActivation(object $currentSchool, string $teacherId): array
+    {
+        $teacher = Teacher::where('school_branch_id', $currentSchool->id)
+            ->with('currentAvatar')
+            ->find($teacherId);
         if (!$teacher) {
             throw new AppException(
                 "Teacher Not Found",
@@ -406,51 +548,36 @@ class ActivationCodeService
             );
         }
 
-        $activeUsage = ActivationCodeUsage::where('actorable_id', $teacher->id)
-            ->where('actorable_type', Teacher::class)
-            ->where('expires_at', '>', now())
-            ->first();
+        $usages = ActivationCodeUsage::where('actorable_type', Teacher::class)
+            ->where('actorable_id', $teacher->id)
+            ->with('activationCode:id,code')
+            ->orderByDesc('activated_at')
+            ->get();
+        $active = $usages->first(fn ($usage) => $usage->expires_at && $usage->expires_at->isFuture());
+        $reason = $active ? "Already subscribed until {$active->expires_at?->format('d M Y')}." : null;
 
-        if ($activeUsage) {
-            throw new AppException(
-                "Active Subscription Exists",
-                409,
-                "Already Subscribed",
-                "This teacher already has an active subscription. Only one active subscription is allowed per teacher."
-            );
-        }
-
-        $code = $this->findRedeemableCode($payload['activation_code'] ?? '', $currentSchool, 'teacher');
-
-        if ($code->expires_at <= now()) {
-            throw new AppException(
-                "Code Expired",
-                409,
-                "Code Expired",
-                "The activation code '{$payload['activation_code']}' has expired. Please use a valid, non-expired code."
-            );
-        }
-
-        $subscriptionExpiresAt = now()->addDays($code->duration);
-
-        $codeUsage = ActivationCodeUsage::create([
-            'school_branch_id' => $currentSchool->id,
-            'activation_code_id' => $code->id,
-            'country_id' => $currentSchool->school->country_id,
-            'activated_at' => now(),
-            'expires_at' => $subscriptionExpiresAt,
-            'actorable_id' => $teacher->id,
-            'actorable_type' => Teacher::class,
-        ]);
-
-        // Teachers have no subscription columns; the usage row is their subscription.
-
-        $teacher->notify(new TeacherSubscribedNotification($subscriptionExpiresAt));
         return [
-            'message' => 'Teacher account activated successfully.',
-            'activation' => $codeUsage,
-            'teacher' => $teacher->fresh(),
-            'expires_at' => $subscriptionExpiresAt,
+            'teacher' => [
+                'id' => $teacher->id,
+                'name' => $teacher->name,
+                'first_name' => $teacher->first_name,
+                'last_name' => $teacher->last_name,
+                'username' => $teacher->username,
+                'email' => $teacher->email,
+                'profile_picture' => $teacher->currentAvatar?->object_key ?? $teacher->profile_picture,
+                'profile_picture_url' => $teacher->currentAvatar?->url,
+            ],
+            'duration_days' => self::TEACHER_ACTIVATION_DAYS,
+            'can_activate' => $reason === null,
+            'reason' => $reason,
+            'starts_at' => $reason === null ? now()->toDateTimeString() : null,
+            'expires_at' => $reason === null ? $this->teacherExpiresAt()->toDateTimeString() : null,
+            'history' => $usages->map(fn ($usage) => [
+                'code' => $usage->activationCode?->code,
+                'activated_at' => $usage->activated_at?->toDateTimeString(),
+                'expires_at' => $usage->expires_at?->toDateTimeString(),
+                'status' => $usage->expires_at && $usage->expires_at->isFuture() ? 'active' : 'expired',
+            ])->values(),
         ];
     }
     /**
@@ -600,23 +727,39 @@ class ActivationCodeService
             "updated_at" => $student->updated_at,
         ];
     }
+    /**
+     * Every teacher with their subscription, its status read from the
+     * usages themselves (teachers have no subscription columns).
+     */
     public function getTeacherActivationStatuses(object $currentSchool)
     {
-        $activationStatus = Teacher::where("school_branch_id", $currentSchool->id)
-            ->with(['activationCode.activationCode'])
+        $teachers = Teacher::where("school_branch_id", $currentSchool->id)
+            ->with(['activationCode.activationCode', 'currentAvatar'])
             ->get();
-        return $activationStatus->map(fn($teacher) => [
-            "id" => $teacher->id,
-            "name" => $teacher->name,
-            "username" => $teacher->username,
-            "first_name" => $teacher->first_name,
-            "last_name" => $teacher->last_name,
-            "profile_picture" => $teacher->profile_picture ?? null,
-            "sub_status" => $teacher->sub_status,
-            "activation_code" => $teacher->activationCode->first()->activationCode->code ?? null,
-            'created_at' => $teacher->created_at,
-            'updated_at' => $teacher->updated_at
-        ]);
+        return $teachers->map(function (Teacher $teacher) {
+            $usages = $teacher->activationCode->sortByDesc('activated_at');
+            $latest = $usages->first();
+            $active = $usages->first(fn ($usage) => $usage->expires_at && $usage->expires_at->isFuture());
+            $shown = $active ?? $latest;
+
+            return [
+                "id" => $teacher->id,
+                "name" => $teacher->name,
+                "username" => $teacher->username,
+                "first_name" => $teacher->first_name,
+                "last_name" => $teacher->last_name,
+                "email" => $teacher->email,
+                "profile_picture" => $teacher->currentAvatar?->object_key ?? $teacher->profile_picture,
+                "profile_picture_url" => $teacher->currentAvatar?->url,
+                "sub_status" => $active ? 'subscribed' : ($latest ? 'expired' : 'pending'),
+                "activation_code" => $shown?->activationCode?->code,
+                "activated_at" => $shown?->activated_at?->toDateTimeString(),
+                "expires_at" => $shown?->expires_at?->toDateTimeString(),
+                "can_activate" => !$active,
+                'created_at' => $teacher->created_at,
+                'updated_at' => $teacher->updated_at,
+            ];
+        });
     }
     public function getTeacherSubscriptionDetail(object $currentSchool, string $teacherId)
     {
