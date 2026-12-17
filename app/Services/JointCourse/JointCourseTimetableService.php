@@ -129,6 +129,58 @@ class JointCourseTimetableService
         ];
     }
 
+    /**
+     * The joint courses a specialty's semester timetable takes in as fixed
+     * periods when it is generated. Their times come from the joint course
+     * timetable; until every one has a time, generation reports it.
+     */
+    public function forSchoolSemester(object $currentSchool, string $schoolSemesterId): array
+    {
+        $schoolSemester = SchoolSemester::where('school_branch_id', $currentSchool->id)
+            ->with(['schoolYear.systemAcademicYear', 'semester'])
+            ->find($schoolSemesterId)
+            ?? throw new AppException(
+                "School semester {$schoolSemesterId} not found.",
+                404,
+                'Semester Not Found',
+                "We couldn't find this semester. It may have been deleted.",
+                null
+            );
+
+        $courses = SemesterJointCourse::where('school_branch_id', $currentSchool->id)
+            ->whereHas('semesterJointCourseRef', fn($query) => $query->where('school_semester_id', $schoolSemesterId))
+            ->with($this->courseRelations())
+            ->get()
+            ->map(function (SemesterJointCourse $jointCourse) use ($schoolSemesterId) {
+                $course = $this->presentCourse($jointCourse);
+                // The other specialties sharing it; this one is implied.
+                $course['shared_with'] = collect($course['specialties'])
+                    ->reject(fn(array $specialty) => $specialty['school_semester_id'] === $schoolSemesterId)
+                    ->values()
+                    ->all();
+
+                return $course;
+            })
+            ->sortBy(fn(array $course) => [$course['status'] === 'configured' ? 1 : 0, $course['course']['title']])
+            ->values();
+
+        $configured = $courses->where('status', 'configured')->count();
+        $missing = $courses->count() - $configured;
+        $year = $schoolSemester->schoolYear?->systemAcademicYear;
+
+        return [
+            // Where the joint course timetable for this term is edited.
+            'term' => $year && $schoolSemester->semester ? $this->termSummary($year, $schoolSemester->semester) : null,
+            'summary' => [
+                'course_count' => $courses->count(),
+                'configured_count' => $configured,
+                'not_configured_count' => $missing,
+                'ready' => $missing === 0,
+            ],
+            'courses' => $courses->all(),
+        ];
+    }
+
     public function saveSlots(object $currentSchool, string $semesterJointCourseId, array $slots): array
     {
         $jointCourse = $this->findCourse($currentSchool, $semesterJointCourseId);

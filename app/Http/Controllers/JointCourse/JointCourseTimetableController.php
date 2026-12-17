@@ -29,6 +29,12 @@ class JointCourseTimetableController extends Controller
         return ApiResponseService::success('Joint Course Timetable Fetched Successfully', $this->timetable->term($currentSchool, $schoolYearId, $semesterId), null, 200);
     }
 
+    public function getSchoolSemesterJointCourses(Request $request, string $schoolSemesterId)
+    {
+        $currentSchool = $request->attributes->get('currentSchool');
+        return ApiResponseService::success('Semester Joint Courses Fetched Successfully', $this->timetable->forSchoolSemester($currentSchool, $schoolSemesterId), null, 200);
+    }
+
     public function saveSlots(SaveJointCourseSlotsRequest $request, string $semesterJointCourseId)
     {
         $currentSchool = $request->attributes->get('currentSchool');
