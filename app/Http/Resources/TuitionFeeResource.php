@@ -27,7 +27,11 @@ class TuitionFeeResource extends JsonResource
             'username' => $this->student?->username,
             'first_name' => $this->student?->first_name,
             'last_name' => $this->student?->last_name,
-            'profile_picture' => $this->student?->profile_picture,
+            'student_id' => $this->student_id,
+            'profile_picture' => $this->student?->currentAvatar?->object_key ?? $this->student?->profile_picture,
+            'profile_picture_url' => $this->student?->currentAvatar?->url,
+            'payment_format' => $this->student?->payment_format,
+            'school_year' => $this->schoolAcademicYear?->systemAcademicYear?->name,
 
             'specialty_name' => $this->specialty?->specialty_name,
             'department' => $this->specialty?->department?->department_name,

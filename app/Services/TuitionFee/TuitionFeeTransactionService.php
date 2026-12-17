@@ -110,7 +110,14 @@ class TuitionFeeTransactionService
     {
         try {
             $getTuitionFeeTransactions = TuitionFeeTransactions::where("school_branch_id", $currentSchool->id)
-                ->with(['tuition.student', 'tuition.specialty.level', 'tuition.specialty.department'])
+                ->with([
+                    'tuition' => fn ($query) => $query->withAmountPaid(),
+                    'tuition.student.currentAvatar',
+                    'tuition.specialty.level',
+                    'tuition.specialty.department',
+                    'tuition.schoolAcademicYear.systemAcademicYear',
+                ])
+                ->latest()
                 ->get();
 
             if ($getTuitionFeeTransactions->isEmpty()) {

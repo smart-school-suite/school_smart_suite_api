@@ -6,6 +6,7 @@ use App\Events\Actions\AdminActionEvent;
 use App\Events\Actions\StudentActionEvent;
 use App\Exceptions\AppException;
 use App\Http\Resources\TuitionFeeResource;
+use App\Http\Resources\TuitionFeeTransacResource;
 use App\Models\TuitionFees;
 use App\Models\TuitionFeeTransactions;
 use App\Services\TuitionFee\TuitionFeePaymentService;
@@ -147,5 +148,35 @@ class TuitionFeeLedgerTest extends TestCase
         $this->assertSame(['fee-1', 40000.0], [$balancing->tuition_id, (float) $balancing->amount]);
         $this->assertSame(60000.0, TuitionFees::find('fee-1')->amount_paid, 'What the student had paid is unchanged.');
         $this->assertSame(8000.0, TuitionFees::find('fee-2')->amount_paid, 'Transactions win when they exceed the column.');
+    }
+
+    public function test_a_one_time_payer_must_settle_what_is_left_in_one_payment(): void
+    {
+        DB::table('students')->where('id', 'stu-1')->update(['payment_format' => 'one time']);
+
+        try {
+            $this->pay(40000);
+            $this->fail('A part payment from a one-time payer was accepted.');
+        } catch (AppException $e) {
+            $this->assertSame(400, $e->getCode());
+        }
+
+        $this->pay(100000);
+        $this->assertSame(0.0, TuitionFees::find('fee-1')->amount_left);
+    }
+
+    public function test_transactions_describe_the_fee_and_student(): void
+    {
+        $this->pay(40000);
+
+        $rows = app(TuitionFeeTransactionService::class)->getTuitionFeeTransactions($this->school);
+        $row = (new TuitionFeeTransacResource($rows->first()))->toArray(request());
+
+        $this->assertSame(100000.0, $row['tuition_fee']);
+        $this->assertEquals(40000, $row['amount_paid']);
+        $this->assertEquals(60000, $row['balance']);
+        $this->assertSame('owing', $row['fee_status']);
+        $this->assertSame('s', $row['username']);
+        $this->assertSame('fee-1', $row['tuition_id']);
     }
 }

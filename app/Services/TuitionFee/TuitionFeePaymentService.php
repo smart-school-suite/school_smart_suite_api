@@ -48,7 +48,6 @@ class TuitionFeePaymentService
             }
 
             $paymentAmount = (float) $data['amount'];
-            $tuitionTotal = (float) $studentTuitionFees->tution_fee_total;
             $amountLeft = $studentTuitionFees->amount_left;
 
             if ($paymentAmount <= 0) {
@@ -71,9 +70,11 @@ class TuitionFeePaymentService
                 );
             }
 
-            if ($student->payment_format === "one-time" && $tuitionTotal != $paymentAmount) {
+            // Stored as "one time"; a one-time payer settles what is left in one go.
+            $oneTime = str_replace([' ', '_'], '-', strtolower((string) $student->payment_format)) === 'one-time';
+            if ($oneTime && (int) round($paymentAmount * 100) !== (int) round($amountLeft * 100)) {
                 throw new AppException(
-                    "Student payment format is 'one-time', requiring the full amount ({$tuitionTotal}) to be paid.",
+                    "Student payment format is 'one-time', requiring the full amount left ({$amountLeft}) to be paid.",
                     400,
                     "Full Payment Required 💳",
                     "This student's payment plan requires the full tuition amount to be paid in a single transaction.",
