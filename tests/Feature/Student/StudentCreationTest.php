@@ -125,4 +125,22 @@ class StudentCreationTest extends TestCase
         $this->assertContains('gmail.com', $options['email_domains']);
         $this->assertContains('icloud.com', $options['email_domains']);
     }
+
+    public function test_student_details_include_the_department_and_current_avatar(): void
+    {
+        $this->register(['matricule' => 'UB26S001'])->assertCreated();
+        $id = DB::table('students')->where('email', 'jane.doe@gmail.com')->value('id');
+        DB::table('student_avatars')->insert([
+            'id' => 'av-1', 'school_branch_id' => 'branch-1', 'student_id' => $id,
+            'object_key' => 'schools/branch-1/students/a.jpg', 'mime_type' => 'image/jpeg',
+            'size_bytes' => 10, 'width' => 1, 'height' => 1, 'is_current' => true, 'created_at' => now(),
+        ]);
+
+        $details = $this->getJson("/api/v1/student/{$id}")->assertOk()->json('data');
+
+        $this->assertSame('Engineering', $details['specialty']['department']['department_name']);
+        $this->assertSame('Level 100', $details['specialty']['level']['name']);
+        $this->assertSame('schools/branch-1/students/a.jpg', $details['current_avatar']['object_key']);
+        $this->assertSame('UB26S001', $details['matricule']);
+    }
 }
