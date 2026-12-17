@@ -125,4 +125,18 @@ class PartialAdditionalFeePaymentTest extends TestCase
         $this->assertEquals(6000, $fee['balance']);
         $this->assertSame('partially_paid', $fee['status']);
     }
+
+    public function test_the_transactions_list_describes_the_fee_and_student(): void
+    {
+        $this->pay(4000)->assertSuccessful();
+
+        $row = $this->getJson('/api/v1/additional-fees/additional-fee-transactions')->assertOk()->json('data.0');
+        $this->assertSame('fee-1', $row['fee_id']);
+        $this->assertEquals(4000, $row['amount_paid']);
+        $this->assertEquals(6000, $row['balance']);
+        $this->assertSame('partially_paid', $row['fee_status']);
+        $this->assertSame('Lab', $row['reason']);
+        $this->assertSame('Lab', $row['category']);
+        $this->assertSame('stu-1', $row['username']);
+    }
 }
