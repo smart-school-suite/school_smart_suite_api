@@ -19,8 +19,8 @@ class PayResitFeeRequest extends FormRequest
     {
         return [
             'student_resit_id' => 'required|string|exists:student_resits,id',
-            'payment_method' => 'required|string',
-            'amount' => 'required'
+            'payment_method' => 'required|string|in:cash,cheque,credit_card,debit_card,bank_transfer',
+            'amount' => 'required|numeric|gt:0|max:999999.99'
         ];
     }
 }

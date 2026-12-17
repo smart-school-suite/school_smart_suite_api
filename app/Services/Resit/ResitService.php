@@ -42,10 +42,11 @@ class ResitService
         try {
             $resitableCourses = Studentresit::where('school_branch_id', $currentSchool->id)
                 ->whereNull('deleted_at')
+                ->withSum('studentResitTransactions as amount_paid_sum', 'amount')
                 ->with([
                     'exam.schoolYear.specialty.level',
                     'courses',
-                    'student',
+                    'student.currentAvatar',
                     'exam.examType.semesters',
                     'exam.schoolYear.systemAcademicYear'
                 ])
