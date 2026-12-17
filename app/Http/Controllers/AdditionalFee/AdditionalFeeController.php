@@ -72,14 +72,10 @@ class AdditionalFeeController extends Controller
     }
     public function bulkDeleteStudentAdditionalFees(AdditionalFeeIdRequest $request)
     {
-        try {
-            $authAdmin = $this->resolveUser();
-            $currentSchool = $request->attributes->get('currentSchool');
-            $bulkDeleteAdditionalFees = $this->additionalFeeService->bulkDeleteStudentAdditionalFees($request->feeIds, $currentSchool, $authAdmin);
-            return ApiResponseService::success("Student Additional Fees Deleted Succesfully", $bulkDeleteAdditionalFees, null, 200);
-        } catch (Exception $e) {
-            return ApiResponseService::error($e->getMessage(), null, 400);
-        }
+        $authAdmin = $this->resolveUser();
+        $currentSchool = $request->attributes->get('currentSchool');
+        $bulkDeleteAdditionalFees = $this->additionalFeeService->bulkDeleteStudentAdditionalFees($request->feeIds, $currentSchool, $authAdmin);
+        return ApiResponseService::success("Student Additional Fees Deleted Succesfully", $bulkDeleteAdditionalFees, null, 200);
     }
     public function bulkUpdateAdditionalFee(BulkUpdateAdditionalFeeRequest $request)
     {
