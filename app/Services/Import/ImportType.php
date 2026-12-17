@@ -26,6 +26,9 @@ enum ImportType: string
     case PARENT = 'parent_import';
     case STUDENT_BATCH = 'student_batch_import';
     case GRADE_SCALE = 'grade_scale_import';
+    case ADDITIONAL_FEE_CATEGORY = 'additional_fee_category_import';
+    case ADDITIONAL_FEE = 'additional_fee_import';
+    case ADDITIONAL_FEE_PAYMENT = 'additional_fee_payment_import';
 
     /** Shown as the job's title, e.g. "Teacher Specialty Import". */
     public function title(): string
@@ -51,6 +54,9 @@ enum ImportType: string
             self::PARENT => 'Guardian',
             self::STUDENT_BATCH => 'Student Batch',
             self::GRADE_SCALE => 'Grade Scale',
+            self::ADDITIONAL_FEE_CATEGORY => 'Additional Fee Category',
+            self::ADDITIONAL_FEE => 'Additional Fee',
+            self::ADDITIONAL_FEE_PAYMENT => 'Additional Fee Payment',
         };
     }
 
@@ -71,6 +77,7 @@ enum ImportType: string
             self::PARENT => 'Parent',
             self::STUDENT_BATCH => 'Student Batch',
             self::GRADE_SCALE => 'Grade Scale',
+            self::ADDITIONAL_FEE_CATEGORY, self::ADDITIONAL_FEE, self::ADDITIONAL_FEE_PAYMENT => 'Additional Fee',
         };
     }
 
@@ -92,6 +99,9 @@ enum ImportType: string
             self::PARENT => 'guardians',
             self::STUDENT_BATCH => 'student batches',
             self::GRADE_SCALE => 'grades',
+            self::ADDITIONAL_FEE_CATEGORY => 'additional fee categories',
+            self::ADDITIONAL_FEE => 'additional fees',
+            self::ADDITIONAL_FEE_PAYMENT => 'additional fee payments',
         };
     }
 

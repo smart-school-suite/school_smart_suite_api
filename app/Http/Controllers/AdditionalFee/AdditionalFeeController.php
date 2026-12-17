@@ -3,6 +3,11 @@
 namespace App\Http\Controllers\AdditionalFee;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\AdditionalFee\AdditionalFeePaymentImportJob;
+use App\Jobs\AdditionalFee\AdditionalFeeImportJob;
+use App\Http\Requests\AdditionalFee\ImportAdditionalFeePaymentRequest;
+use App\Http\Requests\AdditionalFee\ImportAdditionalFeeRequest;
+use App\Services\Import\ImportJobDispatcher;
 use App\Http\Requests\AdditionalFee\AdditionalFeeIdRequest;
 use App\Http\Requests\AdditionalFee\BulkBillStudentAdditionalFeeRequest;
 use App\Http\Requests\AdditionalFee\BulkUpdateAdditionalFeeRequest;
@@ -95,6 +100,32 @@ class AdditionalFeeController extends Controller
         $studentAdditionalFees = $this->additionalFeeService->getStudentAdditionalFees($currentSchool, $authAdmin, $status);
         return ApiResponseService::success("Student Additional Fees Fetched Successfully", $studentAdditionalFees, null, 200);
     }
+    public function importAdditionalFees(ImportAdditionalFeeRequest $request)
+    {
+        $job = app(ImportJobDispatcher::class)->dispatch(
+            AdditionalFeeImportJob::class,
+            $request->file('file'),
+            $request->mapping(),
+            $request->attributes->get('currentSchool'),
+            $this->resolveUser()
+        );
+
+        return ApiResponseService::success('Additional fee import started', $job, null, 202);
+    }
+
+    public function importAdditionalFeePayments(ImportAdditionalFeePaymentRequest $request)
+    {
+        $job = app(ImportJobDispatcher::class)->dispatch(
+            AdditionalFeePaymentImportJob::class,
+            $request->file('file'),
+            $request->mapping(),
+            $request->attributes->get('currentSchool'),
+            $this->resolveUser()
+        );
+
+        return ApiResponseService::success('Additional fee payment import started', $job, null, 202);
+    }
+
     protected function resolveUser()
     {
         foreach (['student', 'teacher', 'schooladmin'] as $guard) {
