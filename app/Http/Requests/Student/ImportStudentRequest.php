@@ -17,7 +17,7 @@ class ImportStudentRequest extends ImportFileRequest
             'batch' => 'student batch',
             'guardian' => 'guardian',
             'relationship' => 'relationship',
-            'student_source' => 'student source',
+            // student_source and matricule are optional columns.
         ];
     }
 }

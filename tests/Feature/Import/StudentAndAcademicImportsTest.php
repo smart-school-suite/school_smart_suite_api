@@ -138,6 +138,40 @@ class StudentAndAcademicImportsTest extends TestCase
         ], $this->summaries($job));
     }
 
+    public function test_student_import_reads_an_optional_matricule(): void
+    {
+        Event::fake([StudentRegistered::class]);
+        DB::table('student_batches')->insert(['id' => 'b-1', 'name' => '2025/2026', 'description' => 'x', 'school_branch_id' => 'branch-1']);
+        DB::table('parents')->insert(['id' => 'p-1', 'name' => 'Paul Biya', 'phone' => '677123456', 'address' => 'Yaounde', 'school_branch_id' => 'branch-1']);
+        DB::table('stu_par_relationships')->insert(['id' => 'r-1', 'name' => 'Father']);
+        DB::table('students')->insert([
+            'id' => 's-0', 'name' => 'Existing Student', 'first_name' => 'Existing', 'last_name' => 'Student', 'email' => 'taken@example.com',
+            'password' => 'x', 'username' => 'estudent', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'p-1',
+            'student_batch_id' => 'b-1', 'relationship_id' => 'r-1', 'gender_id' => 'g-m', 'matricule' => 'UB25S001',
+        ]);
+
+        // No student_source column at all: it is optional.
+        $csv = "email,first_name,last_name,gender,specialty,batch,guardian,relationship,matricule\n"
+            . "ada@example.com,Ada,Lovelace,F,Networking,2025/2026,Paul Biya,Father, ub26s001 \n"   // 2: trimmed, upper-cased
+            . "alan@example.com,Alan,Turing,M,Networking,2025/2026,Paul Biya,Father,\n"             // 3: no matricule
+            . "bob@example.com,Bob,Marley,M,Networking,2025/2026,Paul Biya,Father,ub25s001\n"       // 4: taken at the school
+            . "eve@example.com,Eve,Online,F,Networking,2025/2026,Paul Biya,Father,UB26S001\n"       // 5: taken by row 2
+            . "sam@example.com,Sam,Smith,M,Networking,2025/2026,Paul Biya,Father,UB 26#1\n";        // 6: invalid characters
+
+        $job = $this->import('/api/v1/student/import', $csv, $this->same([
+            'email', 'first_name', 'last_name', 'gender', 'specialty', 'batch', 'guardian', 'relationship', 'matricule',
+        ]));
+
+        $this->assertSame('UB26S001', Student::where('email', 'ada@example.com')->value('matricule'));
+        $this->assertNull(Student::where('email', 'alan@example.com')->value('matricule'));
+        $this->assertNull(Student::where('email', 'alan@example.com')->value('student_source_id'));
+        $this->assertSame(2, $job->successful_items);
+        $this->assertEqualsCanonicalizing([
+            'Rows 4–5: Another student at this school already has this matricule.',
+            'Row 6: Matricule may only use letters, numbers, /, - and _.',
+        ], $this->summaries($job));
+    }
+
     private function courseReferences(): void
     {
         DB::table('semesters')->insert([
