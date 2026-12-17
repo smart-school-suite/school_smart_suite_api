@@ -66,6 +66,8 @@ class StudentService
             ->with([
                 'guardian',
                 'specialty.level',
+                'specialty.department',
+                'currentAvatar',
                 'gender',
                 'studentSource',
                 'studentBatch',
