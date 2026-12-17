@@ -122,7 +122,8 @@ class TuitionFeeService
         try {
             return TuitionFees::where("school_branch_id", $currentSchool->id)
                 ->withAmountPaid()
-                ->with(['specialty.level', 'student', 'specialty.department'])
+                ->with(['specialty.level', 'student.currentAvatar', 'specialty.department', 'schoolAcademicYear.systemAcademicYear'])
+                ->latest()
                 ->get();
         } catch (\Throwable $e) {
             throw AppException::unexpected('load the tuition fees', $e);
