@@ -18,8 +18,8 @@ class ExpensesIdRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'expenseIds' => 'required|array',
-            'expenseIds.*.expense_id' => 'required|string|exists:school_expenses,id'
+            'expenseIds' => 'required|array|min:1',
+            'expenseIds.*.expense_id' => 'required|string'
         ];
     }
 }
