@@ -37,6 +37,39 @@ class SchoolAcademicYear extends Model
 
     protected $table = 'school_academic_years';
 
+    /** Fields an activation depends on: they never change once one exists. */
+    public const ACTIVATION_LOCKED_FIELDS = ['start_date', 'end_date', 'system_academic_year_id', 'specialty_id', 'school_branch_id'];
+
+    /**
+     * Last line of defence, whatever code path saves the year: once a student
+     * account has been activated for it, its dates, school year, specialty
+     * and branch can't change and it can't be deleted.
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (SchoolAcademicYear $year) {
+            if ($year->isDirty(self::ACTIVATION_LOCKED_FIELDS) && $year->activationUsages()->exists()) {
+                throw new \App\Exceptions\AppException(
+                    'Academic year is locked by student activations.',
+                    409,
+                    'Academic Year Locked',
+                    'Student accounts were activated for this academic year. Activations last until the year ends, so its dates can no longer change.'
+                );
+            }
+        });
+
+        static::deleting(function (SchoolAcademicYear $year) {
+            if ($year->activationUsages()->exists()) {
+                throw new \App\Exceptions\AppException(
+                    'Academic year is locked by student activations.',
+                    409,
+                    'Academic Year Locked',
+                    'Student accounts were activated for this academic year, so it cannot be deleted.'
+                );
+            }
+        });
+    }
+
     // Stored as plain dates whatever the caller passes (string or Carbon).
     public function setStartDateAttribute($value): void
     {
@@ -95,6 +128,12 @@ class SchoolAcademicYear extends Model
     public function students(): HasMany
     {
         return $this->hasMany(Student::class, 'school_academic_year_id');
+    }
+
+    /** Student accounts activated for this academic year. */
+    public function activationUsages(): HasMany
+    {
+        return $this->hasMany(\App\Models\ActivationCodeUsage::class, 'school_academic_year_id');
     }
 
     public function electionOfficeYears(): HasMany

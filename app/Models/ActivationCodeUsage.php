@@ -12,6 +12,7 @@ class ActivationCodeUsage extends Model
     protected $fillable = [
         'school_branch_id',
         'activation_code_id',
+        'school_academic_year_id',
         'country_id',
         'activated_at',
         'expires_at',
@@ -35,6 +36,11 @@ class ActivationCodeUsage extends Model
 
     public function country(): BelongsTo {
          return $this->belongsTo(Country::class, 'country_id');
+    }
+
+    /** The school academic year a student activation was redeemed for (null for teachers). */
+    public function schoolAcademicYear(): BelongsTo {
+         return $this->belongsTo(\App\Models\AcademicYear\SchoolAcademicYear::class, 'school_academic_year_id');
     }
 
     public function activationCode(): BelongsTo {
