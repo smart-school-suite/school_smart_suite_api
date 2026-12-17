@@ -79,6 +79,9 @@ class ActivationCodePurchaseTest extends TestCase
         $teacherCode = DB::table('activation_codes')->where('activation_code_type_id', 'type-t')->value('code');
 
         DB::table('parents')->insert(['id' => 'p-1', 'name' => 'P', 'address' => 'A', 'phone' => '1', 'school_branch_id' => 'branch-1']);
+        // A student activation is for the specialty's current academic year.
+        DB::table('system_academic_years')->insert(['id' => 'sys-1', 'name' => 'Now', 'year_start' => (int) now()->year, 'year_end' => (int) now()->year + 1]);
+        DB::table('school_academic_years')->insert(['id' => 'year-x', 'specialty_id' => 'x', 'school_branch_id' => 'branch-1', 'system_academic_year_id' => 'sys-1', 'start_date' => now()->subMonth()->toDateString(), 'end_date' => now()->addMonths(6)->toDateString()]);
         foreach (['s-1', 's-2'] as $id) {
             DB::table('students')->insert([
                 'id' => $id, 'name' => "Student {$id}", 'first_name' => 'S', 'last_name' => $id, 'email' => "{$id}@x.com",

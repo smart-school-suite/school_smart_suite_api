@@ -4,12 +4,15 @@ namespace App\Services\ActivationCode;
 
 use App\Constant\Enums\SystemState;
 use App\Exceptions\AppException;
+use App\Models\AcademicYear\SchoolAcademicYear;
 use App\Models\ActivationCode;
 use App\Models\ActivationCodeType;
 use App\Models\ActivationCodeUsage;
 use App\Models\PaymentMethod;
 use App\Models\SchoolTransaction;
 use App\Models\Student;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Carbon\Carbon;
 use App\Models\Teacher;
@@ -193,11 +196,145 @@ class ActivationCodeService
             ];
         });
     }
+    /**
+     * Activates a student account for one school academic year with an
+     * unused student code (see StudentActivationYear for which year and until
+     * when). Runs in one transaction with the student and the code locked, so
+     * two requests can never redeem the same code or activate the student
+     * twice; unique indexes back this up in the database.
+     */
     public function activateStudentAccount(array $payload, object $currentSchool)
     {
-        $student = Student::where('school_branch_id', $currentSchool->id)
-            ->find($payload['student_id']);
+        $resolver = app(StudentActivationYear::class);
 
+        try {
+            $result = DB::transaction(function () use ($payload, $currentSchool, $resolver) {
+                $student = Student::where('school_branch_id', $currentSchool->id)
+                    ->lockForUpdate()
+                    ->find($payload['student_id']);
+
+                if (!$student) {
+                    throw new AppException(
+                        "Student Not Found",
+                        404,
+                        "Student Not Found",
+                        "The student account could not be found. Please ensure it has not been deleted."
+                    );
+                }
+
+                $year = $resolver->forStudent($student);
+                if (!$year) {
+                    throw new AppException(
+                        "No academic year to activate the student for",
+                        422,
+                        "No Academic Year",
+                        "{$student->name}'s specialty has no academic year that is running or coming up. Create the specialty's school academic year first; the activation lasts until it ends."
+                    );
+                }
+                // Locked so the year's dates can't be edited while it is being
+                // used (the update policy then sees this activation).
+                SchoolAcademicYear::lockForUpdate()->find($year->id);
+                $yearLabel = $resolver->label($year);
+
+                $sameYear = ActivationCodeUsage::where('actorable_type', Student::class)
+                    ->where('actorable_id', $student->id)
+                    ->where('school_academic_year_id', $year->id)
+                    ->first();
+                if ($sameYear) {
+                    throw new AppException(
+                        "Student already activated for {$yearLabel}",
+                        409,
+                        "Already Activated",
+                        "{$student->name} was already activated for {$yearLabel} on {$sameYear->activated_at?->format('d M Y')}. An account is activated once per academic year."
+                    );
+                }
+
+                $activeUsage = ActivationCodeUsage::where('actorable_id', $student->id)
+                    ->where('actorable_type', Student::class)
+                    ->where('expires_at', '>', now())
+                    ->first();
+                if ($activeUsage) {
+                    throw new AppException(
+                        "Active Subscription Exists",
+                        409,
+                        "Already Subscribed",
+                        "{$student->name} already has an active subscription until {$activeUsage->expires_at?->format('d M Y')}. Only one active subscription is allowed per student."
+                    );
+                }
+
+                $code = $this->findRedeemableCode($payload['activation_code'] ?? '', $currentSchool, 'student', lock: true);
+
+                if ($code->expires_at <= now()) {
+                    throw new AppException(
+                        "Code Expired",
+                        409,
+                        "Code Expired",
+                        "The activation code '{$payload['activation_code']}' has expired. Please use a valid, non-expired code."
+                    );
+                }
+
+                $expiresAt = $resolver->expiresAt($year, $code);
+
+                $codeUsage = ActivationCodeUsage::create([
+                    'school_branch_id' => $currentSchool->id,
+                    'activation_code_id' => $code->id,
+                    'school_academic_year_id' => $year->id,
+                    'country_id' => $currentSchool->school->country_id,
+                    'activated_at' => now(),
+                    'expires_at' => $expiresAt,
+                    'actorable_id' => $student->id,
+                    'actorable_type' => Student::class,
+                ]);
+
+                // The usage row is the subscription; sub_status is the only
+                // subscription column students have.
+                $student->update(['sub_status' => 'subscribed']);
+
+                return [$student, $codeUsage, $year, $yearLabel, $expiresAt];
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            // Another request redeemed the code or activated the student a
+            // moment earlier; the unique indexes refused the duplicate.
+            throw new AppException(
+                "Activation already recorded",
+                409,
+                "Already Activated",
+                "This code or this student was just activated by another request. Refresh and check the student's status before trying again.",
+                null,
+                $e
+            );
+        }
+
+        [$student, $codeUsage, $year, $yearLabel, $expiresAt] = $result;
+
+        $student->notify(new StudentSubscribedNotification(
+            $expiresAt->toDateString()
+        ));
+
+        return [
+            'message' => "Student account activated for {$yearLabel}.",
+            'activation' => $codeUsage,
+            'student' => $student->fresh(),
+            'school_academic_year' => [
+                'id' => $year->id,
+                'name' => $yearLabel,
+                'start_date' => substr((string) $year->start_date, 0, 10),
+                'end_date' => substr((string) $year->end_date, 0, 10),
+            ],
+            'expires_at' => $expiresAt,
+        ];
+    }
+
+    /**
+     * What activating this student would do, for the activation drawer:
+     * the academic year, when the subscription would end, and why it can't
+     * be activated (if it can't).
+     */
+    public function previewStudentActivation(object $currentSchool, string $studentId): array
+    {
+        $student = Student::where('school_branch_id', $currentSchool->id)
+            ->with(['specialty.level', 'currentAvatar'])
+            ->find($studentId);
         if (!$student) {
             throw new AppException(
                 "Student Not Found",
@@ -207,56 +344,52 @@ class ActivationCodeService
             );
         }
 
-        $activeUsage = ActivationCodeUsage::where('actorable_id', $student->id)
-            ->where('actorable_type', Student::class)
-            ->where('expires_at', '>', now())
-            ->first();
+        $resolver = app(StudentActivationYear::class);
+        $year = $resolver->forStudent($student);
+        $usages = ActivationCodeUsage::where('actorable_type', Student::class)
+            ->where('actorable_id', $student->id)
+            ->with(['activationCode:id,code', 'schoolAcademicYear.systemAcademicYear'])
+            ->orderByDesc('activated_at')
+            ->get();
+        $active = $usages->first(fn ($usage) => $usage->expires_at && $usage->expires_at->isFuture());
+        $sameYear = $year ? $usages->firstWhere('school_academic_year_id', $year->id) : null;
 
-        if ($activeUsage) {
-            throw new AppException(
-                "Active Subscription Exists",
-                409,
-                "Already Subscribed",
-                "This student already has an active subscription. Only one active subscription is allowed per student."
-            );
-        }
-
-        $code = $this->findRedeemableCode($payload['activation_code'] ?? '', $currentSchool, 'student');
-
-        if ($code->expires_at <= now()) {
-            throw new AppException(
-                "Code Expired",
-                409,
-                "Code Expired",
-                "The activation code '{$payload['activation_code']}' has expired. Please use a valid, non-expired code."
-            );
-        }
-
-        $subscriptionExpiresAt = now()->addDays($code->duration);
-
-        $codeUsage = ActivationCodeUsage::create([
-            'school_branch_id' => $currentSchool->id,
-            'activation_code_id' => $code->id,
-            'country_id' => $currentSchool->school->country_id,
-            'activated_at' => now(),
-            'expires_at' => $subscriptionExpiresAt,
-            'actorable_id' => $student->id,
-            'actorable_type' => Student::class,
-        ]);
-
-        // The usage row is the subscription; sub_status is the only
-        // subscription column students have.
-        $student->update(['sub_status' => 'subscribed']);
-
-        $student->notify(new StudentSubscribedNotification(
-            $subscriptionExpiresAt->toDateString()
-        ));
+        $reason = match (true) {
+            !$year => "The student's specialty has no academic year that is running or coming up. Create the specialty's school academic year first.",
+            (bool) $sameYear => "Already activated for {$resolver->label($year)} on {$sameYear->activated_at?->format('d M Y')}.",
+            (bool) $active => "Already subscribed until {$active->expires_at?->format('d M Y')}.",
+            default => null,
+        };
 
         return [
-            'message' => 'Student account activated successfully.',
-            'activation' => $codeUsage,
-            'student' => $student->fresh(),
-            'expires_at' => $subscriptionExpiresAt,
+            'student' => [
+                'id' => $student->id,
+                'name' => $student->name,
+                'first_name' => $student->first_name,
+                'last_name' => $student->last_name,
+                'username' => $student->username,
+                'profile_picture' => $student->currentAvatar?->object_key ?? $student->profile_picture,
+                'profile_picture_url' => $student->currentAvatar?->url,
+                'specialty_name' => $student->specialty?->specialty_name,
+                'level_name' => $student->specialty?->level?->name,
+            ],
+            'school_academic_year' => $year ? [
+                'id' => $year->id,
+                'name' => $resolver->label($year),
+                'start_date' => substr((string) $year->start_date, 0, 10),
+                'end_date' => substr((string) $year->end_date, 0, 10),
+                'status' => $resolver->status($year),
+            ] : null,
+            'can_activate' => $reason === null,
+            'reason' => $reason,
+            'expires_at' => $year && $reason === null ? $resolver->expiresAt($year)->toDateTimeString() : null,
+            'history' => $usages->map(fn ($usage) => [
+                'code' => $usage->activationCode?->code,
+                'school_year' => $resolver->label($usage->schoolAcademicYear),
+                'activated_at' => $usage->activated_at?->toDateTimeString(),
+                'expires_at' => $usage->expires_at?->toDateTimeString(),
+                'status' => $usage->expires_at && $usage->expires_at->isFuture() ? 'active' : 'expired',
+            ])->values(),
         ];
     }
     public function activateTeacherAccount(array $payload, object $currentSchool)
@@ -326,10 +459,11 @@ class ActivationCodeService
      *
      * @throws AppException naming why the code cannot be used.
      */
-    private function findRedeemableCode(string $codeValue, object $currentSchool, string $accountType): ActivationCode
+    private function findRedeemableCode(string $codeValue, object $currentSchool, string $accountType, bool $lock = false): ActivationCode
     {
         $code = ActivationCode::where('school_branch_id', $currentSchool->id)
             ->where('code', trim($codeValue))
+            ->when($lock, fn ($query) => $query->lockForUpdate())
             ->with('activationCodeType:id,type')
             ->withExists('activationCodeUsage as is_used')
             ->first();
@@ -390,27 +524,53 @@ class ActivationCodeService
             ->values()
             ->all();
     }
+    /**
+     * Every student with their subscription: the academic year an activation
+     * would be (or was) for, when the current one ends, and a status read
+     * from the usages themselves, so an expired subscription shows as
+     * expired even though sub_status still says "subscribed".
+     */
     public function getStudentActivationStatuses(object $currentSchool)
     {
-        $activationStatus = Student::where("school_branch_id", $currentSchool->id)
-            ->with(['activationCode.activationCode', 'specialty.level', 'specialty.department'])
+        $resolver = app(StudentActivationYear::class);
+        $students = Student::where("school_branch_id", $currentSchool->id)
+            ->with(['activationCode.activationCode', 'activationCode.schoolAcademicYear.systemAcademicYear', 'specialty.level', 'specialty.department', 'currentAvatar'])
             ->get();
-        return $activationStatus->map(fn($student) => [
-            "id" => $student->id,
-            "name" => $student->name,
-            "first_name" => $student->first_name,
-            "last_name" => $student->last_name,
-            "username" => $student->username,
-            "profile_picture" => $student->profile_picture,
-            "department" => $student->specialty?->department?->department_name,
-            "specialty" => $student->specialty->specialty_name,
-            "level_name" => $student->specialty->level->name,
-            "level" =>   $student->specialty->level->level,
-            "sub_status" => $student->sub_status,
-            "activation_code" => $student->activationCode->first()->activationCode->code ?? null,
-            "created_at" => $student->created_at,
-            "updated_at" => $student->updated_at,
-        ]);
+        $years = SchoolAcademicYear::where('school_branch_id', $currentSchool->id)
+            ->with('systemAcademicYear')
+            ->get();
+
+        return $students->map(function (Student $student) use ($resolver, $years) {
+            $usages = $student->activationCode->sortByDesc('activated_at');
+            $latest = $usages->first();
+            $active = $usages->first(fn ($usage) => $usage->expires_at && $usage->expires_at->isFuture());
+            $year = $resolver->forStudent($student, $years);
+            $activatedForYear = $year && $usages->contains('school_academic_year_id', $year->id);
+
+            return [
+                "id" => $student->id,
+                "name" => $student->name,
+                "first_name" => $student->first_name,
+                "last_name" => $student->last_name,
+                "username" => $student->username,
+                "profile_picture" => $student->currentAvatar?->object_key ?? $student->profile_picture,
+                "profile_picture_url" => $student->currentAvatar?->url,
+                "department" => $student->specialty?->department?->department_name,
+                "specialty" => $student->specialty?->specialty_name,
+                "level_name" => $student->specialty?->level?->name,
+                "level" => $student->specialty?->level?->level,
+                "sub_status" => $active ? 'subscribed' : ($latest ? 'expired' : ($student->sub_status ?? 'pending')),
+                "activation_code" => ($active ?? $latest)?->activationCode?->code,
+                "activated_at" => ($active ?? $latest)?->activated_at?->toDateTimeString(),
+                "expires_at" => ($active ?? $latest)?->expires_at?->toDateTimeString(),
+                "subscribed_school_year" => $resolver->label(($active ?? $latest)?->schoolAcademicYear),
+                "school_year" => $resolver->label($year),
+                "school_year_end" => $year ? substr((string) $year->end_date, 0, 10) : null,
+                "can_activate" => $year !== null && !$active && !$activatedForYear,
+                "created_at" => $student->created_at,
+                "updated_at" => $student->updated_at,
+            ];
+        });
     }
     public function getStudentSubscriptionDetail(object $currentSchool, string $studentId)
     {

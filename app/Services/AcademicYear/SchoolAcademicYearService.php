@@ -173,6 +173,16 @@ class SchoolAcademicYearService
             );
         }
 
+        $activated = $academicYear->activationUsages()->count();
+        if ($activated > 0) {
+            throw new AppException(
+                'Academic year deletion forbidden',
+                409,
+                'Academic Year Locked',
+                "{$activated} student " . ($activated === 1 ? 'account was' : 'accounts were') . ' activated for this academic year, so it cannot be deleted.'
+            );
+        }
+
         $academicYear->delete();
 
         return true;

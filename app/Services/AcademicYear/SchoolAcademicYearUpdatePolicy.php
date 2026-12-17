@@ -5,6 +5,7 @@ namespace App\Services\AcademicYear;
 use App\Exceptions\AppException;
 use App\Models\AcademicYear\SchoolAcademicYear;
 use App\Models\AcademicYear\SystemAcademicYear;
+use App\Models\ActivationCodeUsage;
 use App\Models\Exam\Exam;
 use App\Models\FeeSchedule;
 use App\Models\FeeScheduleSlot;
@@ -22,8 +23,9 @@ use Carbon\Carbon;
  * update endpoint enforces it and the update drawer shows it, so both always
  * agree.
  *
- * - An academic year that has ended, or whose students are being or have
- *   been promoted, is read-only.
+ * - An academic year that has ended, whose students are being or have been
+ *   promoted, or that student accounts were activated for, is read-only:
+ *   activations last until the year ends, so its dates are locked.
  * - Its specialty never changes: semesters, exams, the fee schedule and
  *   tuition records belong to it. Delete the year (possible until it starts)
  *   and create one for the right specialty instead.
@@ -181,6 +183,11 @@ class SchoolAcademicYearUpdatePolicy
         if ($context['promotion_started']) {
             $reasons[] = 'Students are being or have been promoted out of this academic year, so it can no longer change.';
         }
+        if ($context['counts']['activated_accounts'] > 0) {
+            $activated = $context['counts']['activated_accounts'];
+            $reasons[] = $this->plural($activated, 'student account') . ($activated === 1 ? ' was' : ' were')
+                . ' activated for this academic year. Activations last until the year ends, so its dates are locked.';
+        }
         return $reasons;
     }
 
@@ -288,6 +295,7 @@ class SchoolAcademicYearUpdatePolicy
                 'tuition_fees' => $tuitionIds->count(),
                 'paid_tuition_fees' => TuitionFeeTransactions::whereIn('tuition_id', $tuitionIds)->distinct()->count('tuition_id'),
                 'students' => Student::where('school_academic_year_id', $year->id)->count(),
+                'activated_accounts' => ActivationCodeUsage::where('school_academic_year_id', $year->id)->count(),
             ],
             'earliest_dependent' => $starts->sortBy('date')->first(),
             'latest_dependent' => $ends->sortByDesc('date')->first(),
