@@ -3,6 +3,9 @@
 namespace App\Services\SemesterTimetable;
 
 use App\Exceptions\AppException;
+use App\Models\SemesterTimetable\SemesterTimetable;
+use App\Models\SemesterTimetable\SemesterTimetableDiagnostic;
+use App\Models\SemesterTimetable\SemesterTimetableError;
 use App\Models\SemesterTimetable\SemesterTimetableVersion;
 use Carbon\Carbon;
 
@@ -14,6 +17,7 @@ class SemesterTimetableVersionService
     {
         $versions = SemesterTimetableVersion::where("school_branch_id", $currentSchool->id)
             ->where("school_semester_id", $schoolSemesterId)
+            ->withExists('timeTableSlot as is_active')
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -26,6 +30,8 @@ class SemesterTimetableVersionService
                 'label' => $version->label,
                 'scheduler_status' => $version->scheduler_status,
                 'is_latest' => $version->id === $latestId,
+                // The published timetable: its slots are what students see.
+                'is_active' => (bool) $version->is_active,
                 ...$this->constraintSummary($version),
                 'created_at' => $version->created_at,
                 'updated_at' => $version->updated_at,
@@ -115,11 +121,16 @@ class SemesterTimetableVersionService
         return $version;
     }
 
+    /**
+     * Deletes a version with its slots, settings and generation results. The
+     * active (published) version and one still generating are kept: deleting
+     * them would take the timetable from students or orphan a running job.
+     */
     public function deleteVersion(object $currentSchool, string $versionId)
     {
         $version = SemesterTimetableVersion::where("school_branch_id", $currentSchool->id)
-            ->where("id", $versionId)
-            ->first();
+            ->withExists('timeTableSlot as is_active')
+            ->find($versionId);
         if (!$version) {
             throw new AppException(
                 "Timetable Version Not Found",
@@ -128,9 +139,39 @@ class SemesterTimetableVersionService
                 "The Timetable Version Your Trying to delete was not found please ensure that it has not been deleted and try again"
             );
         }
+        if ($version->scheduler_status === SemesterTimetableVersion::STATUS_GENERATING) {
+            throw new AppException(
+                "Timetable Version Is Generating",
+                409,
+                "Version Is Still Generating",
+                "{$version->label} is still being generated. Wait for generation to finish, then delete it."
+            );
+        }
+        if ($version->is_active) {
+            throw new AppException(
+                "Active Timetable Version Can't Be Deleted",
+                409,
+                "Version Is Active",
+                "{$version->label} is the timetable students and teachers see. Activate another version first, then delete this one."
+            );
+        }
 
         $version->delete();
-        return $version;
+        $this->purgeGenerationResults($version->id);
+
+        return $version->only(['id', 'label', 'version_number']);
+    }
+
+    /** Generation results are kept in MongoDB; a failure there doesn't undo the delete. */
+    protected function purgeGenerationResults(string $versionId): void
+    {
+        foreach ([SemesterTimetable::class, SemesterTimetableError::class, SemesterTimetableDiagnostic::class] as $model) {
+            try {
+                $model::forVersion($versionId)->delete();
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
     }
 
     public function getTimetableSlotsVersionId(string $versionId, object $currentSchool)
