@@ -18,7 +18,8 @@ use Illuminate\Support\Str;
  *
  * Specialty, batch, guardian, relationship and source are given by name; the
  * guardian may also be given by phone number. Import guardians and batches
- * first.
+ * first. The matricule and the source are optional; a matricule is
+ * upper-cased and must be free at the school.
  */
 class StudentImportJob extends BaseImportJob
 {
@@ -43,7 +44,6 @@ class StudentImportJob extends BaseImportJob
             'batch' => 'Student Batch',
             'guardian' => 'Guardian',
             'relationship' => 'Relationship',
-            'student_source' => 'Student Source',
         ];
     }
 
@@ -61,6 +61,7 @@ class StudentImportJob extends BaseImportJob
             'guardian_id' => ['required'],
             'relationship_id' => ['required'],
             'student_source_id' => ['nullable'],
+            'matricule' => ['nullable', 'string', 'max:50', 'regex:/^[A-Z0-9\/_-]+$/'],
         ];
     }
 
@@ -76,6 +77,14 @@ class StudentImportJob extends BaseImportJob
             'guardian_id' => 'guardian',
             'relationship_id' => 'relationship',
             'student_source_id' => 'student source',
+            'matricule' => 'matricule',
+        ];
+    }
+
+    protected function messages(): array
+    {
+        return [
+            'matricule.regex' => 'Matricule may only use letters, numbers, /, - and _.',
         ];
     }
 
@@ -137,6 +146,7 @@ class StudentImportJob extends BaseImportJob
             'guardian_id' => $guardian?->id,
             'relationship_id' => $relationship?->id,
             'student_source_id' => $source?->id,
+            'matricule' => CreateStudentService::normalizeMatricule(isset($row['matricule']) ? (string) $row['matricule'] : null),
             'payment_format' => $this->paymentFormat($row['fee_payment_format'] ?? null),
         ];
     }
@@ -165,6 +175,10 @@ class StudentImportJob extends BaseImportJob
                 'full_names',
                 $row['name']
             );
+        }
+
+        if ($row['matricule'] && (clone $students)->where('matricule', $row['matricule'])->exists()) {
+            throw ImportRowException::alreadyExists('Another student at this school already has this matricule.', 'matricule', $row['matricule']);
         }
 
         // Phone numbers are unique across all students.
