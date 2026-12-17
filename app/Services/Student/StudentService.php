@@ -47,6 +47,14 @@ class StudentService
         }
 
         $filteredData = array_filter($data);
+        if (array_key_exists('matricule', $data)) {
+            // An empty matricule clears it; a new one must be free.
+            $matricule = \App\Services\Auth\Student\CreateStudentService::normalizeMatricule($data['matricule']);
+            if ($matricule !== null) {
+                \App\Services\Auth\Student\CreateStudentService::assertMatriculeFree($matricule, $currentSchool->id, $studentExists->id);
+            }
+            $filteredData['matricule'] = $matricule;
+        }
         $oldName = AdminActivity::personName($studentExists);
         $studentExists->update($filteredData);
         AdminActivityNotifier::notify(StudentActivity::updated($studentExists->id, AdminActivity::personName($studentExists), array_keys($filteredData), $oldName), $currentSchool, $authAdmin);

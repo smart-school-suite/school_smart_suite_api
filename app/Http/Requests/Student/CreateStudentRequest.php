@@ -20,7 +20,7 @@ class CreateStudentRequest extends FormRequest
     public function rules()
     {
         return [
-            'name' => 'required|string',
+            'name' => 'sometimes|nullable|string|max:150',
             'first_name' => 'required|string',
             'last_name' => 'required|string',
             'email' => 'required|email',
@@ -28,7 +28,8 @@ class CreateStudentRequest extends FormRequest
             'guardian_id' => 'required|string|exists:parents,id',
             'student_batch_id' => 'required|string|exists:student_batches,id',
             'relationship_id' => 'required|string|exists:stu_par_relationships,id',
-            'student_source_id' => 'required|string|exists:student_sources,id',
+            'student_source_id' => 'sometimes|nullable|string|exists:student_sources,id',
+            'matricule' => 'sometimes|nullable|string|max:50',
             'gender_id' => 'required|string|exists:genders,id',
         ];
     }

@@ -33,7 +33,8 @@ class UpdateStudentRequest extends FormRequest
             'student_batch_id' => 'sometimes|nullable|string|exists:student_batches,id',
             'relationship_id' => 'sometimes|nullable|string|exists:stu_par_relationships,id',
             'student_source_id' => 'sometimes|nullable|string|exists:student_sources,id',
-            'gender_id' => 'sometimes|nullable|string|exists:genders,id'
+            'gender_id' => 'sometimes|nullable|string|exists:genders,id',
+            'matricule' => 'sometimes|nullable|string|max:50'
         ];
     }
 }
