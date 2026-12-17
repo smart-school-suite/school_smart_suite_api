@@ -12,6 +12,7 @@ use App\Models\Qualification;
 use App\Models\SchoolBranchSetting;
 use App\Models\Specialty;
 use App\Models\Teacher;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -330,6 +331,130 @@ class ImportLookups
         }
 
         return $byName->first();
+    }
+
+    /**
+     * A student of the branch by username, email or, when only one has it,
+     * full name.
+     */
+    public function student(?string $value, string $field = 'student'): ?object
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        $students = $this->remember('students', fn() => DB::table('students')
+            ->where('school_branch_id', $this->schoolBranchId)
+            ->get(['id', 'name', 'username', 'email', 'specialty_id']));
+        $key = self::key($value);
+
+        $match = $students->first(fn($row) => self::key($row->username) === $key)
+            ?? $students->first(fn($row) => self::key($row->email) === $key);
+        if ($match) {
+            return $match;
+        }
+
+        $byName = $students->filter(fn($row) => self::key($row->name) === $key);
+        if ($byName->count() > 1) {
+            throw ImportRowException::invalid(
+                'Several students have this name. Use the student\'s username or email instead.',
+                $field,
+                $value
+            );
+        }
+
+        return $byName->first();
+    }
+
+    /** An additional fee category of the branch by title. */
+    public function additionalFeeCategory(?string $value): ?object
+    {
+        return $this->reference('additional_fee_categories', ['title'], $value, branchScoped: true);
+    }
+
+    /**
+     * A date typed in a spreadsheet as YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY,
+     * "15 Jan 2027" or an Excel serial number -> YYYY-MM-DD.
+     *
+     * @throws ImportRowException when it is not a date.
+     */
+    public static function date(?string $value, string $field = 'date'): ?string
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        $value = trim($value);
+
+        if (preg_match('/^\d{5}$/', $value)) {
+            // Excel stores dates as days since 1899-12-30.
+            return Carbon::create(1899, 12, 30)->addDays((int) $value)->toDateString();
+        }
+
+        foreach (['Y-m-d', 'd/m/Y', 'd-m-Y', 'd.m.Y', 'Y/m/d', 'j M Y', 'j F Y', 'M j, Y', 'F j, Y'] as $format) {
+            $date = \DateTime::createFromFormat("!{$format}", $value);
+            $errors = \DateTime::getLastErrors();
+            if ($date && (!$errors || ($errors['warning_count'] === 0 && $errors['error_count'] === 0))) {
+                return $date->format('Y-m-d');
+            }
+        }
+
+        throw ImportRowException::invalid('Not a date. Write it as YYYY-MM-DD, for example 2027-01-31.', $field, $value);
+    }
+
+    /**
+     * A money amount: "15000", "15,000", "15 000 XAF", "15000.50" -> "15000.50".
+     *
+     * @throws ImportRowException when it is not a number.
+     */
+    public static function amount(?string $value, string $field = 'amount'): ?string
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        $clean = preg_replace('/[^\d.,-]/', '', $value);
+        // "15,000.50" or "15,000": commas group thousands. "15,5": a decimal comma.
+        if (preg_match('/^-?\d{1,3}(,\d{3})+(\.\d+)?$/', $clean)) {
+            $clean = str_replace(',', '', $clean);
+        } elseif (preg_match('/^-?\d+,\d{1,2}$/', $clean)) {
+            $clean = str_replace(',', '.', $clean);
+        }
+
+        if (!is_numeric($clean)) {
+            throw ImportRowException::invalid('Not an amount. Write a number such as 15000 or 15000.50.', $field, $value);
+        }
+
+        return number_format((float) $clean, 2, '.', '');
+    }
+
+    /**
+     * "Cash", "cash payment", "Bank Transfer", "card" -> the stored value.
+     *
+     * @throws ImportRowException when it is not a payment method.
+     */
+    public static function paymentMethod(?string $value, string $field = 'payment_method'): ?string
+    {
+        if ($value === null || trim($value) === '') {
+            return null;
+        }
+
+        $methods = [
+            'cash' => ['cash', 'cash payment', 'money'],
+            'cheque' => ['cheque', 'check'],
+            'credit_card' => ['credit card', 'credit_card', 'credit', 'card'],
+            'debit_card' => ['debit card', 'debit_card', 'debit'],
+            'bank_transfer' => ['bank transfer', 'bank_transfer', 'transfer', 'bank', 'bank deposit', 'deposit'],
+        ];
+        $key = self::key(str_replace(['-', '_'], ' ', $value));
+
+        foreach ($methods as $method => $aliases) {
+            if (in_array($key, array_map(fn($alias) => str_replace('_', ' ', $alias), $aliases), true)) {
+                return $method;
+            }
+        }
+
+        throw ImportRowException::invalid('Payment method must be cash, cheque, credit card, debit card or bank transfer.', $field, $value);
     }
 
     /** Forget a cached list after rows changed it (e.g. a teacher was created). */

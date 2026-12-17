@@ -25,6 +25,12 @@ Route::delete('/{feeId}', [AdditionalFeeController::class, 'deleteStudentAdditio
 Route::post('/bulk-delete', [AdditionalFeeController::class, 'bulkDeleteStudentAdditionalFees'])
     ->name('student-additional-fees.bulk-delete');
 
+Route::post('/import', [AdditionalFeeController::class, 'importAdditionalFees'])
+    ->name('student-additional-fees.import');
+
+Route::post('/import-payments', [AdditionalFeeController::class, 'importAdditionalFeePayments'])
+    ->name('student-additional-fees.import-payments');
+
 Route::post('/bulk-bill', [AdditionalFeeController::class, 'bulkBillStudents'])
     ->name('student-additional-fees.bulk-bill');
 

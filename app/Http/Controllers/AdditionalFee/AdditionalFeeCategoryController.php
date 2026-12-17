@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\AdditionalFee;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\AdditionalFee\AdditionalFeeCategoryImportJob;
+use App\Http\Requests\AdditionalFeeCategory\ImportAdditionalFeeCategoryRequest;
+use App\Services\Import\ImportJobDispatcher;
 use App\Http\Requests\AdditionalFeeCategory\CreateAdditionalFeeCategoryRequest;
 use App\Http\Requests\AdditionalFeeCategory\UpdateAdditionalFeeCategoryRequest;
 use App\Services\AdditionalFee\AdditionalFeeCategoryService;
@@ -43,6 +46,19 @@ class AdditionalFeeCategoryController extends Controller
         $getAdditionalFeeCategory = $this->additionalFeeCategoryService->getAdditionalFeeCategory($currentSchool);
         return ApiResponseService::success("Additional Fee Category Fetched Succesfully", $getAdditionalFeeCategory, null, 200);
     }
+    public function importAdditionalFeeCategories(ImportAdditionalFeeCategoryRequest $request)
+    {
+        $job = app(ImportJobDispatcher::class)->dispatch(
+            AdditionalFeeCategoryImportJob::class,
+            $request->file('file'),
+            $request->mapping(),
+            $request->attributes->get('currentSchool'),
+            $this->resolveUser()
+        );
+
+        return ApiResponseService::success('Additional fee category import started', $job, null, 202);
+    }
+
     protected function resolveUser()
     {
         foreach (['student', 'teacher', 'schooladmin'] as $guard) {

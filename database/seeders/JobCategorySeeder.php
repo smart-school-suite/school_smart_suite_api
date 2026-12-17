@@ -19,6 +19,7 @@ class JobCategorySeeder extends Seeder
             ["name" => "Parent", "description" => "Manage parents and guardians of students", "status" => "active"],
             ["name" => "Student Batch", "description" => "Manage student batches", "status" => "active"],
             ["name" => "Grade Scale", "description" => "Manage grading scales and score ranges", "status" => "active"],
+            ["name" => "Additional Fee", "description" => "Manage additional fees, their categories and payments", "status" => "active"],
             ["name" => "Specialty", "description" => "Handle specialized programs, electives, and subject-specific offerings", "status" => "active"],
             ["name" => "Attendance", "description" => "Track student attendance, generate reports, and manage absence records", "status" => "active"],
             ["name" => "Examination", "description" => "Manage exam schedules, grading, results processing, and academic performance", "status" => "active"],
