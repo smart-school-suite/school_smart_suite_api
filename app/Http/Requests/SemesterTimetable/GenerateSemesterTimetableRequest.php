@@ -11,6 +11,9 @@ class GenerateSemesterTimetableRequest extends FormRequest
         return [
             "school_semester_id" => "required|string|exists:school_semesters,id",
             'version_id' => 'sometimes|nullable|string|exists:timetable_versions,id',
+            // The client's settings snapshot, stored on the version as the
+            // settings this timetable was generated with. Not sent to the engine.
+            'constraint_snapshot' => 'sometimes|nullable|array',
 
             //break period validation
             "break_period" => ["nullable", "sometimes", "array"],
