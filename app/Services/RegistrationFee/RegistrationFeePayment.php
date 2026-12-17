@@ -2,113 +2,157 @@
 
 namespace App\Services\RegistrationFee;
 
+use App\Exceptions\AppException;
+use App\Jobs\StatisticalJobs\FinancialJobs\RegistrationFeeStatJob;
+use App\Models\RegistrationFee;
+use App\Models\RegistrationFeeTransactions;
 use App\Services\Notification\StudentNotifier;
 use Illuminate\Support\Facades\DB;
-use App\Models\RegistrationFeeTransactions;
 use Illuminate\Support\Str;
-use App\Models\RegistrationFee;
-use Exception;
-use App\Services\ApiResponseService;
 
+/**
+ * Registration fee payments. A fee can be paid in parts: what was paid is
+ * the sum of its transactions and the status follows it (not paid,
+ * partially_paid, paid). A payment above the balance is refused.
+ *
+ * Every write runs in one database transaction, and refusals are
+ * AppExceptions the app shows as they are (nothing half-written).
+ */
 class RegistrationFeePayment
 {
     public function payRegistrationFees(array $data, object $currentSchool, object $authAdmin)
     {
-        DB::beginTransaction();
-        try {
-            $registrationFeeData = [];
-            $registrationFee = RegistrationFee::with(['student', 'specialty'])
-                ->where("school_branch_id", $currentSchool->id)
-                ->find($data['registration_fee_id']);
-            if (!$registrationFee) {
-                return ApiResponseService::error("Student Registration Fee Appears To Be Deleted", null, 404);
-            }
-            if ($registrationFee->status === 'paid') {
-                return ApiResponseService::error("Registration Fee Already Completed", null, 409);
-            }
+        $transaction = DB::transaction(function () use ($data, $currentSchool) {
+            $fee = $this->findFee($data['registration_fee_id'], $currentSchool);
+            return $this->recordPayment($fee, $data['amount'], $data['payment_method'], $currentSchool);
+        });
 
-            if ($registrationFee->amount < $data['amount']) {
-                return ApiResponseService::error("Amount Paid : {$data['amount']} is Greater than the registration fee: {$registrationFee->amount}.");
-            }
+        $this->afterPayment($transaction, $currentSchool);
 
-            $transactionId = substr(str_replace('-', '', Str::uuid()->toString()), 0, 10);
-            $feePaymentId = Str::uuid();
-            $transaction = RegistrationFeeTransactions::create([
-                'id' => $feePaymentId,
-                'transaction_id' => $transactionId,
-                'amount' => $data['amount'],
-                'payment_method' => $data['payment_method'],
-                'registrationfee_id' => $data['registration_fee_id'],
-                'school_branch_id' => $currentSchool->id,
-            ]);
-
-            $registrationFee->status = 'paid';
-            $registrationFee->save();
-            $registrationFeeData[] = [
-                'student' => $registrationFee->student,
-                'amount' => $data['amount'],
-            ];
-            app(StudentNotifier::class)->registrationFeePaymentReceived($transaction);
-            DB::commit();
-            // SendAdminRegistrationFeePaidNotificationJob::dispatch(
-            //     $registrationFeeData,
-            //     $currentSchool->id
-            // );
-            return $transaction;
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw $e;
-        }
+        return $transaction;
     }
-    public function bulkPayRegistrationFee(array $feeDataArray, object $currentSchool, object  $authAdmin)
+
+    public function bulkPayRegistrationFee(array $feeDataArray, object $currentSchool, object $authAdmin)
     {
-        try {
-            DB::beginTransaction();
-            $registrationFeeData = [];
-            $studentIds = [];
-            foreach ($feeDataArray as $feeData) {
-                $registrationFee = RegistrationFee::where("school_branch_id", $currentSchool->id)
-                    ->with(['student'])
-                    ->find($feeData['registration_fee_id']);
-                if (!$registrationFee) {
-                    return ApiResponseService::error("Student Registration Fee Appears To Be Deleted", null, 404);
+        // Rows for the same fee add up, so each fee is checked once, on its total.
+        $byFee = collect($feeDataArray)->groupBy('registration_fee_id');
+
+        $transactions = DB::transaction(function () use ($byFee, $currentSchool) {
+            $problems = [];
+            $fees = [];
+
+            foreach ($byFee as $feeId => $rows) {
+                $fee = RegistrationFee::where('school_branch_id', $currentSchool->id)
+                    ->with('student')
+                    ->lockForUpdate()
+                    ->find($feeId);
+
+                if (!$fee) {
+                    $problems[] = 'A selected registration fee was not found (it may have been deleted).';
+                    continue;
                 }
-                if ($registrationFee->status === 'paid') {
-                    return ApiResponseService::error("Registration Fee Already Completed", null, 409);
+
+                $total = $rows->sum(fn ($row) => (float) $row['amount']);
+                $balance = $fee->balance();
+                $name = $fee->student?->name ?? 'A student';
+
+                if ($balance <= 0) {
+                    $problems[] = "{$name}'s registration fee is already paid.";
+                } elseif (RegistrationFee::cents($total) > RegistrationFee::cents($balance)) {
+                    $problems[] = "{$name}: {$total} is more than the {$balance} still owed.";
                 }
 
-                if ($registrationFee->amount < $feeData['amount']) {
-                    return ApiResponseService::error("Amount Paid : {$feeData['amount']} is Greater than the registration fee: {$registrationFee->amount}.");
-                }
-
-                $transactionId = substr(str_replace('-', '', Str::uuid()->toString()), 0, 10);
-
-                $transaction = RegistrationFeeTransactions::create([
-                    'transaction_id' => $transactionId,
-                    'amount' => $feeData['amount'],
-                    'payment_method' => $feeData['payment_method'],
-                    'registrationfee_id' => $feeData['registration_fee_id'],
-                    'school_branch_id' => $currentSchool->id,
-                ]);
-
-                $registrationFee->status = 'paid';
-                $registrationFee->save();
-                $registrationFeeData[] = [
-                    'student' => $registrationFee->student,
-                    'amount' => $feeData['amount'],
-                ];
-                $studentIds[] =  $registrationFee->student_id;
-                app(StudentNotifier::class)->registrationFeePaymentReceived($transaction);
+                $fees[$feeId] = $fee;
             }
-            DB::commit();
-            // SendAdminRegistrationFeePaidNotificationJob::dispatch(
-            //     $registrationFeeData,
-            //     $currentSchool->id
-            // );
-            return true;
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw $e;
+
+            if ($problems !== []) {
+                throw new AppException(
+                    'Bulk registration fee payment refused: ' . implode(' ', $problems),
+                    400,
+                    'Some Fees Cannot Take These Payments',
+                    'Nothing was paid. ' . implode(' ', $problems),
+                    null
+                );
+            }
+
+            $created = [];
+            foreach ($byFee as $feeId => $rows) {
+                foreach ($rows as $row) {
+                    $created[] = $this->recordPayment($fees[$feeId], $row['amount'], $row['payment_method'], $currentSchool);
+                }
+            }
+
+            return $created;
+        });
+
+        foreach ($transactions as $transaction) {
+            $this->afterPayment($transaction, $currentSchool);
         }
+
+        return RegistrationFee::whereIn('id', $byFee->keys())->get();
+    }
+
+    private function findFee(string $feeId, object $currentSchool): RegistrationFee
+    {
+        $fee = RegistrationFee::where('school_branch_id', $currentSchool->id)
+            ->with('student')
+            ->lockForUpdate()
+            ->find($feeId);
+
+        if (!$fee) {
+            throw new AppException(
+                "Registration fee '{$feeId}' not found for school branch '{$currentSchool->id}'.",
+                404,
+                'Registration Fee Not Found',
+                'The registration fee you are paying for could not be found. It may have been deleted.',
+                null
+            );
+        }
+
+        return $fee;
+    }
+
+    private function recordPayment(RegistrationFee $fee, $amount, string $method, object $currentSchool): RegistrationFeeTransactions
+    {
+        $balance = $fee->balance();
+
+        if ($balance <= 0) {
+            throw new AppException(
+                "Registration fee '{$fee->id}' is already paid.",
+                409,
+                'Registration Fee Already Paid',
+                'This registration fee is already fully paid and cannot take another payment.',
+                null
+            );
+        }
+
+        if (RegistrationFee::cents($amount) > RegistrationFee::cents($balance)) {
+            throw new AppException(
+                "Payment {$amount} exceeds the balance {$balance} of registration fee '{$fee->id}'.",
+                400,
+                'Overpayment Not Allowed',
+                "The amount is more than what is still owed on this registration fee ({$balance}). Enter at most the balance.",
+                null
+            );
+        }
+
+        $transaction = RegistrationFeeTransactions::create([
+            'id' => (string) Str::uuid(),
+            'transaction_id' => 'TXN-' . strtoupper(Str::random(10)),
+            'amount' => $amount,
+            'payment_method' => $method,
+            'registrationfee_id' => $fee->id,
+            'school_branch_id' => $currentSchool->id,
+        ]);
+
+        $fee->syncPaymentStatus();
+
+        return $transaction;
+    }
+
+    private function afterPayment(RegistrationFeeTransactions $transaction, object $currentSchool): void
+    {
+        RegistrationFeeStatJob::dispatch($transaction->id, $currentSchool->id);
+        app(StudentNotifier::class)->registrationFeePaymentReceived($transaction);
     }
 }

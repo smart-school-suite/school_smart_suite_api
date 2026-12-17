@@ -142,4 +142,31 @@ class AdditionalFeeCategoryService
 
         return $additionalFeeCategory;
     }
+
+    /**
+     * Activate or deactivate categories. An inactive category keeps its fees
+     * and payments; it just cannot be used to bill students until it is
+     * active again. Nothing changes unless every id belongs to the branch.
+     */
+    public function setCategoryStatus(array $categoryIds, string $status, $currentSchool)
+    {
+        $ids = collect($categoryIds)->filter()->unique()->values();
+        $categories = AdditionalFeesCategory::where("school_branch_id", $currentSchool->id)
+            ->whereIn('id', $ids)
+            ->get();
+
+        if ($ids->isEmpty() || $categories->count() !== $ids->count()) {
+            throw new AppException(
+                "Some additional fee categories were not found for school branch '{$currentSchool->id}'.",
+                404,
+                "Category Not Found",
+                "Some of the selected categories could not be found. Refresh the list and try again; nothing was changed.",
+                null
+            );
+        }
+
+        AdditionalFeesCategory::whereIn('id', $categories->pluck('id'))->update(['status' => $status]);
+
+        return AdditionalFeesCategory::whereIn('id', $categories->pluck('id'))->get();
+    }
 }

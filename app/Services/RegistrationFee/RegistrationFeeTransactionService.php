@@ -2,156 +2,137 @@
 
 namespace App\Services\RegistrationFee;
 
+use App\Exceptions\AppException;
+use App\Models\RegistrationFeeTransactions;
 use App\Services\Notification\StudentNotifier;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Database\QueryException;
-use App\Models\RegistrationFeeTransactions;
-use App\Models\RegistrationFee;
-use Exception;
-use App\Exceptions\AppException;
+use Throwable;
 
+/**
+ * Registration fee transactions. Reversing and deleting both remove the
+ * payment and recompute the fee's status from what is left; reversing also
+ * tells the student. Bulk operations change nothing unless every selected
+ * transaction is found.
+ */
 class RegistrationFeeTransactionService
 {
-    public function bulkDeleteRegistrationFeeTransactions(array $transactionIds, object $currentSchool, object $authAdmin)
-    {
-        $result = [];
-        $studentIds = [];
-        try {
-            DB::beginTransaction();
-            foreach ($transactionIds as $transactionId) {
-                $transaction = RegistrationFeeTransactions::where('school_branch_id', $currentSchool->id)
-                    ->with(['registrationFee.specialty'])
-                    ->findOrFail($transactionId['transaction_id']);
-                $transaction->delete();
-                $result[] = $transaction;
-                $studentIds[] = $transaction->registrationFee->student_id;
-            }
-            DB::commit();
-            return $result;
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw $e;
-        }
-    }
-    public function reverseRegistrationFeePaymentTransaction(string $transactionId, object $currentSchool, object $authAdmin)
-    {
-        try {
-            DB::beginTransaction();
-            $transaction = RegistrationFeeTransactions::where('school_branch_id', $currentSchool->id)
-                ->with(['registrationFee.specialty'])
-                ->find($transactionId);
-
-            if (!$transaction) {
-                throw new Exception("Transaction  record not found", 404);
-            }
-            $registrationFees = RegistrationFee::where("school_branch_id", $currentSchool->id)
-                ->where("student_id", $transaction->registrationFee->student_id)
-                ->where("level_id", $transaction->registrationFee->level_id)
-                ->where("specialty_id", $transaction->registrationFee->specialty_id)
-                ->where("id", $transaction->registrationfee_id)
-                ->first();
-
-            if (!$registrationFees) {
-                throw new Exception("Registration fees record not found", 404);
-            }
-            $registrationFees->status = 'not paid';
-            $registrationFees->save();
-            $transaction->delete();
-            app(StudentNotifier::class)->registrationFeePaymentReversed($transaction);
-            DB::commit();
-            return $transaction;
-        } catch (QueryException $e) {
-            DB::rollBack();
-            throw new Exception('Database error: ' . $e->getMessage(), 500);
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw $e;
-        }
-    }
     public function getRegistrationFeeTransactions(object $currentSchool)
     {
         try {
-            $transactions = RegistrationFeeTransactions::where("school_branch_id", $currentSchool->id)
-                ->with(['registrationFee.student', 'registrationFee.specialty.level'])
+            return RegistrationFeeTransactions::where('school_branch_id', $currentSchool->id)
+                ->with([
+                    'registrationFee' => fn ($query) => $query->withSum('registrationFeeTransactions as amount_paid_sum', 'amount'),
+                    'registrationFee.student.currentAvatar',
+                    'registrationFee.specialty.level',
+                    'registrationFee.schoolAcademicYear.systemAcademicYear',
+                ])
+                ->latest()
                 ->get();
+        } catch (Throwable $e) {
+            throw AppException::unexpected('load the registration fee transactions', $e);
+        }
+    }
 
-            if ($transactions->isEmpty()) {
-                throw new AppException(
-                    "No registration fee transactions were found for this school branch.",
-                    404,
-                    "No Transactions Found",
-                    "There are no registration fee transaction records available in the system for your school branch.",
-                    null
-                );
+    public function getRegistrationFeeTransactionDetails($currentSchool, $transactionId)
+    {
+        return RegistrationFeeTransactions::where('school_branch_id', $currentSchool->id)
+            ->with(['registrationFee.student', 'registrationFee.specialty.level', 'registrationFee.schoolAcademicYear.systemAcademicYear'])
+            ->find($transactionId);
+    }
+
+    /** Delete a payment record. The fee's status is recomputed without it. */
+    public function deleteRegistrationFeeTransaction($currentSchool, $transactionId, $authAdmin)
+    {
+        return DB::transaction(function () use ($currentSchool, $transactionId) {
+            $transaction = $this->findTransaction($transactionId, $currentSchool);
+            $transaction->delete();
+            $transaction->registrationFee?->syncPaymentStatus();
+            return true;
+        });
+    }
+
+    /** Undo a payment: the transaction is removed and the student told. */
+    public function reverseRegistrationFeePaymentTransaction(string $transactionId, object $currentSchool, object $authAdmin)
+    {
+        $transaction = DB::transaction(function () use ($transactionId, $currentSchool) {
+            $transaction = $this->findTransaction($transactionId, $currentSchool);
+            $transaction->delete();
+            $transaction->registrationFee?->syncPaymentStatus();
+            return $transaction;
+        });
+
+        app(StudentNotifier::class)->registrationFeePaymentReversed($transaction);
+
+        return $transaction;
+    }
+
+    public function bulkDeleteRegistrationFeeTransactions(array $transactionIds, object $currentSchool, object $authAdmin)
+    {
+        return DB::transaction(function () use ($transactionIds, $currentSchool) {
+            $transactions = $this->findTransactions($transactionIds, $currentSchool);
+            foreach ($transactions as $transaction) {
+                $transaction->delete();
             }
+            $transactions->pluck('registrationFee')->filter()->unique('id')->each->syncPaymentStatus();
+            return $transactions->values()->all();
+        });
+    }
 
+    public function bulkReverseRegistrationFeeTransaction($transactionIds, $currentSchool, $authAdmin)
+    {
+        $transactions = DB::transaction(function () use ($transactionIds, $currentSchool) {
+            $transactions = $this->findTransactions($transactionIds, $currentSchool);
+            foreach ($transactions as $transaction) {
+                $transaction->delete();
+            }
+            $transactions->pluck('registrationFee')->filter()->unique('id')->each->syncPaymentStatus();
             return $transactions;
-        } catch (AppException $e) {
-            throw $e;
-        } catch (Exception $e) {
+        });
+
+        foreach ($transactions as $transaction) {
+            app(StudentNotifier::class)->registrationFeePaymentReversed($transaction);
+        }
+
+        return $transactions->values()->all();
+    }
+
+    private function findTransaction(string $transactionId, object $currentSchool): RegistrationFeeTransactions
+    {
+        $transaction = RegistrationFeeTransactions::where('school_branch_id', $currentSchool->id)
+            ->with('registrationFee')
+            ->find($transactionId);
+
+        if (!$transaction) {
             throw new AppException(
-                "An unexpected error occurred while retrieving registration fee transactions.",
-                500,
-                "Internal Server Error",
-                "A server-side issue prevented the list of transactions from being retrieved successfully.",
+                "Registration fee transaction '{$transactionId}' not found for school branch '{$currentSchool->id}'.",
+                404,
+                'Transaction Not Found',
+                'The payment could not be found. It may already have been reversed or deleted.',
                 null
             );
         }
-    }
-    public function getRegistrationFeeTransactionDetails($currentSchool, $transactionId)
-    {
-        $transactionDetails = RegistrationFeeTransactions::where("school_branch_id", $currentSchool->id)
-            ->with(['registrationFee.student', 'registrationFee.level', 'registrationFee.specialty'])
-            ->find($transactionId);
-        return $transactionDetails;
-    }
-    public function deleteRegistrationFeeTransaction($currentSchool, $transactionId, $authAdmin)
-    {
-        $transaction = RegistrationFeeTransactions::where("school_branch_id", $currentSchool->id)
-            ->with(['registrationFee'])
-            ->findorFail($transactionId);
-        $transaction->delete();
 
-        return true;
+        return $transaction;
     }
-    public function bulkReverseRegistrationFeeTransaction($transactionIds, $currentSchool, $authAdmin)
+
+    private function findTransactions(array $transactionIds, object $currentSchool)
     {
-        $result = [];
-        $studentIds  = [];
-        try {
-            DB::beginTransaction();
-            foreach ($transactionIds as $transactionId) {
-                $transaction = RegistrationFeeTransactions::where('school_branch_id', $currentSchool->id)
-                    ->with(['registrationFee'])
-                    ->find($transactionId['transaction_id']);
+        $ids = collect($transactionIds)->pluck('transaction_id')->filter()->unique()->values();
+        $transactions = RegistrationFeeTransactions::where('school_branch_id', $currentSchool->id)
+            ->with('registrationFee')
+            ->whereIn('id', $ids)
+            ->get();
 
-                if (!$transaction) {
-                    throw new Exception("Transaction  record not found", 404);
-                }
-                $registrationFees = RegistrationFee::where("school_branch_id", $currentSchool->id)
-                    ->where("student_id", $transaction->registrationFee->student_id)
-                    ->where("level_id", $transaction->registrationFee->level_id)
-                    ->where("specialty_id", $transaction->registrationFee->specialty_id)
-                    ->where("id", $transaction->registrationfee_id)
-                    ->first();
-
-                if (!$registrationFees) {
-                    throw new Exception("Registration fees record not found", 404);
-                }
-                $registrationFees->status = 'not paid';
-                $registrationFees->save();
-                $transaction->delete();
-                app(StudentNotifier::class)->registrationFeePaymentReversed($transaction);
-                $result[] = [
-                    $transaction
-                ];
-                $studentIds[] = $transaction->registrationFee->student_id;
-            }
-            DB::commit();
-            return $result;
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw $e;
+        if ($transactions->count() !== $ids->count()) {
+            throw new AppException(
+                'Some registration fee transactions were not found for this school branch.',
+                404,
+                'Transactions Not Found',
+                'Some of the selected payments could not be found. Refresh the list and try again; nothing was changed.',
+                null
+            );
         }
+
+        return $transactions;
     }
 }

@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Route;
         ->name('registration-fee-transactions.index');
 
     // Reverse a specific registration fee transaction
-    Route::delete('/transation/{transactionId}/reverse', [RegistrationFeeTransactionController::class, 'reverseRegistrationFeeTransaction'])
+    Route::delete('/transaction/{transactionId}/reverse', [RegistrationFeeTransactionController::class, 'reverseRegistrationFeePaymentTransaction'])
         ->name('registration-fee-transactions.reverse');
 
     // Bulk delete registration fee transactions
@@ -37,7 +37,7 @@ use Illuminate\Support\Facades\Route;
 
     Route::get('/transaction/{transactionId}', [RegistrationFeeTransactionController::class, 'getRegistrationFeeTransactionDetails'])->name('registrationFee.Transaction.details');
 
-    Route::delete('/transaction/{delete}', [RegistrationFeeTransactionController::class, "deleteRegistrationFeeTransaction"])->name('delete.registration.fee.transaction');
+    Route::delete('/transaction/{transactionId}', [RegistrationFeeTransactionController::class, "deleteRegistrationFeeTransaction"])->name('delete.registration.fee.transaction');
 
     Route::post('/bulk-delete', [RegistrationFeeController::class, 'bulkDeleteRegistrationFee'])->name('bulk.delete.registration.fee');
 
