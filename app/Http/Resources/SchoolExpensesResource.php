@@ -21,8 +21,9 @@ class SchoolExpensesResource extends JsonResource
             'description' => $this->description,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
-            'category_id' => $this->schoolexpensescategory->id,
-            'category_name' => $this->schoolexpensescategory->name
+            'category_id' => $this->schoolexpensescategory?->id,
+            'category_name' => $this->schoolexpensescategory?->name,
+            'category_status' => $this->schoolexpensescategory?->status,
         ];
     }
 }
