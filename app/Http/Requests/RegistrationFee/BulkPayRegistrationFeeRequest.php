@@ -19,9 +19,9 @@ class BulkPayRegistrationFeeRequest extends FormRequest
     {
         return [
            'registration_fee' => 'required|array',
-            'registration_fee.*.amount' => 'required|integer',
+            'registration_fee.*.amount' => 'required|numeric|gt:0|max:999999.99',
             'registration_fee.*.registration_fee_id' => 'required|string|exists:registration_fees,id',
-            'registration_fee.*.payment_method' => 'required|string',
+            'registration_fee.*.payment_method' => 'required|string|in:cash,cheque,credit_card,debit_card,bank_transfer',
         ];
     }
 }

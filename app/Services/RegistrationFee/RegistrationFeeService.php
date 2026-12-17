@@ -20,7 +20,9 @@ class RegistrationFeeService
     {
         try {
             return RegistrationFee::where("school_branch_id", $currentSchool->id)
-                ->with(['student', 'specialty.level'])
+                ->withSum('registrationFeeTransactions as amount_paid_sum', 'amount')
+                ->with(['student.currentAvatar', 'specialty.level', 'schoolAcademicYear.systemAcademicYear'])
+                ->latest()
                 ->get();
         } catch (Throwable $e) {
             throw AppException::unexpected('load the registration fees', $e);
@@ -30,6 +32,10 @@ class RegistrationFeeService
     {
         try {
             DB::beginTransaction();
+
+            $feeIds = collect($feeIds)
+                ->map(fn ($row) => is_array($row) ? ($row['registration_fee_id'] ?? null) : $row)
+                ->filter()->unique()->values()->all();
 
             $registrationFees = RegistrationFee::where('school_branch_id', $currentSchool->id)
                 ->whereIn('id', $feeIds)
@@ -82,7 +88,7 @@ class RegistrationFeeService
     {
         try {
             $registrationFee = RegistrationFee::where('school_branch_id', $currentSchool->id)
-            ->with(['student', 'specialty', 'level'])
+            ->with(['student', 'specialty.level', 'schoolAcademicYear.systemAcademicYear'])
                 ->find($registrationFeeId);
 
             if (!$registrationFee) {

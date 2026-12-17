@@ -75,6 +75,9 @@ class AdditionalFeeImportJob extends BaseImportJob
         if (!empty($row['category']) && !$category) {
             throw ImportRowException::notFound('No additional fee category with this title. Create it first, or import categories before fees.', 'category', $row['category']);
         }
+        if ($category && ($category->status ?? 'active') === 'inactive') {
+            throw ImportRowException::invalid('This additional fee category is inactive. Activate it before billing students.', 'category', $row['category']);
+        }
 
         return [
             'student_id' => $student?->id,

@@ -18,9 +18,9 @@ class PayRegistrationFeeRequest extends FormRequest
     public function rules(): array
     {
         return [
-           'amount' => 'required|integer',
+           'amount' => 'required|numeric|gt:0|max:999999.99',
            'registration_fee_id' => 'required|string|exists:registration_fees,id',
-           'payment_method' => 'required|string',
+           'payment_method' => 'required|string|in:cash,cheque,credit_card,debit_card,bank_transfer',
         ];
     }
 }

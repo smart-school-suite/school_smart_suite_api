@@ -40,6 +40,28 @@ class AdditionalFeeCategoryController extends Controller
         $updateAdditionalFeeCategory = $this->additionalFeeCategoryService->updateAdditionalFeeCategory($request->validated(), $currentSchool, $feeCategoryId, $authAdmin);
         return ApiResponseService::success("Additional Fee Category Updated Sucessfully", $updateAdditionalFeeCategory, null, 200);
     }
+    public function activateAdditionalFeeCategory(Request $request, string $feeCategoryId)
+    {
+        $categories = $this->additionalFeeCategoryService->setCategoryStatus([$feeCategoryId], 'active', $request->attributes->get('currentSchool'));
+        return ApiResponseService::success("Additional Fee Category Activated Successfully", $categories->first(), null, 200);
+    }
+    public function deactivateAdditionalFeeCategory(Request $request, string $feeCategoryId)
+    {
+        $categories = $this->additionalFeeCategoryService->setCategoryStatus([$feeCategoryId], 'inactive', $request->attributes->get('currentSchool'));
+        return ApiResponseService::success("Additional Fee Category Deactivated Successfully", $categories->first(), null, 200);
+    }
+    public function bulkActivateAdditionalFeeCategory(Request $request)
+    {
+        $ids = $request->validate(['categoryIds' => 'required|array|min:1', 'categoryIds.*' => 'required|string'])['categoryIds'];
+        $categories = $this->additionalFeeCategoryService->setCategoryStatus($ids, 'active', $request->attributes->get('currentSchool'));
+        return ApiResponseService::success("Additional Fee Categories Activated Successfully", $categories, null, 200);
+    }
+    public function bulkDeactivateAdditionalFeeCategory(Request $request)
+    {
+        $ids = $request->validate(['categoryIds' => 'required|array|min:1', 'categoryIds.*' => 'required|string'])['categoryIds'];
+        $categories = $this->additionalFeeCategoryService->setCategoryStatus($ids, 'inactive', $request->attributes->get('currentSchool'));
+        return ApiResponseService::success("Additional Fee Categories Deactivated Successfully", $categories, null, 200);
+    }
     public function getAdditionalFeeCategory(Request $request)
     {
         $currentSchool = $request->attributes->get('currentSchool');

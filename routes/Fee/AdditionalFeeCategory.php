@@ -10,6 +10,18 @@ Route::post('/', [AdditionalFeeCategoryController::class, 'createAddtionalFeeCat
 Route::post('/import', [AdditionalFeeCategoryController::class, 'importAdditionalFeeCategories'])
     ->name('additional-fee-categories.import');
 
+Route::post('/bulk-activate', [AdditionalFeeCategoryController::class, 'bulkActivateAdditionalFeeCategory'])
+    ->name('additional-fee-categories.bulk-activate');
+
+Route::post('/bulk-deactivate', [AdditionalFeeCategoryController::class, 'bulkDeactivateAdditionalFeeCategory'])
+    ->name('additional-fee-categories.bulk-deactivate');
+
+Route::patch('/{feeCategoryId}/activate', [AdditionalFeeCategoryController::class, 'activateAdditionalFeeCategory'])
+    ->name('additional-fee-categories.activate');
+
+Route::patch('/{feeCategoryId}/deactivate', [AdditionalFeeCategoryController::class, 'deactivateAdditionalFeeCategory'])
+    ->name('additional-fee-categories.deactivate');
+
 Route::get('/', [AdditionalFeeCategoryController::class, 'getAdditionalFeeCategory'])
     ->name('additional-fee-categories.index');
 
