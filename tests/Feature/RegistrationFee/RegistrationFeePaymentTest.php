@@ -106,6 +106,9 @@ class RegistrationFeePaymentTest extends TestCase
         $this->assertEquals(3000, $rows['fee-1']['balance']);
         $this->assertSame('2026-2027', $rows['fee-1']['school_year']);
         $this->assertSame('S', $rows['fee-1']['first_name']);
+        $this->assertSame('stu-1', $rows['fee-1']['username']);
+
+        $this->assertSame('stu-2', collect($this->getJson('/api/v1/registration-fees/transactions')->json('data'))->firstWhere('registration_fee_id', 'fee-2')['username']);
 
         $transactions = $this->getJson('/api/v1/registration-fees/transactions')->assertOk()->json('data');
         $this->assertCount(2, $transactions);

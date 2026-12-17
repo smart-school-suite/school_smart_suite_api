@@ -23,6 +23,7 @@ class RegistrationFeeResource extends JsonResource
             'student_name' => $this->student->name ?? null,
             'first_name' => $this->student->first_name ?? null,
             'last_name' => $this->student->last_name ?? null,
+            'username' => $this->student->username ?? null,
             'profile_picture' => $this->student?->currentAvatar?->object_key,
             'profile_picture_url' => $this->student?->currentAvatar?->url,
             'level_name' => $this->specialty->level->name ?? null,
