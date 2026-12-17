@@ -23,6 +23,6 @@ class AdditionalFeesCategory extends Model
      public $keyType = 'string';
 
      public function additionalFees(): HasMany {
-        return $this->hasMany(AdditionalFees::class);
+        return $this->hasMany(AdditionalFees::class, 'additionalfee_category_id');
      }
 }
