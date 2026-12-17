@@ -80,14 +80,10 @@ class ParentController extends Controller
 
     public function bulkDeleteParents(ParentIdRequest $request)
     {
-        try {
-            $currentSchool = $request->attributes->get('currentSchool');
-            $authAdmin = $this->resolveUser();
-            $bulkDeleteParent = $this->parentService->bulkDeleteParent($request->parentIds, $currentSchool, $authAdmin);
-            return ApiResponseService::success("Parents Deleted Successfully", $bulkDeleteParent, null, 200);
-        } catch (Exception $e) {
-            return ApiResponseService::error($e->getMessage(), null, 400);
-        }
+        $currentSchool = $request->attributes->get('currentSchool');
+        $authAdmin = $this->resolveUser();
+        $bulkDeleteParent = $this->parentService->bulkDeleteParent($request->parentIds, $currentSchool, $authAdmin);
+        return ApiResponseService::success("Parents Deleted Successfully", $bulkDeleteParent, null, 200);
     }
 
     public function importParents(ImportParentRequest $request)

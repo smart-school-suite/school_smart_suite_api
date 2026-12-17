@@ -4,6 +4,7 @@ namespace App\Services\Parent;
 
 use App\Notifications\AdminActivity\Messages\ParentActivity;
 use App\Services\Notification\AdminActivityNotifier;
+use App\Exceptions\AppException;
 use App\Models\Parents;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -33,37 +34,74 @@ class ParentService
 
     public function deleteParent(string $parentId, object $currentSchool, object $authAdmin)
     {
-        $parentExist = Parents::where("school_branch_id", $currentSchool->id)->find($parentId);
-        if (!$parentExist) {
-            return ApiResponseService::error("Parent Not Found", null, 404);
-        }
-        $parentExist->delete();
-        AdminActivityNotifier::notify(ParentActivity::deleted($parentExist->id, $parentExist->name), $currentSchool, $authAdmin);
-        return $parentExist;
+        $parent = $this->findParent($parentId, $currentSchool);
+        $this->assertDeletable(new \Illuminate\Database\Eloquent\Collection([$parent]));
+        $parent->delete();
+        AdminActivityNotifier::notify(ParentActivity::deleted($parent->id, $parent->name), $currentSchool, $authAdmin);
+        return $parent;
     }
 
     public function bulkDeleteParent(array $parentIds, object  $currentSchool, object $authAdmin)
     {
-        $result = [];
-        try {
-            DB::beginTransaction();
-            foreach ($parentIds as $parentId) {
-                $parent = Parents::where("school_branch_id", $currentSchool->id)->findOrFail($parentId);
-                $parent->delete();
-                $result[] = [
-                    $parent
-                ];
-                $names[] = $parent->name;
-            }
-            DB::commit();
-            if ($activity = ParentActivity::bulk('deleted', $names ?? [])) {
-                AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
-            }
-            return $result;
-        } catch (Exception $e) {
-            DB::rollBack();
-            throw $e;
+        // The request sends [{parent_id}], older callers plain ids.
+        $ids = collect($parentIds)->map(fn ($item) => is_array($item) ? ($item['parent_id'] ?? null) : $item)
+            ->filter()->unique()->values();
+        $parents = Parents::where('school_branch_id', $currentSchool->id)
+            ->whereIn('id', $ids)
+            ->withCount('student')
+            ->get();
+        if ($parents->count() !== $ids->count()) {
+            throw new AppException('Guardian not found', 404, 'Guardian Not Found', 'One or more of the selected guardians no longer exist.', null);
         }
+        // Checked before the transaction: nothing is deleted if any guardian still has students.
+        $this->assertDeletable($parents);
+
+        DB::transaction(fn () => $parents->each->delete());
+
+        if ($activity = ParentActivity::bulk('deleted', $parents->pluck('name')->all())) {
+            AdminActivityNotifier::notify($activity, $currentSchool, $authAdmin);
+        }
+        return $parents->map(fn ($parent) => [$parent])->all();
+    }
+
+    /**
+     * Every student must have a guardian, so a guardian can only be deleted
+     * once none of the school's students are linked to them.
+     */
+    private function assertDeletable(\Illuminate\Database\Eloquent\Collection $parents): void
+    {
+        $parents->loadMissing(['student' => fn ($query) => $query->select('id', 'name', 'first_name', 'last_name', 'guardian_id')]);
+        $blocked = $parents->filter(fn ($parent) => $parent->student->isNotEmpty());
+        if ($blocked->isEmpty()) {
+            return;
+        }
+
+        $first = $blocked->first();
+        $count = $first->student->count();
+        $names = $first->student->take(3)
+            ->map(fn ($student) => $student->name ?: trim("{$student->first_name} {$student->last_name}"))
+            ->implode(', ');
+        $more = $count > 3 ? ' and ' . ($count - 3) . ' more' : '';
+        $others = $blocked->count() - 1;
+
+        throw new AppException(
+            'Guardian still has students',
+            409,
+            "Guardian Can't Be Deleted",
+            "{$first->name} is the guardian of {$count} " . ($count === 1 ? 'student' : 'students') . " ({$names}{$more})"
+                . ($others > 0 ? ", and {$others} more selected " . ($others === 1 ? 'guardian has' : 'guardians have') . ' students too' : '')
+                . '. Every student needs a guardian: assign their students another guardian first.',
+            null
+        );
+    }
+
+    private function findParent(string $parentId, object $currentSchool): Parents
+    {
+        $parent = Parents::where('school_branch_id', $currentSchool->id)->find($parentId);
+        if (!$parent) {
+            throw new AppException('Guardian not found', 404, 'Guardian Not Found', "This guardian doesn't exist or was already deleted.", null);
+        }
+        return $parent;
     }
 
     public function updateParent(array $payload, string $parentId, object $currentSchool, object $authAdmin)
@@ -103,13 +141,18 @@ class ParentService
 
     public function getParentDetails(string $parentId, object $currentSchool)
     {
-        $parentDetails = Parents::where("school_branch_id", $currentSchool->id)
-            ->where("id", $parentId)
-            ->with(['student.specialty.level'])
-            ->get();
-        if (!$parentDetails) {
-            return ApiResponseService::error("Parent not found", null, 404);
-        }
-        return $parentDetails;
+        $parent = $this->findParent($parentId, $currentSchool);
+        $parent->load([
+            'student' => fn ($query) => $query->select(
+                'id', 'name', 'first_name', 'last_name', 'matricule', 'status', 'dropout_status',
+                'guardian_id', 'specialty_id', 'level_id', 'relationship_id'
+            ),
+            'student.specialty.level',
+            'student.specialty.department',
+            'student.relationship',
+            'student.currentAvatar',
+        ]);
+        // Kept as a list: existing clients read the first item.
+        return collect([$parent]);
     }
 }
