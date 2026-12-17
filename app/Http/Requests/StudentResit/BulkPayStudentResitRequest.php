@@ -17,8 +17,8 @@ class BulkPayStudentResitRequest extends FormRequest
         return [
             "paymentData" => 'required|array',
             "paymentData.*.resit_id" => 'required|string|exists:student_resits,id',
-            'paymentData.*.amount' => 'required',
-            'paymentData.*.payment_method' => 'required|string'
+            'paymentData.*.amount' => 'required|numeric|gt:0|max:999999.99',
+            'paymentData.*.payment_method' => 'required|string|in:cash,cheque,credit_card,debit_card,bank_transfer'
         ];
     }
 }
