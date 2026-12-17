@@ -97,6 +97,47 @@ class ExpenseCategoryService
     }
 
     /**
+     * Marks the given categories active or inactive, all or none. An inactive
+     * category stays on the expenses already filed under it but is no longer
+     * offered (or accepted) for new ones.
+     */
+    public function setCategoryStatus(array $categoryIds, string $status, object $currentSchool): Collection
+    {
+        if (!in_array($status, self::STATUSES, true)) {
+            throw new AppException(
+                "\"{$status}\" is not a valid status.",
+                422,
+                'Invalid Status',
+                'An expense category can only be "active" or "inactive".'
+            );
+        }
+
+        $ids = collect($categoryIds)->filter()->unique()->values();
+        $categories = Schoolexpensescategory::where('school_branch_id', $currentSchool->id)
+            ->whereIn('id', $ids)
+            ->get();
+
+        if ($ids->isEmpty() || $categories->count() !== $ids->count()) {
+            throw new AppException(
+                'Some expense categories were not found.',
+                404,
+                'Expense Category Not Found',
+                'Some of the selected expense categories could not be found. Refresh the list and try again; nothing was changed.'
+            );
+        }
+
+        try {
+            Schoolexpensescategory::whereIn('id', $categories->pluck('id'))->update(['status' => $status]);
+            return Schoolexpensescategory::whereIn('id', $categories->pluck('id'))
+                ->withCount('schoolexpenses as expenses_count')
+                ->orderByRaw('LOWER(name)')
+                ->get();
+        } catch (Throwable $e) {
+            throw $this->unexpected(($status === 'active' ? 'activate' : 'deactivate') . ' the expense categories', $e, $currentSchool);
+        }
+    }
+
+    /**
      * The branch's expense categories, by name, each with how many expenses
      * are filed under it. An empty list is a normal answer, not an error.
      *

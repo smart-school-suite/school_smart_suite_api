@@ -37,6 +37,28 @@ class SchoolExpenseCategoryController extends Controller
         $deleteCategoryExpenses = $this->schoolExpensesCategoryService->deleteSchoolExpenseCategory($categoryId, $currentSchool, $authAdmin);
         return ApiResponseService::success("Expenses Category Deleted Succesfully", $deleteCategoryExpenses, null, 200);
     }
+    public function activateCategory(Request $request, string $categoryId)
+    {
+        $categories = $this->schoolExpensesCategoryService->setCategoryStatus([$categoryId], 'active', $request->attributes->get('currentSchool'));
+        return ApiResponseService::success("Expense Category Activated Successfully", $categories->first(), null, 200);
+    }
+    public function deactivateCategory(Request $request, string $categoryId)
+    {
+        $categories = $this->schoolExpensesCategoryService->setCategoryStatus([$categoryId], 'inactive', $request->attributes->get('currentSchool'));
+        return ApiResponseService::success("Expense Category Deactivated Successfully", $categories->first(), null, 200);
+    }
+    public function bulkActivateCategory(Request $request)
+    {
+        $ids = $request->validate(['categoryIds' => 'required|array|min:1', 'categoryIds.*' => 'required|string'])['categoryIds'];
+        $categories = $this->schoolExpensesCategoryService->setCategoryStatus($ids, 'active', $request->attributes->get('currentSchool'));
+        return ApiResponseService::success("Expense Categories Activated Successfully", $categories, null, 200);
+    }
+    public function bulkDeactivateCategory(Request $request)
+    {
+        $ids = $request->validate(['categoryIds' => 'required|array|min:1', 'categoryIds.*' => 'required|string'])['categoryIds'];
+        $categories = $this->schoolExpensesCategoryService->setCategoryStatus($ids, 'inactive', $request->attributes->get('currentSchool'));
+        return ApiResponseService::success("Expense Categories Deactivated Successfully", $categories, null, 200);
+    }
     public function getCategory(Request $request)
     {
         $currentSchool = $request->attributes->get('currentSchool');

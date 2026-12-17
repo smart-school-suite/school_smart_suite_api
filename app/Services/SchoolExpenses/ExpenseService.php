@@ -6,6 +6,7 @@ use App\Notifications\AdminActivity\Messages\ExpenseActivity;
 use App\Services\Notification\AdminActivityNotifier;
 use App\Jobs\StatisticalJobs\FinancialJobs\SchoolExpensesStatJob;
 use App\Models\SchoolExpenses;
+use App\Models\Schoolexpensescategory;
 use Illuminate\Support\Facades\DB;
 use Exception;
 use Illuminate\Support\Str;
@@ -16,6 +17,7 @@ class ExpenseService
 {
     public function createExpenses(array $data, $currentSchool, $authAdmin)
     {
+        $this->assertCategoryUsable($data["expenses_category_id"], $currentSchool);
         $schoolExpenses = new SchoolExpenses();
         $schoolExpensesId = Str::uuid();
         $schoolExpenses->id = $schoolExpensesId;
@@ -41,6 +43,9 @@ class ExpenseService
     public function updateExpenses(array $data, $currentSchool, $expensesId, $authAdmin)
     {
         $expenses = $this->findForBranch($expensesId, $currentSchool);
+        if (!empty($data['expenses_category_id'])) {
+            $this->assertCategoryUsable($data['expenses_category_id'], $currentSchool, $expenses->expenses_category_id);
+        }
         $filterData = array_filter($data);
         $expenses->update($filterData);
         AdminActivityNotifier::notify(ExpenseActivity::updated($expenses->id, ExpenseActivity::label($expenses->fresh()), array_keys($filterData)), $currentSchool, $authAdmin);
@@ -136,6 +141,9 @@ class ExpenseService
             foreach ($expensesDataList as $expensesData) {
                 $schoolExpense = SchoolExpenses::where('school_branch_id', $currentSchool->id)
                     ->findOrFail($expensesData['expense_id']);
+                if (!empty($expensesData['expenses_category_id'])) {
+                    $this->assertCategoryUsable($expensesData['expenses_category_id'], $currentSchool, $schoolExpense->expenses_category_id);
+                }
                 if ($schoolExpense) {
                     $cleanedData = array_filter($expensesData, function ($value) {
                         return $value !== null && $value !== '';
@@ -177,5 +185,34 @@ class ExpenseService
         }
 
         return $expense;
+    }
+
+    /**
+     * New expenses can only be filed under one of the branch's active
+     * categories. An expense may keep the (now inactive) category it already
+     * has; it just can't be moved to another inactive one.
+     */
+    private function assertCategoryUsable(string $categoryId, $currentSchool, ?string $currentCategoryId = null): void
+    {
+        if ($categoryId === $currentCategoryId) {
+            return;
+        }
+        $category = Schoolexpensescategory::where('school_branch_id', $currentSchool->id)->find($categoryId);
+        if (!$category) {
+            throw new AppException(
+                'The expense category was not found.',
+                404,
+                'Expense Category Not Found',
+                'This expense category does not exist in your school. Refresh the list and pick another category.'
+            );
+        }
+        if ($category->status === 'inactive') {
+            throw new AppException(
+                "The expense category \"{$category->name}\" is inactive.",
+                409,
+                'Category Inactive',
+                "\"{$category->name}\" has been deactivated, so new expenses can't be filed under it. Pick another category, or activate it again first."
+            );
+        }
     }
 }
