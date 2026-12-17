@@ -32,6 +32,9 @@ class AdditionalFeeResource extends JsonResource
             'due_date' => $this->due_date ?? null,
             'reason' => $this->reason ?? null,
             'category' => $this->feeCategory->title ?? null,
+            'additionalfee_category_id' => $this->additionalfee_category_id ?? null,
+            // Fields an update would refuse, with the reason (see AdditionalFees::lockedFields).
+            'locked_fields' => (object) $this->lockedFields(),
             'created_at' => $this->created_at ?? null,
             'updated_at' => $this->updated_at ?? null
         ];

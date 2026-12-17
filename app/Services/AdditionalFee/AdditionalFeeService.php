@@ -97,17 +97,15 @@ class AdditionalFeeService
             );
         }
 
-        if (array_key_exists('amount', $removedEmptyInputs)) {
-            $paid = $additionalFee->paidAmount();
-            if (AdditionalFees::cents($removedEmptyInputs['amount']) < AdditionalFees::cents($paid)) {
-                throw new AppException(
-                    "Cannot set the amount of fee ID '{$feeId}' below the {$paid} already paid.",
-                    400,
-                    "Amount Below What Was Paid 💰",
-                    "The student has already paid {$paid} towards this fee, so the amount cannot be lower than that.",
-                    null
-                );
-            }
+        $problems = $additionalFee->lockedChanges($removedEmptyInputs);
+        if (!empty($problems)) {
+            throw new AppException(
+                "Refused update of fee ID '{$feeId}': " . implode(' ', $problems),
+                409,
+                "This Fee Can't Change Like That 🔒",
+                implode(' ', $problems),
+                null
+            );
         }
 
         try {
@@ -257,16 +255,14 @@ class AdditionalFeeService
                 $updateData = $data->except('fee_id');
                 $originalAmount = $fee->amount;
 
-                if ($updateData->has('amount')) {
-                    $paid = $fee->paidAmount();
-                    if (AdditionalFees::cents($updateData['amount']) < AdditionalFees::cents($paid)) {
-                        $failedUpdates[] = [
-                            'id' => $feeId,
-                            'reason' => "Cannot set 'amount' below the {$paid} already paid (Current Amount: {$originalAmount}).",
-                            'status' => $fee->status,
-                        ];
-                        $updateData = $updateData->except('amount');
-                    }
+                $problems = $fee->lockedChanges($updateData->toArray());
+                if (!empty($problems)) {
+                    $failedUpdates[] = [
+                        'id' => $feeId,
+                        'reason' => implode(' ', $problems) . " (Current Amount: {$originalAmount}).",
+                        'status' => $fee->status,
+                    ];
+                    return;
                 }
 
                 if ($updateData->isNotEmpty()) {
@@ -288,15 +284,14 @@ class AdditionalFeeService
             });
 
             if (!empty($nonExistentIds) || !empty($failedUpdates)) {
-                DB::rollBack();
-
+                // Rolled back once, by the AppException catch below.
                 $errorMessages = [];
                 if (!empty($nonExistentIds)) {
                     $errorMessages[] = "The following fee IDs were not found at your school branch: " . implode(', ', $nonExistentIds);
                 }
                 if (!empty($failedUpdates)) {
                     $failedList = collect($failedUpdates)->map(fn($f) => "ID {$f['id']}: {$f['reason']}")->implode('; ');
-                    $errorMessages[] = "The following updates failed due to validation rules (e.g., attempting to change amount on a paid fee): {$failedList}";
+                    $errorMessages[] = "The following updates failed due to validation rules (e.g., changing the amount of a paid fee): {$failedList}";
                 }
 
                 throw new AppException(

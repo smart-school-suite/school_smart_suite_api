@@ -20,14 +20,14 @@ class UpdateAdditionalFeeRequest extends FormRequest
     public function rules()
     {
         return [
-            'title' => 'sometimes|nullable|string',
-            'reason' => 'sometimes|nullable|string',
+            'reason' => 'sometimes|nullable|string|min:10|max:1000',
+            'additionalfee_category_id' => 'sometimes|nullable|string|exists:additional_fee_categories,id',
             'amount' => [
                 'sometimes',
                 'nullable',
                 'numeric',
                 'regex:/^\d{1,6}(\.\d{1,2})?$/',
-                'min:0',
+                'gt:0',
             ],
             'due_date' => 'sometimes|nullable|date|after_or_equal:today'
         ];
