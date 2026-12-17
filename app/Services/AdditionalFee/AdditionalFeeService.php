@@ -47,6 +47,16 @@ class AdditionalFeeService
             );
         }
 
+        if ($additionalFee->additionalFeeTranctions()->exists()) {
+            throw new AppException(
+                "Additional fee ID '{$feeId}' has payments recorded and cannot be deleted.",
+                409,
+                "Fee Has Payments 💳",
+                "This fee has payments recorded against it, so it can't be deleted. Reverse its payments in Additional Fee Transactions first, then delete it.",
+                null
+            );
+        }
+
         try {
             $additionalFee->delete();
             return $additionalFee;
@@ -392,11 +402,39 @@ class AdditionalFeeService
     }
     public function bulkDeleteStudentAdditionalFees(array $additionalFeeIds, object $currentSchool, object $authAdmin)
     {
+        $feeIds = collect($additionalFeeIds)->pluck('fee_id')->filter()->unique()->values();
+        $fees = AdditionalFees::where('school_branch_id', $currentSchool->id)
+            ->whereIn('id', $feeIds)
+            ->withCount('additionalFeeTranctions')
+            ->get()
+            ->keyBy('id');
+
+        $missing = $feeIds->reject(fn ($id) => $fees->has($id));
+        if ($missing->isNotEmpty()) {
+            throw new AppException(
+                "Additional fees not found for school branch ID '{$currentSchool->id}': " . $missing->implode(', '),
+                404,
+                "Fees Not Found 🔎",
+                "Some of the selected fees could not be found at your school branch. Refresh the list and try again.",
+                null
+            );
+        }
+
+        $withPayments = $fees->filter(fn ($fee) => $fee->additional_fee_tranctions_count > 0);
+        if ($withPayments->isNotEmpty()) {
+            throw new AppException(
+                "Additional fees with payments cannot be deleted: " . $withPayments->keys()->implode(', '),
+                409,
+                "Some Fees Have Payments 💳",
+                "{$withPayments->count()} of the selected fees have payments recorded, so nothing was deleted. Deselect them, or reverse their payments first.",
+                null
+            );
+        }
+
         $result = [];
         try {
             DB::beginTransaction();
-            foreach ($additionalFeeIds as $additionalFeeId) {
-                $studentAdditionalFee = AdditionalFees::findOrFail($additionalFeeId['fee_id']);
+            foreach ($fees as $studentAdditionalFee) {
                 $studentAdditionalFee->delete();
                 $result[] = [
                     $studentAdditionalFee
