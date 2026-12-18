@@ -233,7 +233,8 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
     private function buildSoftConstraints(array $requestPayload): array
     {
         return array_filter([
-            'course_daily_frequency'      => $requestPayload['course_daily_frequency'] ?? null,
+            // The request sends it as course_max_daily_frequency.
+            'course_daily_frequency'      => $requestPayload['course_max_daily_frequency'] ?? $requestPayload['course_daily_frequency'] ?? null,
             'course_requested_time_slots' => $requestPayload['course_requested_time_slots'] ?? null,
             'hall_requested_time_windows' => $requestPayload['hall_requested_time_windows'] ?? null,
             'requested_assignments'            => $requestPayload['requested_assignments'] ?? null,

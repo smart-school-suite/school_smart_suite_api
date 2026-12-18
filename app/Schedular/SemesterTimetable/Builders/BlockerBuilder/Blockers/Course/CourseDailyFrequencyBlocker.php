@@ -17,17 +17,20 @@ class CourseDailyFrequencyBlocker implements BlockerBuilder
     {
         $violation = new BlockerDTO();
         $violation->type = CourseDailyFrequency::KEY;
-        $violation->entity = [
+        $violation->entity = array_filter([
             "type" => CourseDailyFrequency::KEY,
-            "day" => $blocker["day"],
-            "max" => $blocker["max"],
-            "min" => $blocker["min"]
-        ];
+            "course_id" => $blocker["course_id"] ?? null,
+            "day" => $blocker["day"] ?? null,
+            "max" => $blocker["max"] ?? null,
+            "min" => $blocker["min"] ?? null,
+        ], fn($value) => $value !== null);
         $violation->conflict = [
             "breach" => $blocker["breach"] ?? null,
             "min" => $blocker["min"] ?? null,
             "max" => $blocker["max"] ?? null,
-            "course_frequency" => $blocker["course_frequency"] ?? null
+            "course_frequency" => $blocker["course_frequency"] ?? null,
+            // fixed_lessons: requested lessons and joint courses alone exceed it.
+            "reason" => $blocker["reason"] ?? null,
         ];
         $violation->evidence = array_filter([
             "type" => $blocker["conflict"]["slot_type"] ?? null,

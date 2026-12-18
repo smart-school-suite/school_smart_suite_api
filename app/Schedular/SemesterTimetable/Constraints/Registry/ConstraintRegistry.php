@@ -4,6 +4,7 @@ namespace App\Schedular\SemesterTimetable\Constraints\Registry;
 
 use App\Schedular\SemesterTimetable\Constraints\Contracts\ConstraintHandler;
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Assignment\RequestedAssignment;
+use App\Schedular\SemesterTimetable\Constraints\Handlers\Course\CourseDailyFrequecy;
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Course\CourseRequestedSlot;
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Hall\HallRequestedTimeWindow;
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Schedule\RequestedFreePeriod;
@@ -21,7 +22,8 @@ class ConstraintRegistry
         TeacherRequestedWindow::class,
         RequestedFreePeriod::class,
         HallRequestedTimeWindow::class,
-        // After the requests: they count each teacher's finished days and week.
+        // After the requests: they count each course's days and each teacher's days and week.
+        CourseDailyFrequecy::class,
         TeacherDailyHours::class,
         TeacherWeeklyHours::class,
         // Last: it counts the classes of each finished day.

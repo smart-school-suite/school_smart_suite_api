@@ -452,6 +452,14 @@ class ConstraintContext
         ];
     }
 
+    /** Most periods the course may have in a day: its exception, else the default. */
+    public function cDailyMaxFor(string $courseId): ?int
+    {
+        $max = $this->cDailyFrequencyFor($courseId)['max_frequency'] ?? null;
+
+        return is_numeric($max) ? (int) $max : null;
+    }
+
     // ─── Overlap helper ───────────────────────────────────────────────────
 
     /**
