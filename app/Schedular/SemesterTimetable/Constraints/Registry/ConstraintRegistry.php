@@ -8,6 +8,7 @@ use App\Schedular\SemesterTimetable\Constraints\Handlers\Course\CourseRequestedS
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Hall\HallRequestedTimeWindow;
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Schedule\RequestedFreePeriod;
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Schedule\ScheduleDailyPeriod;
+use App\Schedular\SemesterTimetable\Constraints\Handlers\Teacher\TeacherDailyHours;
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Teacher\TeacherRequestedWindow;
 use App\Schedular\SemesterTimetable\Constraints\Handlers\Teacher\TeacherWeeklyHours;
 use App\Schedular\SemesterTimetable\Core\State;
@@ -20,7 +21,8 @@ class ConstraintRegistry
         TeacherRequestedWindow::class,
         RequestedFreePeriod::class,
         HallRequestedTimeWindow::class,
-        // After the requests: it counts each teacher's finished week.
+        // After the requests: they count each teacher's finished days and week.
+        TeacherDailyHours::class,
         TeacherWeeklyHours::class,
         // Last: it counts the classes of each finished day.
         ScheduleDailyPeriod::class,

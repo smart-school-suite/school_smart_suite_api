@@ -120,5 +120,7 @@ class SemesterTeachersTest extends TestCase
 
         $this->assertEquals(2.5, $teachers['t1']['busy_hours_elsewhere']);
         $this->assertEquals(0, $teachers['t2']['busy_hours_elsewhere']);
+        $this->assertEquals(['monday' => 2, 'friday' => 0.5], (array) $teachers['t1']['busy_hours_by_day']);
+        $this->assertEquals([], (array) $teachers['t2']['busy_hours_by_day']);
     }
 }

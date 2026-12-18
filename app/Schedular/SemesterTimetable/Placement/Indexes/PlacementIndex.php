@@ -13,8 +13,11 @@ class PlacementIndex
     /** Most teaching minutes a week per teacher (teacher_weekly_hours, soft). */
     private ?int $weeklyMaxMinutes = null;
     private array $weeklyMaxMinutesFor = [];
-    /** Teaching minutes not in teacherBusy, such as joint course slots already in the grid. */
-    private array $extraWeekMinutes = [];
+    /** Most teaching minutes a day per teacher (teacher_daily_hours, soft). */
+    private ?int $dailyMaxMinutes = null;
+    private array $dailyMaxMinutesFor = [];
+    /** Teaching minutes not in teacherBusy, such as joint course slots already in the grid, by day. */
+    private array $extraMinutes = [];
 
     public static function fromPayload(array $requestPayload): self
     {
@@ -59,17 +62,25 @@ class PlacementIndex
             $this->halls[$hall['hall_id']] = $hall;
         }
 
-        $weekly = $requestPayload['soft_constraints']['teacher_weekly_hours'] ?? null;
-        if (is_array($weekly)) {
-            if (is_numeric($weekly['max_hours'] ?? null)) {
-                $this->weeklyMaxMinutes = (int) round($weekly['max_hours'] * 60);
-            }
-            foreach ($weekly['teacher_exceptions'] ?? [] as $exception) {
-                if (!empty($exception['teacher_id']) && is_numeric($exception['max_hours'] ?? null)) {
-                    $this->weeklyMaxMinutesFor[$exception['teacher_id']] = (int) round($exception['max_hours'] * 60);
-                }
+        [$this->weeklyMaxMinutes, $this->weeklyMaxMinutesFor] = self::limits($requestPayload['soft_constraints']['teacher_weekly_hours'] ?? null);
+        [$this->dailyMaxMinutes, $this->dailyMaxMinutesFor] = self::limits($requestPayload['soft_constraints']['teacher_daily_hours'] ?? null);
+    }
+
+    /** {max_hours, teacher_exceptions} as [default minutes, [teacher_id => minutes]]. */
+    private static function limits(mixed $config): array
+    {
+        if (!is_array($config)) {
+            return [null, []];
+        }
+
+        $byTeacher = [];
+        foreach ($config['teacher_exceptions'] ?? [] as $exception) {
+            if (!empty($exception['teacher_id']) && is_numeric($exception['max_hours'] ?? null)) {
+                $byTeacher[$exception['teacher_id']] = (int) round($exception['max_hours'] * 60);
             }
         }
+
+        return [is_numeric($config['max_hours'] ?? null) ? (int) round($config['max_hours'] * 60) : null, $byTeacher];
     }
 
     // ─── Grow (called by PlacementEngine after each commit) ───────────────
@@ -95,9 +106,10 @@ class PlacementIndex
     }
 
     /** Counts teaching the teacher already has that placement did not add (joint course slots). */
-    public function countTeacherMinutes(string $teacherId, int $minutes): void
+    public function countTeacherMinutes(string $teacherId, string $day, int $minutes): void
     {
-        $this->extraWeekMinutes[$teacherId] = ($this->extraWeekMinutes[$teacherId] ?? 0) + $minutes;
+        $day = strtolower($day);
+        $this->extraMinutes[$teacherId][$day] = ($this->extraMinutes[$teacherId][$day] ?? 0) + $minutes;
     }
 
     // ─── Queries ──────────────────────────────────────────────────────────
@@ -114,7 +126,7 @@ class PlacementIndex
      */
     public function teacherWeekMinutes(string $teacherId): int
     {
-        $total = $this->extraWeekMinutes[$teacherId] ?? 0;
+        $total = array_sum($this->extraMinutes[$teacherId] ?? []);
         foreach ($this->teacherBusy[$teacherId] ?? [] as $period) {
             $total += $period['end'] - $period['start'];
         }
@@ -144,6 +156,20 @@ class PlacementIndex
     public function hallBusy(string $hallId): array
     {
         return $this->hallBusy[$hallId] ?? [];
+    }
+
+    /** Most teaching minutes the teacher may have in a day, or null when there is no limit. */
+    public function teacherDailyMaxMinutes(string $teacherId): ?int
+    {
+        return $this->dailyMaxMinutesFor[$teacherId] ?? $this->dailyMaxMinutes;
+    }
+
+    /** Teaching minutes of the teacher on the day: busy elsewhere, placed so far and joint slots. */
+    public function teacherDayMinutes(string $teacherId, string $day): int
+    {
+        $day = strtolower($day);
+
+        return $this->teacherBusyMinutesOnDay($teacherId, $day) + ($this->extraMinutes[$teacherId][$day] ?? 0);
     }
 
     /**

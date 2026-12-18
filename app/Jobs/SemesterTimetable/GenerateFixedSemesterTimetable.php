@@ -234,7 +234,8 @@ class GenerateFixedSemesterTimetable implements ShouldQueue
             'course_requested_time_slots' => $requestPayload['course_requested_time_slots'] ?? null,
             'hall_requested_time_windows' => $requestPayload['hall_requested_time_windows'] ?? null,
             'requested_assignments'            => $requestPayload['requested_assignments'] ?? null,
-            'teacher_daily_hours'              => $requestPayload['teacher_daily_hours'] ?? null,
+            // The request sends it as teacher_max_daily_hours.
+            'teacher_daily_hours'              => $requestPayload['teacher_max_daily_hours'] ?? $requestPayload['teacher_daily_hours'] ?? null,
             'teacher_requested_time_windows'   => $requestPayload['teacher_requested_time_windows'] ?? null,
             // The request sends it as teacher_max_weekly_hours.
             'teacher_weekly_hours'             => $requestPayload['teacher_max_weekly_hours'] ?? $requestPayload['teacher_weekly_hours'] ?? null,
