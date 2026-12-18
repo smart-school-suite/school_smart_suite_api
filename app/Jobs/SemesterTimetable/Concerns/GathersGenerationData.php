@@ -3,9 +3,11 @@
 namespace App\Jobs\SemesterTimetable\Concerns;
 
 use App\Models\Course\CourseSpecialty;
+use App\Models\Courses;
 use App\Models\Hall;
 use App\Models\SchoolSemester;
 use App\Models\SpecialtyHall;
+use App\Models\Teacher;
 use App\Models\Teacher\TeacherSpecialty;
 use App\Models\TeacherCoursePreference;
 use App\Services\JointCourse\JointCoursePeriods;
@@ -348,6 +350,57 @@ trait GathersGenerationData
         }
 
         return $typedHalls;
+    }
+    /**
+     * A requested assignment generation could not place as asked: its
+     * teacher no longer teaches the course for this class (unassigned,
+     * inactive or not in the specialty), or its hall is not one the class
+     * can use. Each one is listed so it can be changed in the requested
+     * assignments settings. Skipped when the teachers or halls themselves
+     * are missing, which is already reported.
+     */
+    protected function checkRequestedAssignments(array $assignments, Collection $teacherCourses, Collection $halls): void
+    {
+        if (empty($assignments) || $teacherCourses->isEmpty() || $halls->isEmpty()) {
+            return;
+        }
+
+        $teaches = $teacherCourses->map(fn($row) => "{$row->teacher_id}:{$row->course_id}")->flip();
+        $hallIds = $halls->pluck('id')->flip();
+        $courses = Courses::whereIn('id', array_column($assignments, 'course_id'))->pluck('course_title', 'id');
+        $teachers = Teacher::whereIn('id', array_column($assignments, 'teacher_id'))->pluck('name', 'id');
+        $hallNames = Hall::whereIn('id', array_column($assignments, 'hall_id'))->pluck('name', 'id');
+
+        foreach ($assignments as $assignment) {
+            $course = $courses[$assignment['course_id'] ?? ''] ?? 'A course';
+            $teacher = $teachers[$assignment['teacher_id'] ?? ''] ?? 'the teacher';
+            $hall = $hallNames[$assignment['hall_id'] ?? ''] ?? 'the hall';
+            $when = ucfirst($assignment['day'] ?? '') . ' ' . ($assignment['start_time'] ?? '') . '–' . ($assignment['end_time'] ?? '');
+            $reasons = [];
+
+            if (!isset($teaches[($assignment['teacher_id'] ?? '') . ':' . ($assignment['course_id'] ?? '')])) {
+                $reasons[] = "{$teacher} can't teach {$course} for this class: they are not assigned to the course, are inactive or don't teach this specialty";
+            }
+            if (!isset($hallIds[$assignment['hall_id'] ?? ''])) {
+                $reasons[] = "{$hall} can't be used by this class: it is not assigned to the specialty, is unavailable or has no hall type";
+            }
+
+            if ($reasons) {
+                $this->addUserError(
+                    "Requested Assignment For {$course} Can't Be Placed",
+                    "{$course} with {$teacher} in {$hall} on {$when}: " . implode('; ', $reasons) . '. Change or remove it in the requested assignments, then generate again.',
+                    [
+                        'course_id' => $assignment['course_id'] ?? null,
+                        'teacher_id' => $assignment['teacher_id'] ?? null,
+                        'hall_id' => $assignment['hall_id'] ?? null,
+                        'day' => $assignment['day'] ?? null,
+                        'start_time' => $assignment['start_time'] ?? null,
+                        'end_time' => $assignment['end_time'] ?? null,
+                        'reason' => 'requested_assignment_not_placeable',
+                    ]
+                );
+            }
+        }
     }
     protected function getJointCourses(SchoolSemester $schoolSemester): ?array
     {

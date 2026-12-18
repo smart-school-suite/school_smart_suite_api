@@ -92,6 +92,8 @@ class RequestedAssignment extends TimetableContext implements ConstraintHandler
                 $slot->start_time === $startTime &&
                 $slot->end_time === $endTime
             ) {
+                // The requested lesson replaces whatever was placed in the period.
+                $slot->type = GridSlotDTO::TYPE_REGULAR;
                 $slot->hall_id = $requestedAssignment['hall_id'];
                 $slot->teacher_id = $requestedAssignment['teacher_id'];
                 $slot->course_id = $requestedAssignment['course_id'];
@@ -115,6 +117,7 @@ class RequestedAssignment extends TimetableContext implements ConstraintHandler
         }
     }
 
+    /** Other requested assignments that overlap this one on the same day. */
     private function competingAssignments(ConstraintContext $context, array $params): array
     {
         return array_values(array_filter(
@@ -126,10 +129,9 @@ class RequestedAssignment extends TimetableContext implements ConstraintHandler
                     && ($other['start_time'] ?? null) === $params['start_time']
                     && ($other['end_time'] ?? null) === $params['end_time'];
 
-                $sharesResource = (!empty($other['hall_id']) && $other['hall_id'] === $params['hall_id'])
-                    || (!empty($other['teacher_id']) && $other['teacher_id'] === $params['teacher_id']);
-
-                return !$isSelf && $sharesResource;
+                // The class has one lesson per period, so any other assignment
+                // at an overlapping time competes for it, whatever its teacher or hall.
+                return !$isSelf;
             }
         ));
     }
