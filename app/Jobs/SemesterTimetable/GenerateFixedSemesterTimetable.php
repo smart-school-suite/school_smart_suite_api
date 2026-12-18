@@ -104,6 +104,7 @@ class GenerateFixedSemesterTimetable implements ShouldQueue
         $systemJob->systemJobEvent()->create(['event_type' => 'info', 'message' => 'Halls fetched']);
 
         $jointCourses       = $this->getJointCourses($schoolSemester);
+        $this->checkRequestedAssignments($this->payload['requested_assignments'] ?? [], $teacherCourses, $halls);
         $systemJob->systemJobEvent()->create(['event_type' => 'info', 'message' => 'Joint courses fetched']);
 
         $this->failOnUserErrors($systemJob, $timetableVersionId, $schoolSemester->id);

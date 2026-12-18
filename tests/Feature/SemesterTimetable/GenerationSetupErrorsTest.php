@@ -246,4 +246,30 @@ class GenerationSetupErrorsTest extends TestCase
             'teacher_id' => 't1', 'teacher_name' => 'Teacher t1', 'day' => 'monday', 'start_time' => '08:00', 'end_time' => '10:00',
         ]], $periods);
     }
+
+    public function test_requested_assignments_the_class_cannot_take_are_listed(): void
+    {
+        $this->teacher('t1');
+        $this->teacher('t2');
+        $this->course('c1', 'Algorithms', 't1');
+        $this->hall('h1');
+        $this->hall('h9');
+        $this->assignHall('h1');
+        $gatherer = $this->gatherer();
+        $teacherCourses = $gatherer->getTeacherCourses('b', ['t1', 't2'], $this->schoolSemester());
+        $halls = $gatherer->getHalls('b', $this->specialty());
+        $at = ['day' => 'monday', 'start_time' => '08:00', 'end_time' => '09:00'];
+
+        $gatherer->checkRequestedAssignments([
+            ['course_id' => 'c1', 'teacher_id' => 't1', 'hall_id' => 'h1', ...$at],
+            ['course_id' => 'c1', 'teacher_id' => 't2', 'hall_id' => 'h1', ...$at],
+            ['course_id' => 'c1', 'teacher_id' => 't1', 'hall_id' => 'h9', ...$at],
+        ], $teacherCourses, $halls);
+
+        $errors = $gatherer->userErrors();
+        $this->assertCount(2, $errors);
+        $this->assertSame('Requested Assignment For Algorithms Can\'t Be Placed', $errors[0]['title']);
+        $this->assertStringContainsString("Teacher t2 can't teach Algorithms", $errors[0]['description']);
+        $this->assertStringContainsString("Hall h9 can't be used by this class", $errors[1]['description']);
+    }
 }
