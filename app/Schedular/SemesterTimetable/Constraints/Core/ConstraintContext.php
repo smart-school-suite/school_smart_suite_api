@@ -63,6 +63,7 @@ class ConstraintContext
     {
         return [
             'tDailyHours'            => $sc['teacher_daily_hours']            ?? null,
+            'tWeeklyHours'           => $sc['teacher_weekly_hours']           ?? null,
             'tRequestedWindows'      => $sc['teacher_requested_time_windows'] ?? [],
             'dailyPeriods'           => $sc['schedule_periods_per_day']       ?? null,
             'dailyFreePeriods'       => $sc['schedule_free_periods_per_day']  ?? null,
@@ -294,6 +295,27 @@ class ConstraintContext
             'min_hours' => $exception['min_hours'] ?? $config['min_hours'] ?? null,
             'max_hours' => $exception['max_hours'] ?? $config['max_hours'] ?? null,
         ];
+    }
+
+    public function tWeeklyHours(): ?array
+    {
+        return $this->parsed['soft']['tWeeklyHours'];
+    }
+
+    /** Most teaching hours the teacher may have in the week: their exception, else the default. */
+    public function tWeeklyMaxHoursFor(string $teacherId): ?float
+    {
+        $config = $this->tWeeklyHours();
+
+        if ($config === null) {
+            return null;
+        }
+
+        $exception = collect($config['teacher_exceptions'] ?? [])
+            ->firstWhere('teacher_id', $teacherId);
+        $max = $exception['max_hours'] ?? $config['max_hours'] ?? null;
+
+        return is_numeric($max) ? (float) $max : null;
     }
 
     public function tRequestedWindows(): Collection

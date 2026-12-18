@@ -20,6 +20,7 @@ use App\Schedular\SemesterTimetable\Solution\Definitions\Teacher\TeacherBusyDefi
 use App\Schedular\SemesterTimetable\Solution\Definitions\Teacher\TeacherDailyHoursDefinition;
 use App\Schedular\SemesterTimetable\Solution\Definitions\Teacher\TeacherRequestedSlotDefinition;
 use App\Schedular\SemesterTimetable\Solution\Definitions\Teacher\TeacherUnavailableDefinition;
+use App\Schedular\SemesterTimetable\Solution\Definitions\Teacher\TeacherWeeklyHoursDefinition;
 
 class ConstraintCatalog
 {
@@ -37,6 +38,7 @@ class ConstraintCatalog
         TeacherBusyDefinition::class,
         TeacherUnavailableDefinition::class,
         TeacherDailyHoursDefinition::class,
+        TeacherWeeklyHoursDefinition::class,
         HallRequestedSlotDefinition::class,
         HallBusyDefinition::class,
         RequestedAssignmentDefinition::class,

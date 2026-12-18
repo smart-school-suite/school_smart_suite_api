@@ -10,6 +10,11 @@ class PlacementIndex
     private array $teacherBusy = [];
     private array $hallBusy = [];
     private array $halls = [];
+    /** Most teaching minutes a week per teacher (teacher_weekly_hours, soft). */
+    private ?int $weeklyMaxMinutes = null;
+    private array $weeklyMaxMinutesFor = [];
+    /** Teaching minutes not in teacherBusy, such as joint course slots already in the grid. */
+    private array $extraWeekMinutes = [];
 
     public static function fromPayload(array $requestPayload): self
     {
@@ -53,6 +58,18 @@ class PlacementIndex
         foreach ($requestPayload['halls'] ?? [] as $hall) {
             $this->halls[$hall['hall_id']] = $hall;
         }
+
+        $weekly = $requestPayload['soft_constraints']['teacher_weekly_hours'] ?? null;
+        if (is_array($weekly)) {
+            if (is_numeric($weekly['max_hours'] ?? null)) {
+                $this->weeklyMaxMinutes = (int) round($weekly['max_hours'] * 60);
+            }
+            foreach ($weekly['teacher_exceptions'] ?? [] as $exception) {
+                if (!empty($exception['teacher_id']) && is_numeric($exception['max_hours'] ?? null)) {
+                    $this->weeklyMaxMinutesFor[$exception['teacher_id']] = (int) round($exception['max_hours'] * 60);
+                }
+            }
+        }
     }
 
     // ─── Grow (called by PlacementEngine after each commit) ───────────────
@@ -77,7 +94,32 @@ class PlacementIndex
         ];
     }
 
+    /** Counts teaching the teacher already has that placement did not add (joint course slots). */
+    public function countTeacherMinutes(string $teacherId, int $minutes): void
+    {
+        $this->extraWeekMinutes[$teacherId] = ($this->extraWeekMinutes[$teacherId] ?? 0) + $minutes;
+    }
+
     // ─── Queries ──────────────────────────────────────────────────────────
+
+    /** Most teaching minutes the teacher may have in the week, or null when there is no limit. */
+    public function teacherWeeklyMaxMinutes(string $teacherId): ?int
+    {
+        return $this->weeklyMaxMinutesFor[$teacherId] ?? $this->weeklyMaxMinutes;
+    }
+
+    /**
+     * Teaching minutes of the teacher across the week: busy periods elsewhere
+     * (other timetables, joint courses), lessons placed so far and joint slots.
+     */
+    public function teacherWeekMinutes(string $teacherId): int
+    {
+        $total = $this->extraWeekMinutes[$teacherId] ?? 0;
+        foreach ($this->teacherBusy[$teacherId] ?? [] as $period) {
+            $total += $period['end'] - $period['start'];
+        }
+        return $total;
+    }
 
     public function courseTeachers(): array
     {

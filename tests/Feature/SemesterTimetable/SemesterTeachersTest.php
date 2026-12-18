@@ -103,4 +103,22 @@ class SemesterTeachersTest extends TestCase
         $this->assertSame(['c1'], $mine->pluck('id')->all());
         $this->assertSame('assigned', $mine->first()['assignment_status']);
     }
+
+    public function test_each_teacher_carries_the_hours_taught_elsewhere(): void
+    {
+        $this->mock(\App\Services\SemesterTimetable\Support\ActiveCommitments::class)
+            ->shouldReceive('busyPeriodsForGeneration')
+            ->andReturn([
+                'teacher_busy_periods' => [
+                    ['teacher_id' => 't1', 'day' => 'monday', 'start_time' => '08:00', 'end_time' => '10:00'],
+                    ['teacher_id' => 't1', 'day' => 'friday', 'start_time' => '13:00', 'end_time' => '13:30'],
+                ],
+                'hall_busy_periods' => [],
+            ]);
+
+        $teachers = app(SemesterTimetableHelperService::class)->getTeachers((object) ['id' => 'b'], 'ss')->keyBy('id');
+
+        $this->assertEquals(2.5, $teachers['t1']['busy_hours_elsewhere']);
+        $this->assertEquals(0, $teachers['t2']['busy_hours_elsewhere']);
+    }
 }

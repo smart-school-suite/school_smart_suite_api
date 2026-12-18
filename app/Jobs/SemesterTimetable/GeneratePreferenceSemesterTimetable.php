@@ -239,7 +239,8 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
             'requested_assignments'            => $requestPayload['requested_assignments'] ?? null,
             'teacher_daily_hours'              => $requestPayload['teacher_daily_hours'] ?? null,
             'teacher_requested_time_windows'   => $requestPayload['teacher_requested_time_windows'] ?? null,
-            'teacher_weekly_hours'             => $requestPayload['teacher_weekly_hours'] ?? null,
+            // The request sends it as teacher_max_weekly_hours.
+            'teacher_weekly_hours'             => $requestPayload['teacher_max_weekly_hours'] ?? $requestPayload['teacher_weekly_hours'] ?? null,
             'schedule_periods_per_day'         => $requestPayload['schedule_periods_per_day'] ?? null,
             'schedule_free_periods_per_day'    => $requestPayload['schedule_free_periods_per_day'] ?? null,
             'requested_free_periods'           => $requestPayload['requested_free_periods'] ?? null,
