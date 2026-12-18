@@ -25,6 +25,16 @@ class PlacementEngine extends TimetableContext
     {
         $index = PlacementIndex::fromPayload($requestPayload);
 
+        // Joint course slots are already taught; they count toward the week.
+        foreach ($state->grid as $slot) {
+            if ($slot->isJoint() && !empty($slot->teacher_id)) {
+                $index->countTeacherMinutes(
+                    $slot->teacher_id,
+                    TimeHelper::toMinutes($slot->end_time) - TimeHelper::toMinutes($slot->start_time)
+                );
+            }
+        }
+
         foreach ($state->grid as $slot) {
             if (!$slot->isRegular()) {
                 continue;
@@ -50,7 +60,8 @@ class PlacementEngine extends TimetableContext
      * Hard gates in order:
      *   1. Teacher falls within their preferred window (if any defined)
      *   2. Teacher has no conflict with their busy periods
-     *   3. Hall has no conflict with its busy periods
+     *   3. Teacher stays within their weekly hours (teacher_weekly_hours)
+     *   4. Hall has no conflict with its busy periods
      *
      * @return array[]
      */
@@ -70,6 +81,10 @@ class PlacementEngine extends TimetableContext
                 }
 
                 if ($this->hasConflict($index->teacherBusy($teacherId), $day, $slotStart, $slotEnd)) {
+                    continue;
+                }
+
+                if ($this->exceedsWeeklyHours($teacherId, $slotEnd - $slotStart, $index)) {
                     continue;
                 }
 
@@ -148,6 +163,14 @@ class PlacementEngine extends TimetableContext
         }
 
         return false;
+    }
+
+    /** True when teaching this lesson would take the teacher over their weekly maximum. */
+    public function exceedsWeeklyHours(string $teacherId, int $minutes, PlacementIndex $index): bool
+    {
+        $max = $index->teacherWeeklyMaxMinutes($teacherId);
+
+        return $max !== null && $index->teacherWeekMinutes($teacherId) + $minutes > $max;
     }
 
     public function hasConflict(array $busyPeriods, string $day, int $slotStart, int $slotEnd): bool

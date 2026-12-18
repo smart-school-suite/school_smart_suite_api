@@ -2,13 +2,41 @@
 
 namespace App\Schedular\SemesterTimetable\Builders\DiagnosticBuilder\Diagnostics\Teacher;
 
-class TeacherWeeklyHour
+use App\Constant\Constraint\SemesterTimetable\Teacher\TeacherWeeklyHours;
+use App\Schedular\SemesterTimetable\Builders\BlockerBuilder\Core\BlockerRegistry;
+use App\Schedular\SemesterTimetable\Builders\DiagnosticBuilder\Contracts\DiagnosticBuilder;
+use App\Schedular\SemesterTimetable\DTO\DiagnosticDTO;
+use App\Schedular\SemesterTimetable\Helpers\GenerateId;
+
+/** A teacher whose week is over their maximum teaching hours (soft). */
+class TeacherWeeklyHour implements DiagnosticBuilder
 {
-    /**
-     * Create a new class instance.
-     */
-    public function __construct()
+    public static function type(): string
     {
-        //
+        return TeacherWeeklyHours::KEY;
+    }
+
+    public function build(array $diagnostic): DiagnosticDTO
+    {
+        $diagnosticDTO = new DiagnosticDTO();
+        $constraintFailed = $diagnostic["constraint_failed"];
+        $details = array_filter([
+            "teacher_id" => $constraintFailed["teacher_id"] ?? null,
+            "day" => $constraintFailed["day"] ?? null,
+            "max_hours" => $constraintFailed["max_hours"] ?? null,
+            "total_hours" => $constraintFailed["total_hours"] ?? null,
+        ], fn($value) => $value !== null);
+
+        $diagnosticDTO->constraint_failed = [
+            "type" => TeacherWeeklyHours::KEY,
+            "id" => app(GenerateId::class)->generateId([
+                "type" => TeacherWeeklyHours::KEY,
+                "teacher_id" => $details["teacher_id"] ?? null,
+            ]),
+            "details" => $details,
+        ];
+        $diagnosticDTO->blockers = app(BlockerRegistry::class)->build($diagnostic["blockers"] ?? [])->toArray();
+
+        return $diagnosticDTO;
     }
 }
