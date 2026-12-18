@@ -295,16 +295,19 @@ class SemesterTimetableHelperService
         // Hours a week each teacher already teaches elsewhere (other semesters'
         // active timetables, joint courses this class does not share). The
         // weekly hours limit counts them too.
-        $busyMinutes = collect(app(ActiveCommitments::class)->busyPeriodsForGeneration(
+        $minutesOf = fn($period) => max(0, Carbon::parse($period['start_time'])->diffInMinutes(Carbon::parse($period['end_time']), false));
+        $busyByTeacher = collect(app(ActiveCommitments::class)->busyPeriodsForGeneration(
             $currentSchool->id,
             $schoolSemester->id,
             $teachers->pluck('id')->all(),
             [],
-        )['teacher_busy_periods'])
-            ->groupBy('teacher_id')
-            ->map(fn($periods) => $periods->sum(
-                fn($period) => max(0, Carbon::parse($period['start_time'])->diffInMinutes(Carbon::parse($period['end_time']), false))
-            ));
+        )['teacher_busy_periods'])->groupBy('teacher_id');
+        $busyMinutes = $busyByTeacher->map(fn($periods) => $periods->sum($minutesOf));
+        // The same per day, for the daily hours limit.
+        $busyHoursByDay = $busyByTeacher->map(fn($periods) => $periods
+            ->groupBy(fn($period) => strtolower($period['day']))
+            ->map(fn($day) => round($day->sum($minutesOf) / 60, 2))
+            ->all());
 
         // teacher_id / teacher_name / courses_count are kept for older clients;
         // the rest is what a teacher card shows.
@@ -321,6 +324,7 @@ class SemesterTimetableHelperService
             'num_assigned_courses' => $teacher->courses_count,
             'num_assigned_specialties' => $teacher->specialties?->count() ?? 0,
             'busy_hours_elsewhere' => round(($busyMinutes[$teacher->id] ?? 0) / 60, 2),
+            'busy_hours_by_day' => (object) ($busyHoursByDay[$teacher->id] ?? []),
         ]);
     }
 

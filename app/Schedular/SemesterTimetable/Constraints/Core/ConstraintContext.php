@@ -297,6 +297,14 @@ class ConstraintContext
         ];
     }
 
+    /** Most teaching hours the teacher may have in a day: their exception, else the default. */
+    public function tDailyMaxHoursFor(string $teacherId): ?float
+    {
+        $max = $this->tDailyHoursFor($teacherId)['max_hours'] ?? null;
+
+        return is_numeric($max) ? (float) $max : null;
+    }
+
     public function tWeeklyHours(): ?array
     {
         return $this->parsed['soft']['tWeeklyHours'];

@@ -30,6 +30,7 @@ class PlacementEngine extends TimetableContext
             if ($slot->isJoint() && !empty($slot->teacher_id)) {
                 $index->countTeacherMinutes(
                     $slot->teacher_id,
+                    $slot->day,
                     TimeHelper::toMinutes($slot->end_time) - TimeHelper::toMinutes($slot->start_time)
                 );
             }
@@ -60,7 +61,7 @@ class PlacementEngine extends TimetableContext
      * Hard gates in order:
      *   1. Teacher falls within their preferred window (if any defined)
      *   2. Teacher has no conflict with their busy periods
-     *   3. Teacher stays within their weekly hours (teacher_weekly_hours)
+     *   3. Teacher stays within their daily and weekly hours (soft limits)
      *   4. Hall has no conflict with its busy periods
      *
      * @return array[]
@@ -84,7 +85,10 @@ class PlacementEngine extends TimetableContext
                     continue;
                 }
 
-                if ($this->exceedsWeeklyHours($teacherId, $slotEnd - $slotStart, $index)) {
+                if (
+                    $this->exceedsDailyHours($teacherId, $day, $slotEnd - $slotStart, $index)
+                    || $this->exceedsWeeklyHours($teacherId, $slotEnd - $slotStart, $index)
+                ) {
                     continue;
                 }
 
@@ -163,6 +167,14 @@ class PlacementEngine extends TimetableContext
         }
 
         return false;
+    }
+
+    /** True when teaching this lesson would take the teacher over their maximum for the day. */
+    public function exceedsDailyHours(string $teacherId, string $day, int $minutes, PlacementIndex $index): bool
+    {
+        $max = $index->teacherDailyMaxMinutes($teacherId);
+
+        return $max !== null && $index->teacherDayMinutes($teacherId, $day) + $minutes > $max;
     }
 
     /** True when teaching this lesson would take the teacher over their weekly maximum. */

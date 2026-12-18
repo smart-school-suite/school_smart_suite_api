@@ -18,18 +18,23 @@ class TeacherDailyHourBlocker implements BlockerBuilder
     {
         $violation = new BlockerDTO();
         $violation->type = TeacherDailyHours::KEY;
-        $violation->entity = [
+        $violation->entity = array_filter([
             "type" => TeacherDailyHours::KEY,
-            "teacher_id" => $blocker["teacher_id"],
-            "day" => $blocker["day"],
-            "max" => $blocker["max"],
-            "min" => $blocker["min"]
-        ];
+            "teacher_id" => $blocker["teacher_id"] ?? null,
+            "day" => $blocker["day"] ?? null,
+            "max" => $blocker["max"] ?? null,
+            "min" => $blocker["min"] ?? null,
+        ], fn($value) => $value !== null);
         $violation->conflict = [
             "breach" => $blocker["breach"] ?? null,
             "min" => $blocker["min"] ?? null,
             "max" => $blocker["max"] ?? null,
-            "total_hours" => $blocker["total_hours"] ?? null
+            "total_hours" => $blocker["total_hours"] ?? null,
+            // Hours taught that day in other timetables and joint courses, and in this one.
+            "busy_hours" => $blocker["busy_hours"] ?? null,
+            "lesson_hours" => $blocker["lesson_hours"] ?? null,
+            // fixed_lessons or busy_elsewhere
+            "reason" => $blocker["reason"] ?? null,
         ];
         $violation->evidence = array_filter([
             "type" => $blocker["conflict"]["slot_type"] ?? null,
