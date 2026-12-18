@@ -55,9 +55,9 @@ class GenerateSemesterTimetableRequest extends FormRequest
             //course max daily frequency validation
             "course_max_daily_frequency" => ["sometimes", "nullable", "array"],
             "course_max_daily_frequency.max_frequency" => ["required_with:course_max_daily_frequency", "integer", "min:1"],
-            "course_max_daily_frequency.day_exceptions" => ["sometimes", "nullable", "array", "min:1"],
-            "course_max_daily_frequency.day_exceptions.*.day" => ["required_with:course_max_daily_frequency.day_exceptions", "string", "in:monday,tuesday,wednesday,thursday,friday,saturday,sunday"],
-            "course_max_daily_frequency.day_exceptions.*.max_frequency" => ["required_with:course_max_daily_frequency.day_exceptions", "integer", "min:1"],
+            "course_max_daily_frequency.course_exceptions" => ["sometimes", "nullable", "array", "min:1"],
+            "course_max_daily_frequency.course_exceptions.*.course_id" => ["required", "string", "exists:courses,id"],
+            "course_max_daily_frequency.course_exceptions.*.max_frequency" => ["required", "integer", "min:1"],
 
 
             //course requested time slots validation

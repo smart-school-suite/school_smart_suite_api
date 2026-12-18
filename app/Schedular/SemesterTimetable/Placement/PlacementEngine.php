@@ -25,8 +25,11 @@ class PlacementEngine extends TimetableContext
     {
         $index = PlacementIndex::fromPayload($requestPayload);
 
-        // Joint course slots are already taught; they count toward the week.
+        // Joint course slots are already taught; they count toward the day and week.
         foreach ($state->grid as $slot) {
+            if ($slot->isJoint() && !empty($slot->course_id)) {
+                $index->commitCoursePeriod($slot->course_id, $slot->day);
+            }
             if ($slot->isJoint() && !empty($slot->teacher_id)) {
                 $index->countTeacherMinutes(
                     $slot->teacher_id,
@@ -59,6 +62,7 @@ class PlacementEngine extends TimetableContext
      * Returns every valid (course_id, teacher_id, hall_id) triple for the slot.
      *
      * Hard gates in order:
+     *   0. Course has periods left that day (course_daily_frequency, soft)
      *   1. Teacher falls within their preferred window (if any defined)
      *   2. Teacher has no conflict with their busy periods
      *   3. Teacher stays within their daily and weekly hours (soft limits)
@@ -74,6 +78,10 @@ class PlacementEngine extends TimetableContext
         $candidates = [];
 
         foreach ($index->courseTeachers() as $courseId => $teacherIds) {
+
+            if ($this->exceedsDailyFrequency($courseId, $day, $index)) {
+                continue;
+            }
 
             foreach ($teacherIds as $teacherId) {
 
@@ -135,6 +143,7 @@ class PlacementEngine extends TimetableContext
         $end   = TimeHelper::toMinutes($slot->end_time);
 
         $index->commitTeacherPeriod($candidate['teacher_id'], $slot->day, $start, $end);
+        $index->commitCoursePeriod($candidate['course_id'], $slot->day);
         $index->commitHallPeriod($candidate['hall_id'], $slot->day, $start, $end);
     }
 
@@ -167,6 +176,14 @@ class PlacementEngine extends TimetableContext
         }
 
         return false;
+    }
+
+    /** True when the course already has its most periods for the day. */
+    public function exceedsDailyFrequency(string $courseId, string $day, PlacementIndex $index): bool
+    {
+        $max = $index->courseDailyMax($courseId);
+
+        return $max !== null && $index->coursePeriodsOnDay($courseId, $day) >= $max;
     }
 
     /** True when teaching this lesson would take the teacher over their maximum for the day. */

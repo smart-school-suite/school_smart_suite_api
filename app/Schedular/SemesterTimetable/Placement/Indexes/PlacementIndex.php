@@ -16,6 +16,11 @@ class PlacementIndex
     /** Most teaching minutes a day per teacher (teacher_daily_hours, soft). */
     private ?int $dailyMaxMinutes = null;
     private array $dailyMaxMinutesFor = [];
+    /** Most periods of a course a day (course_daily_frequency, soft). */
+    private ?int $courseDailyMax = null;
+    private array $courseDailyMaxFor = [];
+    /** Periods each course has on each day so far: [course_id][day] => count. */
+    private array $courseDayCount = [];
     /** Teaching minutes not in teacherBusy, such as joint course slots already in the grid, by day. */
     private array $extraMinutes = [];
 
@@ -64,6 +69,16 @@ class PlacementIndex
 
         [$this->weeklyMaxMinutes, $this->weeklyMaxMinutesFor] = self::limits($requestPayload['soft_constraints']['teacher_weekly_hours'] ?? null);
         [$this->dailyMaxMinutes, $this->dailyMaxMinutesFor] = self::limits($requestPayload['soft_constraints']['teacher_daily_hours'] ?? null);
+
+        $frequency = $requestPayload['soft_constraints']['course_daily_frequency'] ?? null;
+        if (is_array($frequency)) {
+            $this->courseDailyMax = is_numeric($frequency['max_frequency'] ?? null) ? (int) $frequency['max_frequency'] : null;
+            foreach ($frequency['course_exceptions'] ?? [] as $exception) {
+                if (!empty($exception['course_id']) && is_numeric($exception['max_frequency'] ?? null)) {
+                    $this->courseDailyMaxFor[$exception['course_id']] = (int) $exception['max_frequency'];
+                }
+            }
+        }
     }
 
     /** {max_hours, teacher_exceptions} as [default minutes, [teacher_id => minutes]]. */
@@ -112,7 +127,25 @@ class PlacementIndex
         $this->extraMinutes[$teacherId][$day] = ($this->extraMinutes[$teacherId][$day] ?? 0) + $minutes;
     }
 
+    /** Counts a period of the course on the day (placed, or a joint slot already in the grid). */
+    public function commitCoursePeriod(string $courseId, string $day): void
+    {
+        $day = strtolower($day);
+        $this->courseDayCount[$courseId][$day] = ($this->courseDayCount[$courseId][$day] ?? 0) + 1;
+    }
+
     // ─── Queries ──────────────────────────────────────────────────────────
+
+    /** Most periods of the course a day, or null when there is no limit. */
+    public function courseDailyMax(string $courseId): ?int
+    {
+        return $this->courseDailyMaxFor[$courseId] ?? $this->courseDailyMax;
+    }
+
+    public function coursePeriodsOnDay(string $courseId, string $day): int
+    {
+        return $this->courseDayCount[$courseId][strtolower($day)] ?? 0;
+    }
 
     /** Most teaching minutes the teacher may have in the week, or null when there is no limit. */
     public function teacherWeeklyMaxMinutes(string $teacherId): ?int
