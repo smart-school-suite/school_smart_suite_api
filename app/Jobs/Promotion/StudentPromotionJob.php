@@ -86,6 +86,8 @@ class StudentPromotionJob implements ShouldQueue
             ->whereHas('candidate', fn($q) => $q->whereIn("student_id", $studentIds))
             ->with(['exam.examType.semesters', 'candidate.student', 'course', 'exam.examType', 'grade'])
             ->get();
+        // Grades with the students' evaluated resits applied; exam scores themselves are never changed.
+        $studentMarks = app(\App\Services\Resit\ResitResultOverlay::class)->apply($studentMarks);
 
         $studentAdditionalFees = AdditionalFees::where("school_branch_id", $schoolBranchId)
             ->whereIn("student_id", $studentIds)

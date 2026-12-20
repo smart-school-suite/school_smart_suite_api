@@ -3,9 +3,6 @@
 namespace App\Services\ResitExamEvaluation;
 
 use App\Exceptions\AppException;
-use App\Models\Exam\Exam;
-use App\Models\Exam\ExamScore;
-use App\Models\Examtype;
 use App\Models\ResitCandidates;
 use App\Models\ResitMarks;
 use Illuminate\Support\Collection;
@@ -124,55 +121,23 @@ class UpdateResitScoreService
 
                 $resit = $resitMark->resit;
 
-                if ($resit && $resit->exam) {
-                    $relatedCa = $this->getRelatedCa($resit->exam, $currentSchool->id);
-
-                    $newCaScale = $this->determineNewScale(
-                        $relatedCa->examGradeScale->schoolGradeScale,
-                        $newResitGrade->grade->letter_grade
-                    );
-
-                    $newExamScale = $this->determineNewScale(
-                        $resit->exam->examGradeScale->schoolGradeScale,
-                        $newResitGrade->grade->letter_grade
-                    );
-
-                    if ($newCaScale) {
-                        $this->updateTargetScore(
-                            $relatedCa->id,
-                            $candidate->student_id,
-                            $resit->course_id,
-                            $newCaScale,
-                            $currentSchool->id
-                        );
-                    }
-
-                    if ($newExamScale) {
-                        $this->updateTargetScore(
-                            $resit->exam->id,
-                            $candidate->student_id,
-                            $resit->course_id,
-                            $newExamScale,
-                            $currentSchool->id
-                        );
-                    }
-
+                // The exam's own scores are left as they are: results apply
+                // the resit when they are read (ResitResultOverlay).
+                if ($resit) {
                     $isPassed = strtolower($newResitGrade->result ?? '') === 'passed'
                         || strtolower($newResitGrade->status ?? '') === 'passed';
 
-                    if ($resit) {
-                        if ($isPassed) {
-                            $resit->delete();
-                        } else {
-                            if ($resit->trashed()) {
-                                $resit->restore();
-                            }
-
-                            $resit->update([
-                                'payment_status' => 'unpaid',
-                                'updated_at' => $now,
-                            ]);
+                    if ($isPassed) {
+                        $resit->delete();
+                    } else {
+                        if ($resit->trashed()) {
+                            $resit->restore();
                         }
+
+                        $resit->update([
+                            'payment_status' => 'unpaid',
+                            'updated_at' => $now,
+                        ]);
                     }
                 }
                 $updatedScores[] = $resitMark;
@@ -184,80 +149,6 @@ class UpdateResitScoreService
                 'total_updated' => count($updatedScores),
             ];
         });
-    }
-
-    private function updateTargetScore(
-        string $examId,
-        string $studentId,
-        string $courseId,
-        object $newGradeScale,
-        string $schoolBranchId
-    ): void {
-        $existingScore = ExamScore::where("school_branch_id", $schoolBranchId)
-            ->where('exam_id', $examId)
-            ->where("course_id", $courseId)
-            ->whereHas('candidate', function ($query) use ($studentId, $schoolBranchId) {
-                $query->where("school_branch_id", $schoolBranchId)
-                    ->where("student_id", $studentId);
-            })
-            ->first();
-
-        if ($existingScore) {
-            $existingScore->update([
-                'grade_id' => $newGradeScale->id,
-                'updated_at' => now(),
-            ]);
-        }
-    }
-
-    private function getRelatedCa(Exam $exam, string $schoolBranchId): Exam
-    {
-        if ($exam->examType?->type !== 'exam') {
-            throw new AppException(
-                'Invalid Exam Type',
-                400,
-                'Invalid Evaluation Type',
-                'The selected evaluation item is not configured as a standard final exam.',
-                '/exams'
-            );
-        }
-
-        $caExamType = Examtype::where('semester_id', $exam->examType->semester_id)
-            ->where('type', 'ca')
-            ->first();
-
-        if (!$caExamType) {
-            throw new AppException(
-                'No Continuous Assessment Type Found',
-                404,
-                'Continuous Assessment Missing',
-                'Continuous Assessment configuration for this semester could not be found.',
-                '/exam-types'
-            );
-        }
-
-        $relatedCaExam = Exam::where('school_branch_id', $schoolBranchId)
-            ->where('exam_type_id', $caExamType->id)
-            ->where('school_year_id', $exam->school_year_id)
-            ->with(['examGradeScale.schoolGradeScale.grade', "examType"])
-            ->first();
-
-        if (!$relatedCaExam) {
-            throw new AppException(
-                'No Continuous Assessment Found',
-                404,
-                'Assessment Setup Incomplete',
-                'No corresponding Continuous Assessment exam record exists for the selected academic year.',
-                '/exams'
-            );
-        }
-
-        return $relatedCaExam;
-    }
-
-    private function determineNewScale(Collection $gradeScales, string $resitLetterGrade): ?object
-    {
-        return $gradeScales->firstWhere(fn($gs) => $gs->grade?->letter_grade === $resitLetterGrade);
     }
 
     private function validateScore(object $exam, float $score): void
