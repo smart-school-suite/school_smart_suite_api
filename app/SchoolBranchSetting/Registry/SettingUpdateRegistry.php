@@ -32,6 +32,8 @@ use App\SchoolBranchSetting\Handlers\Resit\ResitGeneralBillingFeeHandler;
 use App\SchoolBranchSetting\Handlers\Resit\ResitGeneralBillingHandler;
 use App\SchoolBranchSetting\Handlers\Resit\ResitLevelBillingFeeHandler;
 use App\SchoolBranchSetting\Handlers\Resit\ResitLevelBillingHandler;
+use App\SchoolBranchSetting\Handlers\Resit\ResitLevelScheduleHandler;
+use App\SchoolBranchSetting\Handlers\Resit\ResitScheduleHandler;
 use App\SchoolBranchSetting\Handlers\AutoCreation\AutoCreateEnabledHandler;
 use App\SchoolBranchSetting\Handlers\AutoCreation\AutoCreateLevelsHandler;
 use App\SchoolBranchSetting\Handlers\AutoCreation\AutoCreateScopeHandler;
@@ -62,6 +64,8 @@ class SettingUpdateRegistry
           'resitFee.levelBilling' =>  ResitLevelBillingHandler::class,
           'resitFee.generalBillingFee' => ResitGeneralBillingFeeHandler::class,
           'resitFee.levelBillingFee' => ResitLevelBillingFeeHandler::class,
+          'resit.schedule' => ResitScheduleHandler::class,
+          'resit.level_schedule' => ResitLevelScheduleHandler::class,
           //
 
           'grade.max_gpa' => MaxGpaHandler::class,

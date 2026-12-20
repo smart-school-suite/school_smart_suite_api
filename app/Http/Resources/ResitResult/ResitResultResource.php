@@ -24,7 +24,7 @@ class ResitResultResource extends JsonResource
             'id' => $this->id,
             'exam_name' => $this->examType->exam_name ?? null,
             'exam_type' => $this->examType->type ?? null,
-            'semester_name' => $this->examType->semesters->name ?? null,
+            'semester_name' => $this->examType?->semesterLabel(),
             'specialty_name' => $this->schoolYear->specialty->specialty_name ?? null,
             'level_name' => $this->schoolYear->specialty->level->name ?? null,
             'level_number' => $this->schoolYear->specialty->level->level ?? null,

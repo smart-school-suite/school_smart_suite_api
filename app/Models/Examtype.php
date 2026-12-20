@@ -51,4 +51,19 @@ class Examtype extends Model
     {
         return $this->hasMany(ResitExamRef::class);
     }
+
+    /** The End of Year Resit: one resit for every semester of the academic year. */
+    public function isEndOfYearResit(): bool
+    {
+        return \App\Services\Resit\ResitExamBuilder::isEndOfYearType($this);
+    }
+
+    /**
+     * The semester to show for the type: its semester's name, or "End of
+     * Year" for the End of Year Resit (stored against the last semester).
+     */
+    public function semesterLabel(): ?string
+    {
+        return $this->isEndOfYearResit() ? 'End of Year' : $this->semesters?->name;
+    }
 }

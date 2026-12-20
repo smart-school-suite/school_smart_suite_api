@@ -211,6 +211,20 @@ class SettingDefinationSeeder extends Seeder
                 'data_type' => 'json',
                 'default_value' => '[]',
                 'description' => 'Set the resit examination fee for each academic level, such as Level 100 or Level 200. These amounts apply when different fees by academic level are enabled.',
+            ],
+            [
+                'key' => 'resit.schedule',
+                'label' => 'When Resits Are Written',
+                'data_type' => 'string',
+                'default_value' => 'end_of_semester',
+                'description' => 'At the end of each semester: a First Semester Resit and a Second Semester Resit, each created once that semester\'s exam has been evaluated. At the end of the year: one End of Year Resit for every course failed in the first and second semester, created once the second semester exam has been evaluated. By level: each level follows the timing chosen for it in Resit Timing by Academic Level.',
+            ],
+            [
+                'key' => 'resit.level_schedule',
+                'label' => 'Resit Timing by Academic Level',
+                'data_type' => 'json',
+                'default_value' => '[]',
+                'description' => 'Choose for each academic level whether its resits are written at the end of each semester or at the end of the year. A level not set here writes its resits at the end of each semester. Only applies when When Resits Are Written is set to By level.',
             ]
         ];
 
