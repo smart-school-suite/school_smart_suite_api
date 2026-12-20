@@ -38,6 +38,15 @@ class ExamTypeSeeder extends Seeder
                 'description'  => 'A supplementary examination opportunity provided at the end of the academic session for students needing to clear failed or missed courses from the second semester. Passing this allows you to satisfy academic requirements without repeating the entire semester.',
             ],
             [
+                'exam_name'    => 'End of Year Resit',
+                'program_name' => 'EYR',
+                'semester'     => 'end_of_year',
+                'type'         => 'resit',
+                // Held after the last semester: linked to the second semester.
+                'count'        => 2,
+                'description'  => 'A single resit written at the end of the academic year, for schools that do not hold a resit after each semester. Students resit every first and second semester course they failed, once the second semester exams have been evaluated.',
+            ],
+            [
                 'exam_name'    => 'First Semester Resit',
                 'program_name' => 'FSR',
                 'semester'     => 'first',

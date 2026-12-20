@@ -301,7 +301,7 @@ class StudentExamTimetable
             'exam_id' => $exam->id,
             'exam_name' => $type?->exam_name ?? 'Exam',
             'exam_kind' => $exam instanceof ResitExam ? 'resit' : $type?->type,
-            'semester' => $type?->semesters?->name,
+            'semester' => $type?->semesterLabel(),
             'semester_id' => $type?->semester_id,
             'specialty_name' => $specialty?->specialty_name,
             'level_name' => $specialty?->level?->name,

@@ -14,6 +14,7 @@ class ResitEvaluationHelperService
         $candidate = ResitCandidates::where("school_branch_id", $currentSchool->id)
             ->with([
                 'resitExam.examGradeScale.schoolGradeScale.grade',
+                'resitExam.examType',
                 'resitExam.schoolYear.schoolSemester.semester',
                 'resitExam.schoolYear.specialty',
                 'student'
@@ -69,7 +70,9 @@ class ResitEvaluationHelperService
         )
             ->pluck('exam_id');
 
-        $resitableCourses = Studentresit::with('courses')
+        // An End of Year Resit references the exams of every semester, so
+        // each course says which semester (and exam) it was failed in.
+        $resitableCourses = Studentresit::with(['courses', 'exam.examType.semesters'])
             ->where('school_branch_id', $currentSchool->id)
             ->where('student_id', $candidate->student_id)
             ->whereIn('exam_id', $examIds)
@@ -83,8 +86,14 @@ class ResitEvaluationHelperService
                 "course_title" => $c->courses->course_title ?? null,
                 "course_code" => $c->courses->course_code ?? null,
                 "course_credit" => $c->courses->credit ?? null,
-                "course_description" => $c->courses->description ?? null
-            ]),
+                "course_description" => $c->courses->description ?? null,
+                "semester_id" => $c->exam?->examType?->semester_id,
+                "semester" => $c->exam?->examType?->semesters?->name,
+                "semester_count" => $c->exam?->examType?->semesters?->count,
+                "exam_id" => $c->exam_id,
+                "exam_name" => $c->exam?->examType?->exam_name,
+            ])->sortBy(fn($course) => [(int) ($course['semester_count'] ?? PHP_INT_MAX), $course['course_code'] ?? ''])->values(),
+            'is_end_of_year' => (bool) $resitExam->examType?->isEndOfYearResit(),
             'max_gpa' => 4.00,
             "resit_exam" => $candidate->resitExam->withoutRelations()
         ];
@@ -100,6 +109,8 @@ class ResitEvaluationHelperService
                 },
                 'resitExam.schoolYear.specialty',
                 'resitScores.resit.courses.types',
+                'resitScores.resit.exam.examType.semesters',
+                'resitExam.examType',
                 'resitScores.grade.grade',
                 'student'
             ])
@@ -160,8 +171,13 @@ class ResitEvaluationHelperService
                 "performance" => $score->grade?->performance,
                 "result" => $score->grade?->result,
                 "resit_result" => $score->grade?->resit_result,
-                "grade" => $score->grade?->grade?->letter_grade
-            ])->values(),
+                "grade" => $score->grade?->grade?->letter_grade,
+                "semester_id" => $score->resit?->exam?->examType?->semester_id,
+                "semester" => $score->resit?->exam?->examType?->semesters?->name,
+                "semester_count" => $score->resit?->exam?->examType?->semesters?->count,
+                "exam_name" => $score->resit?->exam?->examType?->exam_name,
+            ])->sortBy(fn($course) => [(int) ($course['semester_count'] ?? PHP_INT_MAX), $course['course_code'] ?? ''])->values(),
+            'is_end_of_year' => (bool) $resitExam->examType?->isEndOfYearResit(),
             'max_gpa' => 4.00,
             "resit_exam" => $candidate->resitExam->withoutRelations()
         ];

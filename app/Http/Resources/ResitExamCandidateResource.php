@@ -21,7 +21,7 @@ class ResitExamCandidateResource extends JsonResource
             'level_number' => $this->resitExam?->schoolYear?->specialty?->level?->level,
             'level_name' => $this->resitExam?->schoolYear?->specialty?->level?->name,
             'specialty_name' => $this->resitExam?->schoolYear?->specialty?->specialty_name,
-            'semester' => $this->resitExam?->examType?->semesters?->name,
+            'semester' => $this->resitExam?->examType?->semesterLabel(),
             'exam_name' => $this->resitExam?->examType?->exam_name,
             'exam_type' => $this->resitExam?->examType?->type,
             'academic_year' => $this->resitExam?->schoolYear?->systemAcademicYear?->name,

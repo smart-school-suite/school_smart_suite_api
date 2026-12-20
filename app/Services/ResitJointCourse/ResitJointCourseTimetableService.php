@@ -621,7 +621,7 @@ class ResitJointCourseTimetableService
             'academic_year' => $year?->name,
             'year_start' => $year?->year_start,
             'exam_type' => $type?->exam_name,
-            'semester' => $type?->semesters?->name,
+            'semester' => $type?->semesterLabel(),
             'label' => trim(($type?->exam_name ?? 'Resit') . ' · ' . ($year?->name ?? '')),
         ];
     }
