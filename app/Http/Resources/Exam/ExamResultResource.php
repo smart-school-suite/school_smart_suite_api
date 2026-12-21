@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Exam;
 
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -37,6 +38,19 @@ class ExamResultResource extends JsonResource
 
         $isReadyToPublish = $totalCandidates > 0 && $evaluatedCount === $totalCandidates;
 
+        // Published or scheduled once a publication exists (one per exam);
+        // otherwise whether every candidate has been evaluated.
+        $publication = $this->relationLoaded('examResultPublication')
+            ? $this->examResultPublication->first()
+            : $this->examResultPublication()->first();
+        $publishedAt = $publication?->published_at ? Carbon::parse($publication->published_at) : null;
+
+        if ($publishedAt) {
+            $publicationStatus = $publishedAt->lte($now) ? 'published' : 'scheduled';
+        } else {
+            $publicationStatus = $isReadyToPublish ? 'ready_to_publish' : 'pending_evaluation';
+        }
+
         return [
             'id'                        => $this->id,
             'exam_name'                 => $this->examType->exam_name ?? null,
@@ -48,7 +62,8 @@ class ExamResultResource extends JsonResource
             'start_date'                => $this->start_date,
             'end_date'                  => $this->end_date,
             'status'                    => $status,
-            'publication_status'        => $isReadyToPublish ? 'ready_to_publish' : 'pending_evaluation',
+            'publication_status'        => $publicationStatus,
+            'published_at'              => $publishedAt?->toIso8601String(),
             'is_ready_to_publish'       => $isReadyToPublish,
             'total_candidates'          => $totalCandidates,
             'evaluated_candidates'      => $evaluatedCount,

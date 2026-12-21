@@ -24,7 +24,8 @@ class ExamResultService
                 'schoolYear.specialty.level',
                 'examGradeScale',
                 'schoolYear.systemAcademicYear',
-                'examCandidate.examScores'
+                'examCandidate.examScores',
+                'examResultPublication',
             ])
             ->get();
     }
