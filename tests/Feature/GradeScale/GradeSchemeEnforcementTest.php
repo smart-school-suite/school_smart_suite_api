@@ -110,6 +110,22 @@ class GradeSchemeEnforcementTest extends TestCase
         $this->create([$this->grade('A', 5.0, 70, 100)])->assertStatus(201);
     }
 
+    public function test_a_scale_is_copied_only_onto_a_category_without_one(): void
+    {
+        $grades = [$this->grade('A', 4.0, 50, 100), $this->grade('F', 0, 0, 49.99)];
+        $this->create($grades)->assertStatus(201);
+        $copy = fn (string $source, string $target) => $this->postJson("/api/v1/grade-scale/copy/source-category/$source/target-category/$target");
+
+        $copy(self::CAT_1, self::CAT_2)->assertSuccessful();
+        $this->assertSame(2, DB::table('grade_scales')->where('grades_category_id', self::CAT_2)->count());
+
+        // Copying again, or onto the source itself, would duplicate grades.
+        $copy(self::CAT_1, self::CAT_2)->assertStatus(422);
+        $copy(self::CAT_1, self::CAT_1)->assertStatus(422);
+        $this->assertSame(2, DB::table('grade_scales')->where('grades_category_id', self::CAT_2)->count());
+        $this->assertSame(2, DB::table('grade_scales')->where('grades_category_id', self::CAT_1)->count());
+    }
+
     public function test_copying_a_scale_that_no_longer_fits_the_scheme_is_refused(): void
     {
         // A scale saved before the maximum was lowered (inserted directly).

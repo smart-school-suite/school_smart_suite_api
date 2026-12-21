@@ -437,6 +437,22 @@ class GradeScaleService
                 );
             }
 
+            // Copying adds grades; a target that already has a scale (the
+            // source itself included) would end up with two sets of grades.
+            $targetHasGrades = SchoolGradeScale::where("school_branch_id", $currentSchool->id)
+                ->where("grades_category_id", $targetCategory->id)
+                ->exists();
+
+            if ($targetHasGrades) {
+                throw new AppException(
+                    "Target Category Already Configured",
+                    422,
+                    "Grade Scale Already Exists",
+                    "This category already has a grade scale. Delete it first, then copy.",
+                    null
+                );
+            }
+
             // The source may predate a change to the scheme.
             app(GradeSchemeSettings::class)->assertGradesAllowed($currentSchool->id, $sourceGradeScales->map->only(['letter_grade_id', 'grade_points']));
 
