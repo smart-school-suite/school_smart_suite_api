@@ -26,6 +26,19 @@ class ExamScore extends Model
     public $table = "exam_scores";
     public $keyType = 'string';
 
+    /**
+     * Exam scores hold what the student got in the exam. A copy with a resit
+     * applied (ResitResultOverlay) is for reading only and is never saved.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (ExamScore $score) {
+            if ($score->relationLoaded('resitMark')) {
+                throw new \LogicException('An exam score with a resit applied is read-only: resit marks never change exam scores.');
+            }
+        });
+    }
+
     public function exam(): BelongsTo
     {
         return $this->belongsTo(Exam::class, 'exam_id');

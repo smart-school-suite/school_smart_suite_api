@@ -9,6 +9,7 @@ use App\Models\Exam\ExamResultPublication;
 use App\Models\Schooladmin;
 use App\Models\Student;
 use App\Services\ExamEvaluation\CandidateResultService;
+use App\Services\Resit\ResitResultOverlay;
 use Carbon\Carbon;
 
 /**
@@ -20,12 +21,16 @@ use Carbon\Carbon;
  * student's result at any time. Teachers are refused.
  *
  * The result is worked out from the candidate's recorded scores with the
- * same rules that store it in student_results, so it always matches what
- * the school sees.
+ * same rules that store it in student_results, with the student's resits
+ * applied (ResitResultOverlay): a course resat shows the resit outcome,
+ * converted to this exam's grade scale, next to the original grade. Exam
+ * and resit marks are both kept as recorded. A student sees a resit once
+ * its results are published; school admins as soon as it is evaluated.
+ * `original_result` is the result before resits, when any was applied.
  */
 class StudentExamResult
 {
-    public function __construct(private CandidateResultService $results) {}
+    public function __construct(private CandidateResultService $results, private ResitResultOverlay $resits) {}
 
     /**
      * {
@@ -37,7 +42,10 @@ class StudentExamResult
      *           courses_failed, total_credits },
      *   courses: [{ course_id, course_code, course_title, credit, score,
      *           max_score, letter_grade, grade_points, grade_status,
-     *           determinant, resit_result }]
+     *           determinant, resit_result, resit_applied, original_letter_grade,
+     *           original_grade_points, original_grade_status, resit_score,
+     *           resit_exam_name }],
+     *   original_result: null | { exam_status, gpa, courses_passed, courses_failed }
      * }
      * `result` is null and `courses` empty until the result is released, or
      * when the student has no scores in the exam.
@@ -73,10 +81,12 @@ class StudentExamResult
                 ->with(['examScores.grade.grade', 'examScores.course'])
                 ->first()
             : null;
-        $scores = $candidate?->examScores ?? collect();
-        $summary = $scores->isNotEmpty()
-            ? CandidateResultService::summarise($scores, $this->results->passingGpa($currentSchool->id))
-            : null;
+        $examScores = $candidate?->examScores ?? collect();
+        $scores = $this->resits->apply($examScores, publishedOnly: !($authUser instanceof Schooladmin));
+        $resitApplied = $scores->contains(fn($score) => ResitResultOverlay::isAdjusted($score));
+        $passingGpa = $scores->isNotEmpty() ? $this->results->passingGpa($currentSchool->id) : null;
+        $summary = $scores->isNotEmpty() ? CandidateResultService::summarise($scores, $passingGpa) : null;
+        $original = $resitApplied ? CandidateResultService::summarise($examScores, $passingGpa) : null;
         $maxScore = $exam->max_score !== null ? (float) $exam->max_score : null;
         return [
             'exam' => self::describeExam($exam),
@@ -94,6 +104,12 @@ class StudentExamResult
                 'courses_failed' => $summary['courses_failed'],
                 'total_credits' => $summary['total_credits'],
             ] : null,
+            'original_result' => $original ? [
+                'exam_status' => $original['result'],
+                'gpa' => $original['gpa'],
+                'courses_passed' => $original['courses_passed'],
+                'courses_failed' => $original['courses_failed'],
+            ] : null,
             'courses' => $scores
                 ->map(fn($score) => [
                     'course_id' => $score->course_id,
@@ -107,10 +123,38 @@ class StudentExamResult
                     'grade_status' => $score->grade?->result,
                     'determinant' => $score->grade?->performance,
                     'resit_result' => $score->grade?->resit_result,
+                    ...self::resitDetails($score),
                 ])
                 ->sortBy('course_code')
                 ->values()
                 ->all(),
+        ];
+    }
+
+    /** Whether a resit was applied to the course, and what the exam gave before it. */
+    private static function resitDetails($score): array
+    {
+        if (!ResitResultOverlay::isAdjusted($score)) {
+            return [
+                'resit_applied' => false,
+                'original_letter_grade' => null,
+                'original_grade_points' => null,
+                'original_grade_status' => null,
+                'resit_score' => null,
+                'resit_exam_name' => null,
+            ];
+        }
+
+        $original = $score->getRelation('originalGrade');
+        $mark = $score->getRelation('resitMark');
+
+        return [
+            'resit_applied' => true,
+            'original_letter_grade' => $original?->grade?->letter_grade,
+            'original_grade_points' => $original ? (float) $original->grade_points : null,
+            'original_grade_status' => $original?->result,
+            'resit_score' => $mark?->score !== null ? (float) $mark->score : null,
+            'resit_exam_name' => $mark?->resitExam?->examType?->exam_name,
         ];
     }
 

@@ -111,6 +111,12 @@ class StudentExamResultTest extends TestCase
             'grade_status' => 'failed',
             'determinant' => 'Fail',
             'resit_result' => 'resit',
+            'resit_applied' => false,
+            'original_letter_grade' => null,
+            'original_grade_points' => null,
+            'original_grade_status' => null,
+            'resit_score' => null,
+            'resit_exam_name' => null,
         ], $data['courses'][0]);
     }
 
