@@ -2,6 +2,7 @@
 
 namespace App\Services\RegistrationFee;
 
+use App\Support\Deletion\DeletionChecks;
 use Illuminate\Support\Facades\DB;
 use App\Models\RegistrationFee;
 use Exception;
@@ -45,10 +46,9 @@ class RegistrationFeeService
                 throw new Exception("Some registration fees were not found.", 404);
             }
 
+            // A fee with payments keeps its payment history.
             foreach ($registrationFees as $fee) {
-                if ($fee->status === "not paid") {
-                    throw new Exception("Some registration fees are unpaid and cannot be deleted.", 400);
-                }
+                DeletionChecks::registrationFee($fee);
             }
 
             RegistrationFee::whereIn('id', $feeIds)->delete();
@@ -68,9 +68,8 @@ class RegistrationFeeService
                 ->where('id', $feeId)
                 ->firstOrFail();
 
-            if ($registrationFee->status !== "paid") {
-                throw new Exception("This registration fee has not been paid and cannot be deleted.", 400);
-            }
+            // A fee with payments keeps its payment history.
+            DeletionChecks::registrationFee($registrationFee);
 
             $registrationFee->delete();
 

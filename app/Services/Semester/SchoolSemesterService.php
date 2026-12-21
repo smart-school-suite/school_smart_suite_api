@@ -2,6 +2,7 @@
 
 namespace App\Services\Semester;
 
+use App\Support\Deletion\DeletionChecks;
 use App\Constant\Enums\SystemState;
 use App\Jobs\DataCreationJob\CreateInstructorAvailabilityJob;
 use App\Models\SchoolSemester;
@@ -250,6 +251,8 @@ class SchoolSemesterService
                 null
             );
         }
+        // Semesters are never deleted: they hold timetables, exams and results.
+        DeletionChecks::semester();
         $schoolSemester->delete();
         return $schoolSemester;
     }
@@ -257,6 +260,7 @@ class SchoolSemesterService
     {
         $deletedSemesters = [];
         $specialtyIds = [];
+        DeletionChecks::semester();
         try {
             DB::beginTransaction();
 

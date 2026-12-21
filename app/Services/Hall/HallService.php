@@ -2,6 +2,7 @@
 
 namespace App\Services\Hall;
 
+use App\Support\Deletion\DeletionChecks;
 use App\Notifications\AdminActivity\Messages\HallActivity;
 use App\Services\Notification\AdminActivityNotifier;
 use App\Exceptions\AppException;
@@ -113,6 +114,7 @@ class HallService
             );
         }
 
+        DeletionChecks::hall($hall);
         $hall->delete();
         AdminActivityNotifier::notify(HallActivity::deleted($hall->id, $hall->name), $currentSchool, $authAdmin);
         return $hall;
@@ -201,6 +203,9 @@ class HallService
     public function bulkDeleteHall($currentSchool, array $hallIds, $authAdmin)
     {
         $halls = $this->findBranchHallsOrFail($currentSchool, $hallIds, 'delete');
+        foreach ($halls as $hall) {
+            DeletionChecks::hall($hall);
+        }
 
         DB::transaction(function () use ($halls) {
             foreach ($halls as $hall) {

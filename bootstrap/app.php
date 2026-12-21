@@ -409,6 +409,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // Sentry because returning false stops the callbacks after it.
         // Unexpected failures (5xx) are still reported, with their cause.
         $exceptions->report(function (AppException $e) {
+            if (\App\Support\Deletion\DeletionGuard::isForeignKeyViolation($e)) {
+                return false;
+            }
             $code = $e->getCode();
             if (is_int($code) && $code >= 400 && $code < 500) {
                 return false;
@@ -434,7 +437,30 @@ return Application::configure(basePath: dirname(__DIR__))
             return null;
         });
 
+        // A delete the database refused because other records still use the
+        // row is the user's answer, not a server fault: say so plainly.
+        $exceptions->render(function (\Illuminate\Database\QueryException $e, Request $request) {
+            if ($request->expectsJson() && \App\Support\Deletion\DeletionGuard::isForeignKeyViolation($e)) {
+                $fields = \App\Support\Deletion\DeletionGuard::inUseResponseFields();
+                return ApiResponseService::error($fields['message'], null, 409, [
+                    'title' => $fields['title'],
+                    'description' => $fields['description'],
+                    'path' => null,
+                ]);
+            }
+
+            return null;
+        });
+
         $exceptions->render(function (AppException $e, Request $request) {
+            if ($request->expectsJson() && $e->getCode() >= 500 && \App\Support\Deletion\DeletionGuard::isForeignKeyViolation($e)) {
+                $fields = \App\Support\Deletion\DeletionGuard::inUseResponseFields();
+                return ApiResponseService::error($fields['message'], null, 409, [
+                    'title' => $fields['title'],
+                    'description' => $fields['description'],
+                    'path' => null,
+                ]);
+            }
             if ($request->expectsJson()) {
                 return ApiResponseService::error(
                     $e->getMessage(),

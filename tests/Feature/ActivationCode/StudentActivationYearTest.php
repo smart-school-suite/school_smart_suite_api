@@ -155,7 +155,7 @@ class StudentActivationYearTest extends TestCase
 
         $this->deleteJson('/api/v1/school-academic-year/year-up/delete')
             ->assertStatus(409)
-            ->assertJsonPath('errors.title', 'Academic Year Locked');
+            ->assertJsonPath('errors.title', 'Academic Years Are Kept');
     }
 
     public function test_the_preview_and_status_list_show_the_year_and_the_expiry(): void

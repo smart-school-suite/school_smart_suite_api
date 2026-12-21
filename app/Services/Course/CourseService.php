@@ -2,6 +2,7 @@
 
 namespace App\Services\Course;
 
+use App\Support\Deletion\DeletionChecks;
 use App\Notifications\AdminActivity\Messages\CourseActivity;
 use App\Services\Notification\AdminActivityNotifier;
 use App\Exceptions\AppException;
@@ -77,6 +78,7 @@ class CourseService
                 null
             );
         }
+        DeletionChecks::course($course);
         $course->delete();
         AdminActivityNotifier::notify(CourseActivity::deleted($course->id, CourseActivity::label($course)), $currentSchool, $authAdmin);
         return $course;
@@ -89,6 +91,7 @@ class CourseService
             DB::beginTransaction();
             foreach ($coursesIds as $courseId) {
                 $course = Courses::where("school_branch_id", $currentSchool->id)->findOrFail($courseId['course_id']);
+                DeletionChecks::course($course);
                 $course->delete();
                 $result[] = $course;
                 $specialtyIds[] = $course->specialty_id;

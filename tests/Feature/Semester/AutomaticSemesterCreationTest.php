@@ -261,7 +261,7 @@ class AutomaticSemesterCreationTest extends TestCase
         $this->assertSame(0, SchoolSemester::count());
     }
 
-    public function test_later_edits_and_deletions_are_not_synchronized(): void
+    public function test_later_edits_are_not_synchronized_and_semesters_are_kept(): void
     {
         $this->configure(Settings::ACROSS_DEPARTMENT_SPECIALTY);
         $semester = $this->create();
@@ -270,8 +270,14 @@ class AutomaticSemesterCreationTest extends TestCase
         $service->updateSchoolSemester(['end_date' => '2100-02-15'], $this->school, $semester->id, null);
         $this->assertDatabaseHas('school_semesters', ['school_year_id' => 'sy-swe-2', 'end_date' => '2100-01-31']);
 
-        $service->deleteSchoolSemester($semester->id, $this->school, null);
+        try {
+            $service->deleteSchoolSemester($semester->id, $this->school, null);
+            $this->fail('Semesters are never deleted.');
+        } catch (AppException $e) {
+            $this->assertSame(409, $e->getCode());
+        }
         $this->assertSame(['sy-swe-2', 'sy-swe-3'], $this->createdFor());
+        $this->assertDatabaseHas('school_semesters', ['id' => $semester->id]);
     }
 
     public function test_turning_creation_on_picks_the_default_option_when_none_is_on(): void

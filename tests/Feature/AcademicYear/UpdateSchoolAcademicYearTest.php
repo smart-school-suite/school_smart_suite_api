@@ -180,9 +180,14 @@ class UpdateSchoolAcademicYearTest extends TestCase
         $this->assertSame('2028-06-30', SchoolAcademicYear::find('upcoming')->end_date->toDateString());
     }
 
-    public function test_an_upcoming_year_can_still_be_deleted(): void
+    public function test_even_an_upcoming_year_is_kept(): void
     {
-        $this->assertTrue(app(SchoolAcademicYearService::class)->deleteSchoolAcademicYear($this->school, 'upcoming'));
-        $this->assertNull(SchoolAcademicYear::find('upcoming'));
+        try {
+            app(SchoolAcademicYearService::class)->deleteSchoolAcademicYear($this->school, 'upcoming');
+            $this->fail('Academic years are never deleted.');
+        } catch (\App\Exceptions\AppException $e) {
+            $this->assertSame(409, $e->getCode());
+        }
+        $this->assertNotNull(SchoolAcademicYear::find('upcoming'));
     }
 }
