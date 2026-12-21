@@ -2,6 +2,7 @@
 
 namespace App\Services\Specialty;
 
+use App\Support\Deletion\DeletionChecks;
 use App\Notifications\AdminActivity\Messages\SpecialtyActivity;
 use App\Services\Notification\AdminActivityNotifier;
 use App\Exceptions\AppException;
@@ -214,6 +215,7 @@ class SpecialtyService
                 );
             }
 
+            DeletionChecks::specialty($specialty);
             $label = SpecialtyActivity::label($specialty);
             $specialty->delete();
             AdminActivityNotifier::notify(SpecialtyActivity::deleted($specialty->id, $label), $currentSchool, $authAdmin);
@@ -555,6 +557,7 @@ class SpecialtyService
                 $specialty = Specialty::where("school_branch_id", $currentSchool->id)
                     ->findOrFail($specialtyId);
                 $labels[] = SpecialtyActivity::label($specialty);
+                DeletionChecks::specialty($specialty);
                 $specialty->delete();
                 $result[] = $specialty;
             }

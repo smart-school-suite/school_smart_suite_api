@@ -2,6 +2,7 @@
 
 namespace App\Services\StudentBatch;
 
+use App\Support\Deletion\DeletionChecks;
 use App\Notifications\AdminActivity\Messages\StudentBatchActivity;
 use App\Services\Notification\AdminActivityNotifier;
 use App\Exceptions\AppException;
@@ -86,6 +87,7 @@ class StudentBatchService
         if (!$studentBatch) {
             return ApiResponseService::error("Student Batch Not Found", null, 404);
         }
+        DeletionChecks::studentBatch($studentBatch);
         $studentBatch->delete();
         AdminActivityNotifier::notify(StudentBatchActivity::deleted($studentBatch->id, $studentBatch->name), $currentSchool, $authAdmin);
         return $studentBatch;
@@ -98,6 +100,7 @@ class StudentBatchService
             DB::beginTransaction();
             foreach ($batchIds as $batchId) {
                 $studentBatch = Studentbatch::where("school_branch_id", $currentSchool->id)->findOrFail($batchId['student_batch_id']);
+                DeletionChecks::studentBatch($studentBatch);
                 $studentBatch->delete();
                 $result[] = $studentBatch;
             }

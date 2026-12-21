@@ -2,6 +2,7 @@
 
 namespace App\Services\Department;
 
+use App\Support\Deletion\DeletionChecks;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use App\Models\Department;
@@ -123,6 +124,7 @@ class DepartmentService
     {
         try {
             $department = Department::where("school_branch_id", $currentSchool->id)->findOrFail($departmentId);
+            DeletionChecks::department($department);
             $department->delete();
             AdminActivityNotifier::notify(
                 DepartmentActivity::deleted($department->id, $department->department_name),
@@ -380,6 +382,7 @@ class DepartmentService
             foreach ($departmentIds as $departmentId) {
                 $department = Department::where("school_branch_id", $currentSchool->id)
                     ->findOrFail($departmentId['department_id']);
+                DeletionChecks::department($department);
                 $department->delete();
                 $result[] = [
                     $department

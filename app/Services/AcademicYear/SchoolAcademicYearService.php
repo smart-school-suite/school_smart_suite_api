@@ -2,6 +2,7 @@
 
 namespace App\Services\AcademicYear;
 
+use App\Support\Deletion\DeletionChecks;
 use App\Events\AcademicYear\SchoolAcademicYearCreated;
 use App\Exceptions\AppException;
 use App\Models\Specialty;
@@ -161,6 +162,10 @@ class SchoolAcademicYearService
                 'The school academic year does not exist or has been deleted.'
             );
         }
+
+        // Academic years are never deleted: they hold the year's exams,
+        // fees, results and student records.
+        DeletionChecks::academicYear();
 
         $now = now();
 

@@ -2,6 +2,7 @@
 
 namespace App\Services\Teacher;
 
+use App\Support\Deletion\DeletionChecks;
 use App\Notifications\AdminActivity\Messages\TeacherActivity;
 use App\Services\Notification\AdminActivityNotifier;
 use App\Notifications\AdminActivity\AdminActivity;
@@ -25,6 +26,7 @@ class TeacherService
     {
         $teacher = Teacher::where("school_branch_id", $currentSchool->id)
             ->findOrFail($teacherId);
+        DeletionChecks::teacher($teacher);
         $teacher->delete();
         AdminActivityNotifier::notify(TeacherActivity::deleted($teacher->id, AdminActivity::personName($teacher)), $currentSchool, $authAdmin);
         return $teacher;
@@ -253,6 +255,7 @@ class TeacherService
             foreach ($teacherIds as $teacherId) {
                 $teacher = Teacher::where("school_branch_id", $currentSchool->id)
                     ->findOrFail($teacherId['teacher_id']);
+                DeletionChecks::teacher($teacher);
                 $teacher->delete();
                 $result[] = [
                     $teacher
