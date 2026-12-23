@@ -273,4 +273,66 @@ class ExamJointCourseTimetableTest extends TestCase
         $this->assertStringContainsString('invigilators', $proposal['dates'][0]['message']);
         $this->assertStringContainsString('teach the course', $proposal['summary']['message']);
     }
+
+    public function test_an_exam_that_was_never_linked_is_linked_when_finding_times(): void
+    {
+        // Networking's exam exists, but the job that links new exams has not run.
+        DB::table('exam_jc_refs')->where('exam_id', 'exam-net')->delete();
+
+        $proposal = $this->service->generate($this->school, $this->jointCourse()->id, [
+            'duration' => 120, 'start_time' => '08:00', 'end_time' => '12:00',
+        ]);
+
+        $this->assertSame([], $proposal['specialties_without_exam']);
+        $this->assertSame(90, $proposal['candidates']['total']);
+        $this->assertSame(2, ExamJointCourseRef::count());
+    }
+
+    public function test_an_exam_that_was_never_linked_is_linked_when_the_term_is_opened(): void
+    {
+        DB::table('exam_jc_refs')->where('exam_id', 'exam-net')->delete();
+
+        $course = $this->service->term($this->school, 'year-2099', 'final')['courses'][0];
+
+        $this->assertSame([], $course['specialties_without_exam']);
+        $this->assertCount(2, $course['specialties']);
+    }
+
+    public function test_a_specialty_whose_exam_is_for_another_academic_year_is_told_so(): void
+    {
+        DB::table('exam_jc_refs')->where('exam_id', 'exam-net')->delete();
+        DB::table('system_academic_years')->insert(['id' => 'year-2100', 'name' => '2100/2101', 'year_start' => 2100, 'year_end' => 2101]);
+        DB::table('school_academic_years')->insert(['id' => 'sy-net-next', 'start_date' => '2100-09-01', 'end_date' => '2101-06-30', 'specialty_id' => 'net', 'system_academic_year_id' => 'year-2100', 'school_branch_id' => 'branch-1']);
+        DB::table('exams')->where('id', 'exam-net')->update(['school_year_id' => 'sy-net-next']);
+
+        $missing = $this->service->show($this->school, $this->jointCourse()->id)['specialties_without_exam'][0];
+
+        $this->assertSame('other_year', $missing['reason']);
+        $this->assertSame('Its First Semester Exam is for 2100/2101, not 2099/2100.', $missing['message']);
+    }
+
+    public function test_a_specialty_with_no_exam_is_told_so(): void
+    {
+        DB::table('exam_jc_refs')->where('exam_id', 'exam-net')->delete();
+        DB::table('exams')->where('id', 'exam-net')->delete();
+
+        $missing = $this->service->show($this->school, $this->jointCourse()->id)['specialties_without_exam'][0];
+
+        $this->assertSame('no_exam', $missing['reason']);
+        $this->assertSame('It has no First Semester Exam for 2099/2100 yet.', $missing['message']);
+    }
+
+    public function test_exam_periods_that_do_not_overlap_are_named(): void
+    {
+        DB::table('exams')->where('id', 'exam-net')->update(['start_date' => '2099-12-10', 'end_date' => '2099-12-11']);
+
+        $proposal = $this->service->generate($this->school, $this->jointCourse()->id, [
+            'duration' => 120, 'start_time' => '08:00', 'end_time' => '12:00',
+        ]);
+
+        $this->assertSame(0, $proposal['summary']['option_count']);
+        $this->assertStringContainsString("don't share a day", $proposal['summary']['message']);
+        $this->assertStringContainsString('Networking', $proposal['summary']['message']);
+        $this->assertStringContainsString('10 Dec – 11 Dec 2099', $proposal['summary']['message']);
+    }
 }

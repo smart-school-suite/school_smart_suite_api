@@ -113,7 +113,9 @@ class ExamJointCourseTimetableService
             ->where('school_year_id', $schoolYearId)
             ->where('exam_type_id', $examTypeId)
             ->with($this->relations())
-            ->get();
+            ->get()
+            // An exam created before its specialty took the course (or before the linking job ran) is linked now.
+            ->map(fn(ExamJointCourse $course) => $this->linkMissingExams($currentSchool, $course));
 
         $presented = $courses
             ->map(fn(ExamJointCourse $course) => $this->presentCourse($course))
@@ -141,7 +143,7 @@ class ExamJointCourseTimetableService
 
     public function show(object $currentSchool, string $examJointCourseId): array
     {
-        return $this->presentCourse($this->find($currentSchool, $examJointCourseId));
+        return $this->presentCourse($this->linkMissingExams($currentSchool, $this->find($currentSchool, $examJointCourseId)));
     }
 
     /** Links an existing exam to its joint exams (new exams are linked when created). */
@@ -183,7 +185,7 @@ class ExamJointCourseTimetableService
      */
     public function generate(object $currentSchool, string $examJointCourseId, array $params): array
     {
-        $jointCourse = $this->find($currentSchool, $examJointCourseId);
+        $jointCourse = $this->linkMissingExams($currentSchool, $this->find($currentSchool, $examJointCourseId));
         $exams = $this->linkedExams($jointCourse);
         $duration = (int) $params['duration'];
 
@@ -192,7 +194,8 @@ class ExamJointCourseTimetableService
                 "Joint course {$examJointCourseId} has no linked exam.",
                 422,
                 'No Exam Yet',
-                'None of the specialties taking ' . $jointCourse->course?->course_title . ' has this exam yet. Create their exams first.',
+                'None of the specialties taking ' . $jointCourse->course?->course_title . ' has this exam linked. '
+                    . collect($this->specialtiesWithoutExam($jointCourse, $exams))->map(fn(array $item) => "{$item['label']}: {$item['message']}")->join(' '),
                 null
             );
         }
@@ -267,7 +270,7 @@ class ExamJointCourseTimetableService
                 'option_count' => count($proposalOptions),
                 'free_date_count' => $freeDates,
                 'message' => match (true) {
-                    empty($data['dates']) => "The exam periods of the linked specialties have no date in common, so {$title} can't be examined together. Align the exam dates first.",
+                    empty($data['dates']) => $this->noCommonDatesMessage($exams, $title, $params['dates'] ?? null),
                     empty($proposalOptions) => "No time works for {$title}. Most often: " . ($finder->mainRefusal() ?? 'the exam does not fit in the exam hours.') . ' Try a shorter exam or longer exam hours, or free some exam halls or invigilators.',
                     default => "Free times on {$freeDates} of " . count($dates) . " date(s) for {$title}. Pick one and confirm.",
                 },
@@ -446,6 +449,32 @@ class ExamJointCourseTimetableService
         ];
     }
 
+    /** Why no date was left to search, naming the exam periods that don't fit together. */
+    private function noCommonDatesMessage(Collection $exams, string $title, ?array $only): string
+    {
+        $undated = $exams->filter(fn(Exams $exam) => !$exam->start_date || !$exam->end_date);
+        if ($undated->isNotEmpty()) {
+            return 'Set the exam dates of ' . $undated->map(fn(Exams $exam) => $this->specialtyLabel($exam))->join(', ', ' and ') . ' first.';
+        }
+
+        $period = fn(Exams $exam) => $this->specialtyLabel($exam) . ': ' . Carbon::parse($exam->start_date)->format('j M') . ' – ' . Carbon::parse($exam->end_date)->format('j M Y');
+        $from = $exams->map(fn(Exams $exam) => Carbon::parse($exam->start_date)->format('Y-m-d'))->max();
+        $to = $exams->map(fn(Exams $exam) => Carbon::parse($exam->end_date)->format('Y-m-d'))->min();
+
+        if ($from > $to) {
+            return "The exam periods don't share a day, so {$title} can't be sat together. "
+                . $exams->map($period)->join('; ') . '. Move them so they overlap.';
+        }
+
+        if ($to < now()->format('Y-m-d')) {
+            return 'The days all exam periods share (' . Carbon::parse($from)->format('j M') . ' – ' . Carbon::parse($to)->format('j M Y') . ') have passed.';
+        }
+
+        return $only
+            ? 'None of the chosen dates is inside every exam period (' . Carbon::parse(max($from, now()->format('Y-m-d')))->format('j M') . ' – ' . Carbon::parse($to)->format('j M Y') . '). Choose dates in that range.'
+            : "No date is left in the exam periods {$title} shares.";
+    }
+
     /** Dates inside every linked exam's period, from today on. */
     private function commonDates(Collection $exams, ?array $only): array
     {
@@ -612,23 +641,79 @@ class ExamJointCourseTimetableService
         ];
     }
 
-    /** Specialties that take the course but have no exam of this type yet. */
+    /**
+     * Specialties that take the course but have no exam linked to this joint exam, and why:
+     * - not_linked: their exam of this type and academic year exists but was never linked (linking runs in a
+     *   queued job when an exam is created, and finding times links it);
+     * - other_year: they only have this exam type in another academic year;
+     * - no_exam: they have no exam of this type at all.
+     */
     private function specialtiesWithoutExam(ExamJointCourse $jointCourse, Collection $exams): array
     {
         $covered = $exams->map(fn(Exams $exam) => $exam->schoolYear?->specialty_id)->filter()->all();
+        $examName = $jointCourse->examType?->exam_name ?? 'exam';
+        $yearName = $jointCourse->schoolYear?->name;
 
-        return CourseSpecialty::where('school_branch_id', $jointCourse->school_branch_id)
+        $rows = CourseSpecialty::where('school_branch_id', $jointCourse->school_branch_id)
             ->where('course_id', $jointCourse->course_id)
             ->whereNotIn('specialty_id', $covered)
             ->with('specialty.level')
             ->get()
-            ->map(fn(CourseSpecialty $row) => [
-                'specialty_id' => $row->specialty_id,
-                'label' => trim(($row->specialty?->specialty_name ?? 'Specialty') . ($row->specialty?->level?->name ? " · {$row->specialty->level->name}" : '')),
-            ])
             ->unique('specialty_id')
-            ->values()
-            ->all();
+            ->values();
+
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        // Their exams of this type, in any academic year.
+        $candidates = Exams::where('school_branch_id', $jointCourse->school_branch_id)
+            ->where('exam_type_id', $jointCourse->exam_type_id)
+            ->whereHas('schoolYear', fn($query) => $query->whereIn('specialty_id', $rows->pluck('specialty_id')))
+            ->with('schoolYear.systemAcademicYear')
+            ->get()
+            ->groupBy(fn(Exams $exam) => $exam->schoolYear?->specialty_id);
+
+        return $rows->map(function (CourseSpecialty $row) use ($candidates, $jointCourse, $examName, $yearName) {
+            $label = trim(($row->specialty?->specialty_name ?? 'Specialty') . ($row->specialty?->level?->name ? " · {$row->specialty->level->name}" : ''));
+            $theirs = $candidates->get($row->specialty_id, collect());
+            $sameYear = $theirs->first(fn(Exams $exam) => $exam->schoolYear?->system_academic_year_id === $jointCourse->school_year_id);
+            $otherYears = $theirs->map(fn(Exams $exam) => $exam->schoolYear?->systemAcademicYear?->name)->filter()->unique()->values();
+
+            [$reason, $message] = match (true) {
+                $sameYear !== null => ['not_linked', "Its {$examName} exists but isn't linked to this joint exam yet."],
+                $otherYears->isNotEmpty() => ['other_year', "Its {$examName} is for " . $otherYears->join(', ', ' and ') . ($yearName ? ", not {$yearName}." : ', not this academic year.')],
+                default => ['no_exam', "It has no {$examName}" . ($yearName ? " for {$yearName}" : '') . ' yet.'],
+            };
+
+            return [
+                'specialty_id' => $row->specialty_id,
+                'label' => $label,
+                'reason' => $reason,
+                'message' => $message,
+                'exam_id' => $sameYear?->id,
+            ];
+        })->all();
+    }
+
+    /**
+     * Links the exams that belong to this joint exam but were never linked (the job that links a new exam
+     * may not have run). Returns the joint exam, reloaded when anything was linked.
+     */
+    private function linkMissingExams(object $currentSchool, ExamJointCourse $jointCourse): ExamJointCourse
+    {
+        $unlinked = collect($this->specialtiesWithoutExam($jointCourse, $this->linkedExams($jointCourse)))
+            ->where('reason', 'not_linked')
+            ->pluck('exam_id')
+            ->filter();
+
+        if ($unlinked->isEmpty()) {
+            return $jointCourse;
+        }
+
+        $unlinked->each(fn(string $examId) => $this->sync->forExam($currentSchool->id, $examId));
+
+        return $this->find($currentSchool, $jointCourse->id);
     }
 
     private function courseSummary(ExamJointCourse $jointCourse): array
