@@ -35,6 +35,18 @@ class ExamJointCourseTimetableController extends Controller
         return ApiResponseService::success('Joint Exams Linked Successfully', $this->timetable->syncExam($this->school($request), $examId), null, 200);
     }
 
+    public function getDateFix(Request $request, string $examJointCourseId)
+    {
+        return ApiResponseService::success('Exam Date Fix Fetched Successfully', $this->timetable->dateFix($this->school($request), $examJointCourseId), null, 200);
+    }
+
+    public function applyDateFix(Request $request, string $examJointCourseId)
+    {
+        $token = $request->validate(['token' => 'required|string'])['token'];
+
+        return ApiResponseService::success('Exam Dates Moved Successfully', $this->timetable->applyDateFix($this->school($request), $examJointCourseId, $token, $this->user($request)), null, 200);
+    }
+
     public function generateSlots(GenerateExamJointCourseSlotsRequest $request, string $examJointCourseId)
     {
         return ApiResponseService::success('Joint Exam Times Generated Successfully', $this->timetable->generate($this->school($request), $examJointCourseId, $request->validated()), null, 200);
@@ -69,6 +81,16 @@ class ExamJointCourseTimetableController extends Controller
         }
 
         return ApiResponseService::success('Joint Exam Time Saved Successfully', $result, null, 200);
+    }
+
+    private function user(Request $request): ?object
+    {
+        foreach (['schooladmin', 'teacher', 'student'] as $guard) {
+            if ($user = $request->user($guard)) {
+                return $user;
+            }
+        }
+        return null;
     }
 
     private function school(Request $request): object
