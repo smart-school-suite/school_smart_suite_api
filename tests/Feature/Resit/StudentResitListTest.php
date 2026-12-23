@@ -81,7 +81,8 @@ class StudentResitListTest extends TestCase
         $carry = $groups[0]['resits'][0];
         $this->assertSame(['SWE101', 'Programming', 'First Semester Exam', 'First Semester'], [$carry['course_code'], $carry['course_title'], $carry['exam_name'], $carry['semester']]);
         $this->assertSame(['Software Engineering', 'Level 200', '2026/2027'], [$carry['specialty_name'], $carry['level_name'], $carry['academic_year']]);
-        $this->assertEquals([5000, 5000, 2000, 3000, 1, 2], [$carry['resit_fee'], $carry['amount'], $carry['amount_paid'], $carry['balance'], $carry['transactions'], $carry['attempts']]);
+        // attempts counts the resit scores recorded (none here), not the stored column.
+        $this->assertEquals([5000, 5000, 2000, 3000, 1, 0], [$carry['resit_fee'], $carry['amount'], $carry['amount_paid'], $carry['balance'], $carry['transactions'], $carry['attempts']]);
         $this->assertTrue($carry['is_carry_over']);
         $this->assertNull($carry['resit_score']);
     }

@@ -43,6 +43,7 @@ class ResitService
             $resitableCourses = Studentresit::where('school_branch_id', $currentSchool->id)
                 ->whereNull('deleted_at')
                 ->withSum('studentResitTransactions as amount_paid_sum', 'amount')
+                ->withCount('resitMark')
                 ->with([
                     'exam.schoolYear.specialty.level',
                     'courses',
@@ -113,7 +114,6 @@ class ResitService
     {
         $specialty = $resit->exam?->schoolYear?->specialty;
         $transactions = $resit->studentResitTransactions;
-        $paid = round((float) $transactions->sum('amount'), 2);
         $fee = (float) $resit->fee;
         $mark = $resit->resitMark->sortByDesc('created_at')->first();
 
@@ -133,8 +133,12 @@ class ResitService
             'level_number' => $specialty?->level?->level,
             'resit_fee' => $fee,
             'amount' => $fee,
-            'amount_paid' => $paid,
-            'balance' => max(round($fee - $paid, 2), 0),
+            // amount_paid and balance are for the attempt the student is on now
+            // (a failed resit is paid again); total_paid is every payment.
+            'amount_paid' => $resit->paidForCurrentAttempt(),
+            'total_paid' => $resit->paidAmount(),
+            'balance' => $resit->balance(),
+            'is_paid_for_current_attempt' => $resit->isPaidForCurrentAttempt(),
             'payment_status' => $resit->payment_status,
             'transactions' => $transactions->count(),
             'last_paid_at' => $transactions->max('created_at'),

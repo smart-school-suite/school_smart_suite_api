@@ -6,9 +6,12 @@ use App\Exceptions\AppException;
 use App\Models\ResitCandidates;
 use App\Models\Studentresit;
 use App\Models\ResitExamRef;
+use App\Services\Resit\ResitEvaluationPolicy;
 
 class ResitEvaluationHelperService
 {
+    public function __construct(private ResitEvaluationPolicy $policy) {}
+
     public function getResitEvaluationHelper(string $candidateId, object $currentSchool)
     {
         $candidate = ResitCandidates::where("school_branch_id", $currentSchool->id)
@@ -73,14 +76,34 @@ class ResitEvaluationHelperService
         // An End of Year Resit references the exams of every semester, so
         // each course says which semester (and exam) it was failed in.
         $resitableCourses = Studentresit::with(['courses', 'exam.examType.semesters'])
+            ->withSum('studentResitTransactions as amount_paid_sum', 'amount')
+            ->withCount('resitMark')
             ->where('school_branch_id', $currentSchool->id)
             ->where('student_id', $candidate->student_id)
             ->whereIn('exam_id', $examIds)
             ->get();
 
+        // With "Only Evaluate Paid Resits" on, unpaid resits are left out of
+        // the courses to score and listed apart, so the dialog can say why.
+        $requiresPayment = $this->policy->requiresPayment($currentSchool->id);
+        $unpaid = $this->policy->unpaid($resitableCourses, $currentSchool->id);
+        $evaluable = $resitableCourses->whereNotIn('id', $unpaid->pluck('id'));
+
         return [
             'grade_scale' => $resitExam->examGradeScale->schoolGradeScale,
-            'courses' => $resitableCourses->map(fn($c) => [
+            'requires_payment' => $requiresPayment,
+            'unpaid_courses' => $unpaid->map(fn($c) => [
+                "resit_id" => $c->id,
+                "course_id" => $c->courses->id ?? null,
+                "course_title" => $c->courses->course_title ?? null,
+                "course_code" => $c->courses->course_code ?? null,
+                "semester" => $c->exam?->examType?->semesters?->name,
+                "resit_fee" => (float) $c->fee,
+                "amount_paid" => $c->paidForCurrentAttempt(),
+                "balance" => $c->balance(),
+                "attempt" => $c->attempts + 1,
+            ])->values(),
+            'courses' => $evaluable->map(fn($c) => [
                 "resit_id" => $c->id,
                 "course_id" => $c->courses->id ?? null,
                 "course_title" => $c->courses->course_title ?? null,
