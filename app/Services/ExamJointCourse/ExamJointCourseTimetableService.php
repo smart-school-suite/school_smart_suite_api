@@ -51,7 +51,7 @@ class ExamJointCourseTimetableService
     private const PROPOSAL_TTL_MINUTES = 30;
     private const MAX_OPTIONS_PER_DATE = 8;
 
-    public function __construct(private ExamJointCourseSync $sync) {}
+    public function __construct(private ExamJointCourseSync $sync, private JointExamDateFix $dateFix) {}
 
     // ── Listing ──────────────────────────────────────────────────────────
 
@@ -174,6 +174,57 @@ class ExamJointCourseTimetableService
             'message' => $count === 0
                 ? 'This exam has no course shared with other specialties.'
                 : "This exam shares {$count} course(s) with other specialties.",
+        ];
+    }
+
+    // ── Exam periods that share no day ───────────────────────────────────
+
+    /**
+     * Each linked exam's period and, when they share no day, the dates that make them overlap within the
+     * exam rules (`fix`), or why that isn't possible (`blocked`).
+     */
+    public function dateFix(object $currentSchool, string $examJointCourseId): array
+    {
+        $jointCourse = $this->linkMissingExams($currentSchool, $this->find($currentSchool, $examJointCourseId));
+
+        return $this->dateFix->plan($jointCourse, $this->linkedExams($jointCourse), fn($exam) => $this->specialtyLabel($exam));
+    }
+
+    /**
+     * Moves the exam periods as the fix shown (`token`) says, through the same rules and checks as editing an
+     * exam. Refused when the plan has changed since it was shown.
+     */
+    public function applyDateFix(object $currentSchool, string $examJointCourseId, string $token, ?object $authAdmin): array
+    {
+        $plan = $this->dateFix($currentSchool, $examJointCourseId);
+
+        if (!$plan['fix'] || $plan['fix']['token'] !== $token) {
+            throw new AppException(
+                "Date fix for joint exam {$examJointCourseId} is out of date.",
+                409,
+                'Exam Dates Changed',
+                $plan['shared'] ? 'The exam periods already share a day. Find times again.' : 'The exam dates changed since the fix was shown. Review it again.',
+                null
+            );
+        }
+
+        app(\App\Services\Exam\ExamService::class)->bulkUpdateExam(
+            collect($plan['fix']['changes'])->map(fn(array $change) => [
+                'exam_id' => $change['exam_id'],
+                'start_date' => $change['to']['start_date'],
+                'end_date' => $change['to']['end_date'],
+            ])->all(),
+            $currentSchool,
+            $authAdmin
+        );
+
+        $moved = collect($plan['fix']['changes'])->map(fn(array $change) => $change['specialty'])->join(', ', ' and ');
+
+        return [
+            'course' => $this->presentCourse($this->find($currentSchool, $examJointCourseId)),
+            'shared' => $plan['fix']['shared'],
+            'message' => "Moved the exam dates of {$moved}. They now share "
+                . Carbon::parse($plan['fix']['shared']['start_date'])->format('j M') . ' – ' . Carbon::parse($plan['fix']['shared']['end_date'])->format('j M Y') . '.',
         ];
     }
 

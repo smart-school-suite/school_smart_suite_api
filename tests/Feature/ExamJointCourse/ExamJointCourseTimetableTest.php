@@ -335,4 +335,64 @@ class ExamJointCourseTimetableTest extends TestCase
         $this->assertStringContainsString('Networking', $proposal['summary']['message']);
         $this->assertStringContainsString('10 Dec – 11 Dec 2099', $proposal['summary']['message']);
     }
+
+    public function test_exam_periods_that_share_no_day_are_moved_together_within_the_exam_rules(): void
+    {
+        // A semester exam is only edited alongside its semester's CA.
+        DB::table('exam_types')->insert(['id' => 'ca', 'exam_name' => 'First Semester CA', 'semester' => 'first', 'type' => 'ca', 'program_name' => 'HND', 'semester_id' => 'sem-1']);
+        foreach (['swe', 'net'] as $specialty) {
+            DB::table('exams')->insert(['id' => "ca-{$specialty}", 'school_branch_id' => 'branch-1', 'exam_type_id' => 'ca', 'school_year_id' => "sy-{$specialty}", 'start_date' => '2099-11-02', 'end_date' => '2099-11-03']);
+        }
+        DB::table('exams')->where('id', 'exam-net')->update(['start_date' => '2099-12-14', 'end_date' => '2099-12-15']);
+
+        $plan = $this->service->dateFix($this->school, $this->jointCourse()->id);
+
+        // One exam moves, keeping its two days, onto the other's.
+        $this->assertNull($plan['shared']);
+        $this->assertCount(1, $plan['fix']['changes']);
+        $this->assertSame(['start_date' => '2099-12-07', 'end_date' => '2099-12-08'], $plan['fix']['shared']);
+        $this->assertSame(['start_date' => '2099-12-07', 'end_date' => '2099-12-08'], $plan['fix']['changes'][0]['to']);
+
+        $result = $this->service->applyDateFix($this->school, $this->jointCourse()->id, $plan['fix']['token'], null);
+
+        $this->assertStringContainsString('now share 7 Dec – 8 Dec 2099', $result['message']);
+        $moved = $plan['fix']['changes'][0]['exam_id'];
+        $this->assertSame('2099-12-07', substr((string) DB::table('exams')->where('id', $moved)->value('start_date'), 0, 10));
+
+        $proposal = $this->service->generate($this->school, $this->jointCourse()->id, [
+            'duration' => 120, 'start_time' => '08:00', 'end_time' => '12:00',
+        ]);
+        $this->assertGreaterThan(0, $proposal['summary']['option_count']);
+    }
+
+    public function test_an_exam_whose_results_are_published_is_not_moved(): void
+    {
+        DB::table('exams')->where('id', 'exam-net')->update(['start_date' => '2099-12-14', 'end_date' => '2099-12-15']);
+        DB::table('exam_result_publications')->insert(['id' => (string) Str::uuid(), 'school_branch_id' => 'branch-1', 'exam_id' => 'exam-swe']);
+
+        $plan = $this->service->dateFix($this->school, $this->jointCourse()->id);
+
+        $this->assertSame('exam-net', $plan['fix']['changes'][0]['exam_id']);
+
+        DB::table('exam_result_publications')->insert(['id' => (string) Str::uuid(), 'school_branch_id' => 'branch-1', 'exam_id' => 'exam-net']);
+        $plan = $this->service->dateFix($this->school, $this->jointCourse()->id);
+
+        $this->assertNull($plan['fix']);
+        $this->assertStringContainsString("can't move", $plan['blocked'][0]);
+    }
+
+    public function test_a_fix_is_applied_only_as_it_was_shown(): void
+    {
+        DB::table('exams')->where('id', 'exam-net')->update(['start_date' => '2099-12-14', 'end_date' => '2099-12-15']);
+        $token = $this->service->dateFix($this->school, $this->jointCourse()->id)['fix']['token'];
+        DB::table('exams')->where('id', 'exam-net')->update(['start_date' => '2099-12-20', 'end_date' => '2099-12-22']);
+
+        try {
+            $this->service->applyDateFix($this->school, $this->jointCourse()->id, $token, null);
+            $this->fail('A stale fix was applied.');
+        } catch (\App\Exceptions\AppException $e) {
+            $this->assertSame(409, $e->getCode());
+        }
+        $this->assertSame('2099-12-20', substr((string) DB::table('exams')->where('id', 'exam-net')->value('start_date'), 0, 10));
+    }
 }
