@@ -30,14 +30,18 @@ class ResitResource extends JsonResource
             'username' => $this->student->username ?? null,
             'profile_picture' => $this->student?->currentAvatar?->object_key,
             'profile_picture_url' => $this->student?->currentAvatar?->url,
-            'amount_paid' => $this->paidAmount(),
+            // amount_paid and balance are for the attempt the student is on now;
+            // total_paid is every payment made for this resit.
+            'amount_paid' => $this->paidForCurrentAttempt(),
+            'total_paid' => $this->paidAmount(),
             'balance' => $this->balance(),
+            'is_paid_for_current_attempt' => $this->isPaidForCurrentAttempt(),
             "school_year" => $this->exam->schoolYear->systemAcademicYear->name ?? null,
             "exam_name" => $this->exam->examType->exam_name ?? null,
             "semester" => $this->exam->examType->semesters->name ?? null,
             'resit_fee' =>  (float) $this->fee ?? 0,
             "carry_over_status" => (bool) $this->is_carry_over ?? null,
-            "attempts" => $this->attempts ?? 0 ,
+            "attempts" => (int) $this->attempts,
             "created_at" => $this->created_at,
             "updated_at" => $this->updated_at
         ];

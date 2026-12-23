@@ -122,24 +122,21 @@ class ResitScoreService
                 );
             }
 
-            foreach ($candidate->resitScores as $resitMark) {
-                $resit = $resitMark->resit;
-
-                if ($resit) {
-                    if ($resit->trashed()) {
-                        $resit->restore();
-                    }
-
-                    $resit->update([
-                        'payment_status' => 'unpaid',
-                        'updated_at' => now(),
-                    ]);
-                }
-            }
-
             $deletedCount = ResitMarks::where('candidate_id', $candidateId)
                 ->where('school_branch_id', $currentSchool->id)
                 ->delete();
+
+            // Without these scores the attempts never happened: the resits are
+            // outstanding again, and the payment status is recomputed from
+            // what is left (a payment made for the removed attempt counts
+            // for the attempt the student is on now).
+            foreach ($candidate->resitScores->pluck('resit')->filter()->unique('id') as $resit) {
+                if ($resit->trashed()) {
+                    $resit->restore();
+                }
+
+                $resit->syncPaymentStatus();
+            }
 
             return [
                 "message" => "Successfully deleted all exam scores for the candidate.",

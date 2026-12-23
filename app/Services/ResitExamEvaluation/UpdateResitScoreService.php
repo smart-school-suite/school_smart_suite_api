@@ -134,10 +134,9 @@ class UpdateResitScoreService
                             $resit->restore();
                         }
 
-                        $resit->update([
-                            'payment_status' => 'unpaid',
-                            'updated_at' => $now,
-                        ]);
+                        // Failed: the next attempt is paid for again. The
+                        // status follows from the payments and the scores.
+                        $resit->syncPaymentStatus();
                     }
                 }
                 $updatedScores[] = $resitMark;

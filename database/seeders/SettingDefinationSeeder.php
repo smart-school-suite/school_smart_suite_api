@@ -225,6 +225,13 @@ class SettingDefinationSeeder extends Seeder
                 'data_type' => 'json',
                 'default_value' => '[]',
                 'description' => 'Choose for each academic level whether its resits are written at the end of each semester or at the end of the year. A level not set here writes its resits at the end of each semester. Only applies when When Resits Are Written is set to By level.',
+            ],
+            [
+                'key' => 'resit.require_payment_for_evaluation',
+                'label' => 'Only Evaluate Paid Resits',
+                'data_type' => 'boolean',
+                'default_value' => false,
+                'description' => 'When on, a student is only evaluated on the resits they have paid for. A student with resits in Maths, Chemistry and Biology who has paid for Maths and Chemistry only can be given scores in Maths and Chemistry; Biology cannot be scored until it is paid. Each attempt is paid for: a student who fails a resit pays again before their next attempt is evaluated. Scores already entered can still be corrected.',
             ]
         ];
 

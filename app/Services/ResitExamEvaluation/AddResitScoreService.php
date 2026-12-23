@@ -6,12 +6,15 @@ use App\Exceptions\AppException;
 use App\Models\ResitCandidates;
 use App\Models\ResitMarks;
 use App\Models\Studentresit;
+use App\Services\Resit\ResitEvaluationPolicy;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class AddResitScoreService
 {
+    public function __construct(private ResitEvaluationPolicy $policy) {}
+
     public function addStudentResitScores(array $payload, object $currentSchool): array
     {
         $scores = $payload["scores"] ?? [];
@@ -90,8 +93,28 @@ class AddResitScoreService
                 ->where("school_branch_id", $currentSchool->id)
                 ->whereIn("id", $resitIds)
                 ->with("courses")
+                ->withSum('studentResitTransactions as amount_paid_sum', 'amount')
+                ->withCount('resitMark')
                 ->get()
                 ->keyBy('id');
+
+            // "Only Evaluate Paid Resits": refuse the whole submission if any
+            // of its resits is not paid for the attempt being scored.
+            $unpaid = $this->policy->unpaid($resits->values(), $currentSchool->id);
+
+            if ($unpaid->isNotEmpty()) {
+                $courses = $unpaid
+                    ->map(fn($resit) => trim(($resit->courses->course_code ?? '') . ' ' . ($resit->courses->course_title ?? '')) ?: 'A course')
+                    ->implode(', ');
+
+                throw new AppException(
+                    "Resit evaluation refused: unpaid resits ({$courses}).",
+                    400,
+                    'Unpaid Resits',
+                    "This school only evaluates paid resits. {$courses} " . ($unpaid->count() === 1 ? 'has' : 'have') . " not been paid for this attempt, so no scores were saved. Record the payment, or leave " . ($unpaid->count() === 1 ? 'it' : 'them') . " out and submit the other scores.",
+                    "/resits"
+                );
+            }
 
             $now = now();
             $processedScores = [];
@@ -158,10 +181,9 @@ class AddResitScoreService
                     // Soft deletes the record (populates deleted_at column), keeping resit_id foreign key valid in resit_marks
                     $resit->delete();
                 } else {
-                    $resit->update([
-                        'payment_status' => 'unpaid',
-                        'updated_at' => $now,
-                    ]);
+                    // Failed: the next attempt is paid for again. The status
+                    // follows from the payments and the scores now recorded.
+                    $resit->syncPaymentStatus();
                 }
 
                 $processedScores[] = $resitMark;
