@@ -14,6 +14,8 @@ Route::post('/candidate-order/exam/{examId}', [ExamCandidateOrderController::cla
 Route::delete('/candidate-order/exam/{examId}', [ExamCandidateOrderController::class, 'reset'])->name('examTimetable.candidateOrder.reset');
 Route::get('/constraints', [ExamTimetableGenerationController::class, 'getConstraints'])->name('examTimetable.constraints');
 Route::get('/exam/{examId}/scheduling-data', [ExamTimetableGenerationController::class, 'getSchedulingData'])->name('examTimetable.schedulingData');
+// The times a course's exam can be requested at, checked for halls and invigilators as generation would.
+Route::post('/exam/{examId}/course-slot-options', [ExamTimetableGenerationController::class, 'getCourseSlotOptions'])->name('examTimetable.courseSlotOptions');
 
 Route::post('/exam/{examId}/timetable', [ExamEvaluationController::class, 'createTimetable'])
     ->name('exams.timetable.store');
