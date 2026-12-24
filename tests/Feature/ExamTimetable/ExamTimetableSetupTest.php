@@ -48,4 +48,24 @@ class ExamTimetableSetupTest extends TestCase
         $this->assertSame(['algo'], $data['invigilators'][0]['courses_taught']);
         $this->assertSame('2099-12-07', $data['exam']['start_date']);
     }
+
+    public function test_a_joint_course_names_every_specialty_sitting_it(): void
+    {
+        DB::table('exam_types')->insert(['id' => 'final', 'exam_name' => 'Final', 'semester' => 'first', 'type' => 'exam', 'program_name' => 'HND', 'semester_id' => 'sem-1']);
+        foreach (['swe' => 'Software Engineering', 'mid' => 'Midwifery'] as $id => $name) {
+            DB::table('specialties')->insert(['id' => $id, 'specialty_name' => $name, 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'b', 'department_id' => 'd', 'level_id' => 'l']);
+            DB::table('school_academic_years')->insert(['id' => "sy-{$id}", 'start_date' => '2099-09-01', 'end_date' => '2100-06-30', 'specialty_id' => $id, 'system_academic_year_id' => 'y', 'school_branch_id' => 'b']);
+            DB::table('exams')->insert(['id' => "exam-{$id}", 'school_branch_id' => 'b', 'exam_type_id' => 'final', 'school_year_id' => "sy-{$id}", 'start_date' => '2099-12-07', 'end_date' => '2099-12-11']);
+            DB::table('course_specialties')->insert(['id' => "cs-{$id}", 'course_id' => 'eng', 'specialty_id' => $id, 'school_branch_id' => 'b']);
+            DB::table('exam_jc_refs')->insert(['id' => "ref-{$id}", 'school_branch_id' => 'b', 'exam_id' => "exam-{$id}", 'exam_js_id' => 'jc']);
+        }
+        DB::table('courses')->insert(['id' => 'eng', 'course_code' => 'E', 'course_title' => 'Use of English', 'credit' => 2, 'school_branch_id' => 'b', 'semester_id' => 'sem-1']);
+        DB::table('exam_jcs')->insert(['id' => 'jc', 'school_branch_id' => 'b', 'course_id' => 'eng', 'school_year_id' => 'sy-swe', 'semester_id' => 'sem-1', 'exam_type_id' => 'final']);
+
+        $course = app(ExamTimetableSetupService::class)->schedulingData((object) ['id' => 'b'], 'exam-swe')['courses'][0];
+
+        $this->assertTrue($course['is_joint']);
+        $this->assertEqualsCanonicalizing(['Software Engineering', 'Midwifery'], $course['joint']['specialties']);
+        $this->assertNull($course['joint']['slot']);
+    }
 }
