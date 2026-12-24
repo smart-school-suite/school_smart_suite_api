@@ -98,12 +98,19 @@ class ExamTimetableSetupService
 
         $jointSlots = ExamJointCourseRef::where('school_branch_id', $currentSchool->id)
             ->where('exam_id', $exam->id)
-            ->with('examJointCourse.examJointCourseSlot')
+            ->with(['examJointCourse.examJointCourseSlot', 'examJointCourse.examJcRef.exam.schoolYear.specialty'])
             ->get()
             ->mapWithKeys(function (ExamJointCourseRef $ref) {
                 $slot = $ref->examJointCourse?->examJointCourseSlot->first();
                 return [$ref->examJointCourse?->course_id => [
                     'exam_joint_course_id' => $ref->exam_js_id,
+                    // Every specialty sitting it, this one included, as for joint resits.
+                    'specialties' => ($ref->examJointCourse?->examJcRef ?? collect())
+                        ->map(fn(ExamJointCourseRef $link) => $link->exam?->schoolYear?->specialty?->specialty_name)
+                        ->filter()
+                        ->unique()
+                        ->values()
+                        ->all(),
                     'slot' => $slot ? [
                         'date' => Carbon::parse($slot->date)->format('Y-m-d'),
                         'start_time' => Time::normalize((string) $slot->getRawOriginal('start_time')),
