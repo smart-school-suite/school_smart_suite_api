@@ -3,6 +3,7 @@
 namespace App\Services\SemesterTimetable;
 
 use App\Exceptions\AppException;
+use App\Jobs\SemesterTimetable\PushSemesterTimetableUpdated;
 use App\Models\SemesterTimetable\SemesterTimetable;
 use App\Models\SemesterTimetable\SemesterTimetableSlot;
 use App\Models\SemesterTimetable\SemesterTimetableVersion;
@@ -17,7 +18,8 @@ use Illuminate\Support\Facades\DB;
  * shape. Joint course lessons are shared with other specialties and set on
  * the joint course timetable page, so they can't be deleted here; breaks and
  * free periods have nothing to delete. When the version is the active one
- * its lesson is removed from the published timetable too.
+ * its lesson is removed from the published timetable too, and its students
+ * get a push (one for several deletes in a row, see PushSemesterTimetableUpdated).
  */
 class SemesterTimetableSlotService
 {
@@ -40,15 +42,20 @@ class SemesterTimetableSlotService
 
         [$days, $slot] = $this->withoutLesson($days, $day, $start, $startTime);
 
-        DB::transaction(function () use ($currentSchool, $versionId, $day, $start, $slot, $timetable, $days) {
+        DB::transaction(function () use ($currentSchool, $version, $versionId, $day, $start, $slot, $timetable, $days) {
             // Only the active version has rows here; for any other this deletes nothing.
-            SemesterTimetableSlot::where('school_branch_id', $currentSchool->id)
+            $published = SemesterTimetableSlot::where('school_branch_id', $currentSchool->id)
                 ->where('version_id', $versionId)
                 ->where('day_of_week', $day)
                 ->where('course_id', $slot['course_id'])
                 ->get()
                 ->filter(fn (SemesterTimetableSlot $row) => Time::toMinutes((string) $row->getRawOriginal('start_time')) === $start)
                 ->each->delete();
+
+            // The lesson was on the timetable students use: tell them by push.
+            if ($published->isNotEmpty() && $version->school_semester_id) {
+                PushSemesterTimetableUpdated::soon((string) $version->school_semester_id);
+            }
 
             // Saved last: if it fails, the published lesson is restored by the rollback.
             $timetable->timetable_slots = $days;

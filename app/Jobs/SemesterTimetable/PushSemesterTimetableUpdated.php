@@ -7,6 +7,7 @@ use App\Models\Student;
 use App\Notifications\Student\SemesterTimetablePublished;
 use App\Services\Push\PushDispatcher;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -16,12 +17,12 @@ use Ramsey\Uuid\Uuid;
 /**
  * Tells a semester's students by push only (no in-app notification, no
  * email) that their class timetable changed: another version was made the
- * active one.
+ * active one, or a lesson was deleted from the active one.
  *
  * Each student's push has its own id, which SendPushNotification uses to
  * send it to each device once, so a retry doesn't push twice.
  */
-class PushSemesterTimetableUpdated implements ShouldQueue
+class PushSemesterTimetableUpdated implements ShouldQueue, ShouldBeUnique
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 
@@ -35,6 +36,26 @@ class PushSemesterTimetableUpdated implements ShouldQueue
     public function __construct(public string $schoolSemesterId)
     {
         $this->batchId = (string) Str::uuid();
+    }
+
+    /** Seconds a semester's pending push blocks another one, so a burst of changes sends one. */
+    public int $uniqueFor = 600;
+
+    /** How long a lesson delete waits, so the next deletes in a row join the same push. */
+    public const SETTLE_SECONDS = 120;
+
+    public function uniqueId(): string
+    {
+        return $this->schoolSemesterId;
+    }
+
+    /**
+     * Queues the push after the transaction commits, a little later, so a
+     * run of edits ends in one push (while one is pending, more are dropped).
+     */
+    public static function soon(string $schoolSemesterId): void
+    {
+        static::dispatch($schoolSemesterId)->delay(now()->addSeconds(self::SETTLE_SECONDS))->afterCommit();
     }
 
     public function handle(PushDispatcher $dispatcher): void
