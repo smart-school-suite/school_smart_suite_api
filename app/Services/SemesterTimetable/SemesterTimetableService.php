@@ -6,6 +6,7 @@ use App\Constant\Constraint\SemesterTimetable\Builder\ConstraintBuilder;
 use App\Models\SemesterTimetable\SemesterTimetable;
 use App\Models\SemesterTimetable\SemesterTimetableError;
 use App\Models\Course\SemesterJointCourse;
+use App\Models\Courses;
 use App\Schedular\SemesterTimetable\DTO\GridSlotDTO;
 
 class SemesterTimetableService
@@ -31,7 +32,26 @@ class SemesterTimetableService
 
         $days = json_decode(json_encode($semesterTimetable->timetable_slots ?? []), true) ?? [];
 
-        return $this->markJointCourses($days, $currentSchool->id, $semesterTimetable->school_semester_id);
+        return $this->withCourseCodes(
+            $this->markJointCourses($days, $currentSchool->id, $semesterTimetable->school_semester_id),
+            $currentSchool->id,
+        );
+    }
+
+    /** Adds each lesson's course code, read now so timetables generated earlier have it too. */
+    private function withCourseCodes(array $days, string $schoolBranchId): array
+    {
+        $ids = collect($days)->flatMap(fn(array $day) => $day['slots'] ?? [])->pluck('course_id')->filter()->unique()->values();
+        $codes = $ids->isEmpty()
+            ? collect()
+            : Courses::where('school_branch_id', $schoolBranchId)->whereIn('id', $ids)->pluck('course_code', 'id');
+
+        return collect($days)->map(fn(array $day) => [
+            ...$day,
+            'slots' => collect($day['slots'] ?? [])
+                ->map(fn(array $slot) => [...$slot, 'course_code' => $codes[$slot['course_id'] ?? ''] ?? ($slot['course_code'] ?? null)])
+                ->values()->all(),
+        ])->values()->all();
     }
 
     /**
