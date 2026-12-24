@@ -8,6 +8,7 @@ use App\Models\Student;
 use App\Services\SemesterTimetable\SemesterTimetableSlotService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Concerns\SeedsNotificationUsers;
 use Tests\TestCase;
 
@@ -77,5 +78,17 @@ class SemesterTimetableSlotAndUpdatePushTest extends TestCase
         $this->assertSame('Your class timetable for the First Semester has changed. Please check your new schedule.', $message->body);
         $this->assertSame('timetable_updated', $message->data['type']);
         $this->assertSame(0, DB::table('notifications')->count(), 'push only: nothing in the in-app list');
+    }
+
+    public function test_several_lesson_deletes_in_a_row_queue_one_delayed_push(): void
+    {
+        Queue::fake();
+
+        PushSemesterTimetableUpdated::soon('ss-1');
+        PushSemesterTimetableUpdated::soon('ss-1');
+        PushSemesterTimetableUpdated::soon('ss-2');
+
+        Queue::assertPushed(PushSemesterTimetableUpdated::class, 2);
+        Queue::assertPushed(PushSemesterTimetableUpdated::class, fn ($job) => $job->schoolSemesterId === 'ss-1' && $job->delay !== null);
     }
 }
