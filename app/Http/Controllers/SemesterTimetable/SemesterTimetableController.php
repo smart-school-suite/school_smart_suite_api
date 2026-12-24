@@ -10,6 +10,7 @@ use App\Services\SemesterTimetable\ActivateSemesterTimetableService;
 use App\Services\SemesterTimetable\ApplySolutionService;
 use App\Services\SemesterTimetable\GeneratePreferenceSemesterTimetableService;
 use App\Services\SemesterTimetable\SemesterTimetableService;
+use App\Services\SemesterTimetable\SemesterTimetableSlotService;
 use App\Services\SemesterTimetable\StudentTimetable;
 use App\Services\SemesterTimetable\TimetableGenerationDispatcher;
 use App\Services\SemesterTimetable\TimetableInsightService;
@@ -114,6 +115,17 @@ class SemesterTimetableController extends Controller
         $status = $this->semesterTimetableService->getTimetableStatus($versionId, $currentSchool);
         return ApiResponseService::success("Timetable Status Fetched Successfully", $status, null, 200);
     }
+    /** Deletes one lesson of a version, leaving a free period (?day=monday&start_time=08:00). */
+    public function deleteTimetableSlot(Request $request, string $versionId, SemesterTimetableSlotService $slots)
+    {
+        $data = $request->validate([
+            'day' => 'required|string|in:monday,tuesday,wednesday,thursday,friday,saturday,sunday',
+            'start_time' => ['required', 'string', 'regex:/^\d{1,2}:\d{2}(:\d{2})?$/'],
+        ]);
+        $result = $slots->deleteSlot($request->attributes->get('currentSchool'), $versionId, $data['day'], $data['start_time']);
+        return ApiResponseService::success("Lesson Deleted Successfully", $result, null, 200);
+    }
+
     public function getTimetableSlots(Request $request, string $versionId)
     {
         $currentSchool = $request->attributes->get('currentSchool');

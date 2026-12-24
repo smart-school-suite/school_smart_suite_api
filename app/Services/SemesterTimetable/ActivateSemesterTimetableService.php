@@ -2,6 +2,7 @@
 
 namespace App\Services\SemesterTimetable;
 
+use App\Jobs\SemesterTimetable\PushSemesterTimetableUpdated;
 use App\Services\Notification\StudentNotifier;
 use App\Exceptions\AppException;
 use App\Exceptions\SemesterTimetable\TimetableActivationConflict;
@@ -78,7 +79,12 @@ class ActivateSemesterTimetableService
 
             $semester->update(['timetable_published' => true]);
             // Queued until the commit: nothing is sent if activation fails.
-            app(StudentNotifier::class)->semesterTimetablePublished((string) $semester->id, updated: (bool) $previous);
+            if ($previous) {
+                // Switching versions is an update: students get a push only.
+                PushSemesterTimetableUpdated::dispatch((string) $semester->id)->afterCommit();
+            } else {
+                app(StudentNotifier::class)->semesterTimetablePublished((string) $semester->id);
+            }
 
             return [
                 'version' => $this->versionSummary($version),
