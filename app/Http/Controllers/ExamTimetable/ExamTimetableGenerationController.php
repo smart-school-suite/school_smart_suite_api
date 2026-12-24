@@ -5,10 +5,12 @@ namespace App\Http\Controllers\ExamTimetable;
 use App\Http\Controllers\Controller;
 use App\Exceptions\ExamTimetable\ExamTimetableActivationConflict;
 use App\Exceptions\ExamTimetable\JointCoursesWithoutTime;
+use App\Http\Requests\ExamTimetable\ExamCourseSlotOptionsRequest;
 use App\Http\Requests\ExamTimetable\GenerateExamTimetableRequest;
 use App\Services\ApiResponseService;
 use App\Services\ExamTimetable\ActivateExamTimetableService;
 use App\Services\ExamTimetable\ExamApplySolutionService;
+use App\Services\ExamTimetable\ExamCourseSlotOptionService;
 use App\Services\ExamTimetable\ExamTimetableInsightService;
 use App\Services\ExamTimetable\ExamTimetableSetupService;
 use App\Services\ExamTimetable\ExamTimetableGenerationDispatcher;
@@ -80,6 +82,13 @@ class ExamTimetableGenerationController extends Controller
     {
         $data = $setup->schedulingData($request->attributes->get('currentSchool'), $examId);
         return ApiResponseService::success("Exam Scheduling Data Fetched Successfully", $data, null, 200);
+    }
+
+    /** Times a course's exam can be requested at, each with the halls and invigilators generation would give it. */
+    public function getCourseSlotOptions(ExamCourseSlotOptionsRequest $request, ExamCourseSlotOptionService $options, string $examId)
+    {
+        $data = $options->options($request->attributes->get('currentSchool'), $examId, $request->validated());
+        return ApiResponseService::success("Exam Course Slot Options Fetched Successfully", $data, null, 200);
     }
 
     public function getTimetableSolutions(Request $request, ExamTimetableInsightService $insights, string $versionId)
