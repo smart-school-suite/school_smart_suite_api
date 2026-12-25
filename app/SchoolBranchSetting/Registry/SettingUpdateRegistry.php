@@ -44,6 +44,8 @@ use App\SchoolBranchSetting\Handlers\SemesterTimetable\IgnoreTeacherPreferenceHa
 use App\SchoolBranchSetting\Handlers\SemesterTimetable\RespectTeacherPreferenceHandler;
 use App\SchoolBranchSetting\Handlers\SemesterTimetable\SchoolDayHoursHandler;
 use App\SchoolBranchSetting\Handlers\SemesterTimetable\TimetablePeriodDurationHandler;
+use App\SchoolBranchSetting\Handlers\ExamTimetable\ExamDayHoursHandler;
+use App\SchoolBranchSetting\Handlers\ExamTimetable\ExamSessionDurationHandler;
 
 class SettingUpdateRegistry
 {
@@ -123,6 +125,11 @@ class SettingUpdateRegistry
           'timetable.period_duration' => TimetablePeriodDurationHandler::class,
           'timetable.school_day_start' => SchoolDayHoursHandler::class,
           'timetable.school_day_end' => SchoolDayHoursHandler::class,
+          //
+
+          'examTimetable.session_duration' => ExamSessionDurationHandler::class,
+          'examTimetable.day_start' => ExamDayHoursHandler::class,
+          'examTimetable.day_end' => ExamDayHoursHandler::class,
 
           //
           'election_tie_breaker.highest_gpa_winner' => ElectionVoteTieHighestGpaHandler::class,
