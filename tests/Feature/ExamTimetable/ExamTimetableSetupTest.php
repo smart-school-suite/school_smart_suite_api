@@ -45,6 +45,7 @@ class ExamTimetableSetupTest extends TestCase
 
         $this->assertSame(['algo'], array_column($data['courses'], 'course_id'));
         $this->assertSame(['h1'], array_column($data['halls'], 'hall_id'));
+        $this->assertArrayHasKey('location', $data['halls'][0]);
         $this->assertSame(['algo'], $data['invigilators'][0]['courses_taught']);
         $this->assertSame('2099-12-07', $data['exam']['start_date']);
     }
