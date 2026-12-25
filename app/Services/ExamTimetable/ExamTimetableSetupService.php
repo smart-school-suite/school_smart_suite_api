@@ -151,7 +151,7 @@ class ExamTimetableSetupService
                 ->whereHas('types', fn($query) => $query->where('key', 'exam.hall'))
                 ->orderBy('name')
                 ->get()
-                ->map(fn(Hall $hall) => ['hall_id' => $hall->id, 'hall_name' => $hall->name, 'capacity' => (int) $hall->capacity])
+                ->map(fn(Hall $hall) => ['hall_id' => $hall->id, 'hall_name' => $hall->name, 'capacity' => (int) $hall->capacity, 'location' => $hall->location])
                 ->values()
                 ->all(),
             'invigilators' => $invigilators->map(fn(ExamInvigilator $invigilator) => [
