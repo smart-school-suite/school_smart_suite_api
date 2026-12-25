@@ -28,7 +28,13 @@ class ResitTimetableGenerationDispatcher
                 ->find($payload['version_id'])
             : null;
         $version ??= ResitTimetableVersion::createNext($currentSchool->id, $payload['resit_exam_id']);
-        $version->update(['scheduler_status' => ResitTimetableVersion::STATUS_GENERATING]);
+        // The workspace's settings become the version's, and the ones its timetable was generated with.
+        $settings = $payload['settings'] ?? null;
+        unset($payload['settings']);
+        $version->update([
+            'scheduler_status' => ResitTimetableVersion::STATUS_GENERATING,
+            ...($settings !== null ? ['settings' => $settings, 'generated_settings' => $settings] : []),
+        ]);
         $payload['version_id'] = $version->id;
 
         $systemJob = SystemJob::create([

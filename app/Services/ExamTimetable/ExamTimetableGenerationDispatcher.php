@@ -25,7 +25,13 @@ class ExamTimetableGenerationDispatcher
                 ->find($payload['version_id'])
             : null;
         $version ??= ExamTimetableVersion::createNext($currentSchool->id, $payload['exam_id']);
-        $version->update(['scheduler_status' => ExamTimetableVersion::STATUS_GENERATING]);
+        // The workspace's settings become the version's, and the ones its timetable was generated with.
+        $settings = $payload['settings'] ?? null;
+        unset($payload['settings']);
+        $version->update([
+            'scheduler_status' => ExamTimetableVersion::STATUS_GENERATING,
+            ...($settings !== null ? ['settings' => $settings, 'generated_settings' => $settings] : []),
+        ]);
         $payload['version_id'] = $version->id;
 
         $systemJob = SystemJob::create([

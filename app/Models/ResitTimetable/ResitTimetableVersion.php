@@ -33,10 +33,14 @@ class ResitTimetableVersion extends Model
         'scheduler_status',
         'resit_exam_id',
         'school_branch_id',
+        'settings',
+        'generated_settings',
     ];
 
     protected $casts = [
         'version_number' => 'integer',
+        'settings' => 'array',
+        'generated_settings' => 'array',
     ];
 
     public $incrementing = false;

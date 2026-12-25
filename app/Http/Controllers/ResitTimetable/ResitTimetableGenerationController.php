@@ -17,6 +17,7 @@ use App\Services\ResitTimetable\ResitTimetableInsightService;
 use App\Services\ResitTimetable\ResitTimetableResultService;
 use App\Services\ResitTimetable\ResitTimetableSetupService;
 use App\Services\ResitTimetable\ResitTimetableVersionService;
+use App\Services\ExamTimetable\Support\VersionSettings;
 use Illuminate\Http\Request;
 
 /** Resit timetable generation, versions, solutions, activation and invigilators. */
@@ -148,8 +149,23 @@ class ResitTimetableGenerationController extends Controller
 
     public function createVersion(Request $request, ResitTimetableVersionService $versions)
     {
-        $data = $request->validate(['resit_exam_id' => 'required|string|exists:resit_exams,id']);
+        $data = $request->validate([
+            'resit_exam_id' => 'required|string|exists:resit_exams,id',
+            'copy_from_version_id' => 'sometimes|nullable|string|exists:resit_timetable_versions,id',
+            ...VersionSettings::rules(),
+        ]);
         return ApiResponseService::success('Resit Timetable Version Created Successfully', $versions->createVersion($this->school($request), $data), null, 201);
+    }
+
+    public function getVersionSettings(Request $request, ResitTimetableVersionService $versions, string $versionId)
+    {
+        return ApiResponseService::success('Resit Timetable Version Settings Fetched Successfully', $versions->getSettings($this->school($request), $versionId), null, 200);
+    }
+
+    public function saveVersionSettings(Request $request, ResitTimetableVersionService $versions, string $versionId)
+    {
+        $request->validate(['settings' => 'present|nullable|array', ...VersionSettings::rules()]);
+        return ApiResponseService::success('Resit Timetable Version Settings Saved Successfully', $versions->saveSettings($this->school($request), $versionId, $request->input('settings')), null, 200);
     }
 
     public function deleteVersion(Request $request, ResitTimetableVersionService $versions, string $versionId)

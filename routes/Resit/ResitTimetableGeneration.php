@@ -21,6 +21,9 @@ Route::get('/version/{versionId}/solutions', [Resit::class, 'getTimetableSolutio
 Route::post('/version/{versionId}/solutions/apply', [Resit::class, 'applySolutions'])->name('resitTimetable.solutions.apply');
 Route::post('/version/{versionId}/activate', [Resit::class, 'activateTimetableVersion'])->name('resitTimetable.version.activate');
 Route::get('/version/{versionId}/activation-check', [Resit::class, 'checkTimetableActivation'])->name('resitTimetable.version.activationCheck');
+// Each version keeps its own constraint settings.
+Route::get('/version/{versionId}/settings', [Resit::class, 'getVersionSettings'])->name('resitTimetable.version.settings');
+Route::put('/version/{versionId}/settings', [Resit::class, 'saveVersionSettings'])->name('resitTimetable.version.settings.save');
 Route::delete('/version/{versionId}', [Resit::class, 'deleteVersion'])->name('resitTimetable.version.delete');
 Route::post('/version', [Resit::class, 'createVersion'])->name('resitTimetable.version.create');
 Route::get('/resit-exam/{resitExamId}/versions', [Resit::class, 'getVersions'])->name('resitTimetable.versions');
