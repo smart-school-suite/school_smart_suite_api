@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ResitTimetable\ResitCandidateOrderController;
 use App\Http\Controllers\ResitTimetable\ResitTimetableGenerationController as Resit;
 use Illuminate\Support\Facades\Route;
 
@@ -29,3 +30,9 @@ Route::post('/invigilators/assign', [Resit::class, 'assignInvigilators'])->name(
 Route::post('/invigilators/remove', [Resit::class, 'removeInvigilators'])->name('resitTimetable.invigilators.remove');
 Route::get('/resit-exam/{resitExamId}/invigilators', [Resit::class, 'getInvigilators'])->name('resitTimetable.invigilators');
 Route::get('/resit-exam/{resitExamId}/invigilators/potential', [Resit::class, 'getPotentialInvigilators'])->name('resitTimetable.invigilators.potential');
+
+// Which resit students sit in which hall: the order they fill each paper's halls in.
+Route::get('/candidate-order/resit-exams', [ResitCandidateOrderController::class, 'resitExams'])->name('resitTimetable.candidateOrder.resitExams');
+Route::get('/candidate-order/resit-exam/{resitExamId}', [ResitCandidateOrderController::class, 'show'])->name('resitTimetable.candidateOrder.show');
+Route::post('/candidate-order/resit-exam/{resitExamId}', [ResitCandidateOrderController::class, 'configure'])->name('resitTimetable.candidateOrder.configure');
+Route::delete('/candidate-order/resit-exam/{resitExamId}', [ResitCandidateOrderController::class, 'reset'])->name('resitTimetable.candidateOrder.reset');
