@@ -6,8 +6,10 @@ use App\Exceptions\ExamTimetable\ExamTimetableActivationConflict;
 use App\Exceptions\ResitTimetable\ResitJointCoursesWithoutTime;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ResitTimetable\GenerateResitTimetableRequest;
+use App\Http\Requests\ResitTimetable\ResitCourseSlotOptionsRequest;
 use App\Services\ApiResponseService;
 use App\Services\ResitTimetable\ActivateResitTimetableService;
+use App\Services\ResitTimetable\ResitCourseSlotOptionService;
 use App\Services\ResitTimetable\ResitApplySolutionService;
 use App\Services\ResitTimetable\ResitInvigilatorService;
 use App\Services\ResitTimetable\ResitTimetableGenerationDispatcher;
@@ -33,6 +35,13 @@ class ResitTimetableGenerationController extends Controller
     {
         $data = $setup->schedulingData($this->school($request), $resitExamId);
         return ApiResponseService::success('Resit Scheduling Data Fetched Successfully', $data, null, 200);
+    }
+
+    /** The times each course's resit can be requested at, checked as generation would place them. */
+    public function getCourseSlotOptions(ResitCourseSlotOptionsRequest $request, ResitCourseSlotOptionService $options, string $resitExamId)
+    {
+        $data = $options->options($this->school($request), $resitExamId, $request->validated());
+        return ApiResponseService::success('Resit Course Slot Options Fetched Successfully', $data, null, 200);
     }
 
     // ── Generation and results ───────────────────────────────────────────

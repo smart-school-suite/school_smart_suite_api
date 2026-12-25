@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/constraints', [Resit::class, 'getConstraints'])->name('resitTimetable.constraints');
 Route::get('/resit-exam/{resitExamId}/scheduling-data', [Resit::class, 'getSchedulingData'])->name('resitTimetable.schedulingData');
+Route::post('/resit-exam/{resitExamId}/course-slot-options', [Resit::class, 'getCourseSlotOptions'])->name('resitTimetable.courseSlotOptions');
 
 Route::post('/generate', [Resit::class, 'generateTimetable'])->name('resitTimetable.generate');
 Route::get('/version/{versionId}/status', [Resit::class, 'getTimetableStatus'])->name('resitTimetable.status');

@@ -70,7 +70,17 @@ class ExamCourseSlotOptionService
             throw new AppException('Exam not found', 404, 'Exam Not Found', 'The exam does not exist or was deleted.');
         }
 
-        $payload = $this->input->build($currentSchool->id, $exam, $params);
+        return $this->fromPayload($this->input->build($currentSchool->id, $exam, $params), $params);
+    }
+
+    /**
+     * The options from a scheduler input already built: the exam's, or a resit
+     * exam's (ResitCourseSlotOptionService), whose courses carry their own candidates.
+     *
+     * @param array $params course_ids and dates
+     */
+    public function fromPayload(array $payload, array $params): array
+    {
         $courses = collect($payload['courses'])->keyBy('course_id');
         $dates = collect($params['dates'])->unique()->sort()->values()->all();
 

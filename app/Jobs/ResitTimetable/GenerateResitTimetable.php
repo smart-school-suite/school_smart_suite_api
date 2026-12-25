@@ -2,14 +2,6 @@
 
 namespace App\Jobs\ResitTimetable;
 
-use App\Constant\Constraint\ExamTimetable\Assignment\RequestedAssignment;
-use App\Constant\Constraint\ExamTimetable\Course\CourseTimeRequest;
-use App\Constant\Constraint\ExamTimetable\Course\RequiredJointCourseSession;
-use App\Constant\Constraint\ExamTimetable\Hall\HallRequestedSlot;
-use App\Constant\Constraint\ExamTimetable\Invigilator\InvigilatorRequestedSlot;
-use App\Constant\Constraint\ExamTimetable\Schedule\OperationalPeriod;
-use App\Constant\Constraint\ExamTimetable\Schedule\SessionDuration;
-use App\Constant\Constraint\ExamTimetable\Student\StudentDailyLoadRange;
 use App\Events\ResitTimetable\ResitTimetableGenerationEvent;
 use App\Exceptions\AppException;
 use App\Models\Courses;
@@ -20,14 +12,13 @@ use App\Models\ResitTimetable\ResitInvigilator;
 use App\Models\ResitTimetable\ResitTimetable;
 use App\Models\ResitTimetable\ResitTimetableError;
 use App\Models\ResitTimetable\ResitTimetableVersion;
-use App\Models\Teacher;
-use App\Models\TeacherCoursePreference;
 use App\Schedular\ExamTimetable\DTO\DiagnosticDTO;
 use App\Schedular\ExamTimetable\DTO\ResponseDTO;
 use App\Schedular\ExamTimetable\Engine\SchedularEngine;
 use App\Services\ResitTimetable\Support\JointResitCourses;
 use App\Services\ResitTimetable\Support\ResitActiveCommitments;
 use App\Services\ResitTimetable\Support\ResitCandidates;
+use App\Services\ResitTimetable\Support\ResitSchedulerInput;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -277,27 +268,6 @@ class GenerateResitTimetable implements ShouldQueue
         return $invigilators;
     }
 
-    /** Courses each invigilator teaches; they never invigilate those resits. */
-    private function coursesTaught(string $branchId, Collection $invigilators): array
-    {
-        $teacherIds = $invigilators
-            ->filter(fn(ResitInvigilator $invigilator) => $invigilator->actorable_type === Teacher::class)
-            ->pluck('actorable_id')
-            ->all();
-
-        $taught = TeacherCoursePreference::where('school_branch_id', $branchId)
-            ->whereIn('teacher_id', $teacherIds)
-            ->get(['teacher_id', 'course_id'])
-            ->groupBy('teacher_id')
-            ->map(fn(Collection $rows) => $rows->pluck('course_id')->unique()->values()->all());
-
-        return $invigilators->mapWithKeys(fn(ResitInvigilator $invigilator) => [
-            $invigilator->id => $invigilator->actorable_type === Teacher::class
-                ? ($taught[$invigilator->actorable_id] ?? [])
-                : [],
-        ])->all();
-    }
-
     // ── Scheduler input ──────────────────────────────────────────────────
 
     private function buildRequestBody(
@@ -312,49 +282,20 @@ class GenerateResitTimetable implements ShouldQueue
         array $busy,
         array $jointCourses,
     ): array {
-        $taught = $this->coursesTaught($this->currentSchool->id, $invigilators);
-
-        return [
-            'exam_id' => $resitExam->id,
-            'resit_exam_id' => $resitExam->id,
-            'specialty_id' => $resitExam->schoolYear?->specialty_id,
-            'start_date' => $startDate,
-            'end_date' => $endDate,
-            'candidate_count' => count($studentIds),
-            'candidates_per_invigilator' => $this->payload['candidates_per_invigilator'] ?? null,
-            'courses' => $courses->map(fn($course) => [
-                'course_id' => $course->id,
-                'course_title' => $course->course_title,
-                'course_code' => $course->course_code,
-                'candidate_count' => count($candidates[$course->id] ?? []),
-                'student_ids' => $candidates[$course->id] ?? [],
-            ])->values()->all(),
-            'halls' => $halls->map(fn(Hall $hall) => [
-                'hall_id' => $hall->id,
-                'hall_name' => $hall->name,
-                'capacity' => (int) $hall->capacity,
-            ])->values()->all(),
-            'invigilators' => $invigilators->map(fn(ResitInvigilator $invigilator) => [
-                'invigilator_id' => $invigilator->id,
-                'name' => $invigilator->invigilatable->name ?? null,
-                'courses_taught' => $taught[$invigilator->id] ?? [],
-            ])->values()->all(),
-            'hall_busy_periods' => $busy['hall_busy_periods'],
-            'invigilator_busy_periods' => $busy['invigilator_busy_periods'],
-            'candidate_busy_periods' => $busy['candidate_busy_periods'],
-            'hard_constraints' => array_filter([
-                OperationalPeriod::KEY => $this->payload[OperationalPeriod::KEY] ?? null,
-                SessionDuration::KEY => $this->payload[SessionDuration::KEY] ?? null,
-                RequiredJointCourseSession::KEY => $jointCourses ?: null,
-            ], fn($value) => !is_null($value)),
-            'soft_constraints' => array_filter([
-                RequestedAssignment::KEY => $this->payload[RequestedAssignment::KEY] ?? null,
-                CourseTimeRequest::KEY => $this->payload[CourseTimeRequest::KEY] ?? null,
-                HallRequestedSlot::KEY => $this->payload[HallRequestedSlot::KEY] ?? null,
-                InvigilatorRequestedSlot::KEY => $this->payload[InvigilatorRequestedSlot::KEY] ?? null,
-                StudentDailyLoadRange::KEY => $this->payload[StudentDailyLoadRange::KEY] ?? null,
-            ], fn($value) => !is_null($value)),
-        ];
+        return app(ResitSchedulerInput::class)->body(
+            $this->currentSchool->id,
+            $resitExam,
+            $this->payload,
+            $startDate,
+            $endDate,
+            $studentIds,
+            $candidates,
+            $courses,
+            $halls,
+            $invigilators,
+            $busy,
+            $jointCourses,
+        );
     }
 
     private function diagnosticsToArray(ResponseDTO $response): array
