@@ -34,7 +34,6 @@ class UpdateResitExamRequest extends FormRequest
                 'nullable',
                 'date',
                 'date_format:Y-m-d',
-                'after_or_equal:start_date',
             ],
             'max_score' => [
                 'sometimes',

@@ -28,21 +28,12 @@ class ResitExamService
                 );
             }
 
-            $updateData = array_intersect_key($data, array_flip(['start_date', 'end_date', 'max_score']));
-
-            if (empty($updateData)) {
-                throw new AppException(
-                    "No valid fields provided for update.",
-                    422,
-                    "Invalid Update Data",
-                    "Please provide at least one valid field to update (start date, end date, or maximum score).",
-                    null
-                );
-            }
+            // Status, date and score rules (ResitExamUpdatePolicy).
+            $updateData = app(ResitExamUpdatePolicy::class)->validatedChanges($exam, $data);
 
             $exam->update($updateData);
 
-            return $exam;
+            return $exam->fresh();
         } catch (AppException $e) {
             throw $e;
         } catch (\Throwable $e) {
@@ -55,6 +46,20 @@ class ResitExamService
             );
         }
     }
+    /** What can change on the resit exam, why the rest can't, and the allowed dates. */
+    public function getUpdateRules(object $currentSchool, string $resitExamId): array
+    {
+        $exam = ResitExam::where('school_branch_id', $currentSchool->id)->find($resitExamId)
+            ?? throw new AppException(
+                'Resit exam not found.',
+                404,
+                'Resit Exam Not Found',
+                'The requested resit exam could not be found or may have been removed.'
+            );
+
+        return app(ResitExamUpdatePolicy::class)->describe($exam);
+    }
+
     public function bulkUpdateResitExam(array $examUpdateList, object $currentSchool, object $authAdmin)
     {
         $result = [];
