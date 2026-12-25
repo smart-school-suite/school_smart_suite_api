@@ -166,6 +166,49 @@ class ExamCourseSlotOptionsTest extends TestCase
         $this->assertSame('daily_load', $option['reasons'][0]['key']);
     }
 
+    public function test_a_free_time_lists_hall_groups_seats_and_free_invigilators(): void
+    {
+        // A third hall seats everyone alone: it is offered first, then the pair.
+        DB::table('halls')->insert(['id' => 'h3', 'name' => 'Great Hall', 'capacity' => 80, 'status' => 'available', 'school_branch_id' => 'b']);
+        DB::table('school_hall_types')->insert(['id' => 'sht3', 'hall_id' => 'h3', 'hall_type_id' => 'ht', 'school_branch_id' => 'b']);
+
+        $option = $this->option($this->slotOptions(['algo'], ['candidates_per_invigilator' => 30]), 'algo', '08:00');
+
+        $this->assertSame([['h3'], ['h1', 'h2']], array_column($option['hall_groups'], 'hall_ids'));
+        $this->assertSame([80, 70], array_column($option['hall_groups'], 'seats'));
+        $this->assertSame([20, 10], array_column($option['hall_groups'], 'spare'));
+        // 60 in one hall needs 2; 40 and 20 in two halls need 2 and 1.
+        $this->assertSame([2, 3], array_column($option['hall_groups'], 'invigilators_needed'));
+        // The Great Hall with a smaller hall is never offered: it does not need the other.
+        $this->assertCount(2, $option['hall_groups']);
+        $this->assertCount(3, $option['hall_seats']);
+        // Ada teaches Algorithms.
+        $this->assertEqualsCanonicalizing(['inv-t2', 'inv-t3'], $option['free_invigilator_ids']);
+    }
+
+    public function test_a_hall_in_use_has_no_free_seats_and_is_left_out_of_groups(): void
+    {
+        $this->otherExamUsesMainHallAndBen();
+        DB::table('halls')->where('id', 'h2')->update(['capacity' => 60]);
+
+        $option = $this->option($this->slotOptions(['db']), 'db', '08:00');
+
+        $this->assertSame(0, collect($option['hall_seats'])->firstWhere('hall_id', 'h1')['seats_free']);
+        $this->assertSame([['h2']], array_column($option['hall_groups'], 'hall_ids'));
+        $this->assertNotContains('inv-t2', $option['free_invigilator_ids']);
+    }
+
+    public function test_a_blocked_time_lists_no_halls(): void
+    {
+        $result = $this->slotOptions(['db'], [
+            'course_requested_slot' => [['course_id' => 'algo', 'date' => self::DAY, 'start_time' => '08:00', 'end_time' => '10:00']],
+        ]);
+
+        $option = $this->option($result, 'db', '09:00');
+        $this->assertSame([], $option['hall_groups']);
+        $this->assertSame([], $option['hall_seats']);
+    }
+
     public function test_the_endpoint_requires_courses_and_dates(): void
     {
         $this->withoutMiddleware();

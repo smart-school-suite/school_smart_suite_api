@@ -41,11 +41,19 @@ use App\Services\ExamTimetable\Support\ExamSchedulerInput;
  *
  * Each course is checked with the other courses' requests already placed,
  * so picking one time never hides a clash with another.
+ *
+ * A time that passes the schedule checks also lists, for a requested
+ * assignment, every hall's free seats then, a few groups of halls that seat
+ * all the candidates, and the invigilators free then who don't teach the
+ * course.
  */
 class ExamCourseSlotOptionService
 {
     // Start times are offered on the hour, plus right after each exam already on the date.
     private const STEP = 60;
+    // Hall groups offered for a time, and the largest halls combined into them.
+    private const GROUPS = 4;
+    private const GROUP_POOL = 12;
 
     public function __construct(private ExamSchedulerInput $input) {}
 
@@ -176,6 +184,7 @@ class ExamCourseSlotOptionService
         ];
 
         $halls = [];
+        $resources = $blockers ? null : $this->resources($state, $context, $courseId, $date, $start, $end);
         if (!$blockers) {
             $allocation = app(ResourceAllocator::class)->allocate($state, [
                 ...$params,
@@ -201,7 +210,98 @@ class ExamCourseSlotOptionService
                 ], $hall['invigilators'] ?? [])),
             ], $halls),
             'reasons' => $this->reasons($blockers, $context, $names),
+            'hall_seats' => $resources['hall_seats'] ?? [],
+            'hall_groups' => $resources['hall_groups'] ?? [],
+            'free_invigilator_ids' => $resources['free_invigilator_ids'] ?? [],
         ];
+    }
+
+    /**
+     * Every hall's free seats at a time, the hall groups that seat the
+     * course's candidates, and the invigilators free then who don't teach it.
+     */
+    private function resources(State $state, RequestContext $context, string $courseId, string $date, int $start, int $end): array
+    {
+        $halls = $context->halls()->map(function (array $hall) use ($state, $date, $start, $end) {
+            $seats = $state->index->hallSeatsFree($hall['hall_id'], $hall['capacity'], $date, $start, $end);
+            return [
+                'hall_id' => $hall['hall_id'],
+                'hall_name' => $hall['hall_name'] ?? null,
+                'capacity' => (int) $hall['capacity'],
+                'seats_free' => max(0, (int) $seats['seats']),
+                'shared' => (bool) $seats['shared'],
+            ];
+        })->values()->all();
+
+        $free = $context->invigilators()
+            ->filter(fn(array $invigilator) => !$context->teaches($invigilator['invigilator_id'], $courseId)
+                && !$state->index->invigilatorConflict($invigilator['invigilator_id'], $date, $start, $end))
+            ->pluck('invigilator_id')
+            ->values()
+            ->all();
+
+        return [
+            'hall_seats' => $halls,
+            'hall_groups' => $this->hallGroups($halls, $context->candidateCountFor($courseId), $context),
+            'free_invigilator_ids' => $free,
+        ];
+    }
+
+    /**
+     * Up to GROUPS sets of one to three halls whose free seats take every
+     * candidate, none with a hall it could do without. Fewest halls first,
+     * then halls no other exam is using, then the fewest empty seats.
+     */
+    private function hallGroups(array $halls, int $needed, RequestContext $context): array
+    {
+        if ($needed <= 0) {
+            return [];
+        }
+
+        $usable = array_values(array_filter($halls, fn(array $hall) => $hall['seats_free'] > 0));
+        usort($usable, fn(array $a, array $b) => [$a['shared'], $b['seats_free'], $a['hall_name'] ?? ''] <=> [$b['shared'], $a['seats_free'], $b['hall_name'] ?? '']);
+
+        $sets = array_map(fn(array $hall) => [$hall], array_filter($usable, fn(array $hall) => $hall['seats_free'] >= $needed));
+        $pool = array_slice($usable, 0, self::GROUP_POOL);
+        $count = count($pool);
+        for ($i = 0; $i < $count; $i++) {
+            for ($j = $i + 1; $j < $count; $j++) {
+                $sets[] = [$pool[$i], $pool[$j]];
+                for ($k = $j + 1; $k < $count; $k++) {
+                    $sets[] = [$pool[$i], $pool[$j], $pool[$k]];
+                }
+            }
+        }
+
+        $groups = [];
+        foreach ($sets as $set) {
+            $seats = array_sum(array_column($set, 'seats_free'));
+            // Seats everyone, and leaving out its smallest hall would not.
+            if ($seats < $needed || (count($set) > 1 && $seats - min(array_column($set, 'seats_free')) >= $needed)) {
+                continue;
+            }
+            $groups[] = ['set' => $set, 'seats' => $seats, 'shared' => in_array(true, array_column($set, 'shared'), true)];
+        }
+
+        usort($groups, fn(array $a, array $b) => [count($a['set']), $a['shared'], $a['seats']] <=> [count($b['set']), $b['shared'], $b['seats']]);
+
+        return array_map(function (array $group) use ($needed, $context) {
+            // Seated in the group's order (largest free hall first), as generation fills requested halls in order.
+            $left = $needed;
+            $invigilators = 0;
+            foreach ($group['set'] as $hall) {
+                $seated = min($left, $hall['seats_free']);
+                $left -= $seated;
+                $invigilators += $seated > 0 ? $context->invigilatorsNeeded($seated) : 0;
+            }
+            return [
+                'hall_ids' => array_column($group['set'], 'hall_id'),
+                'seats' => $group['seats'],
+                'spare' => $group['seats'] - $needed,
+                'shared' => $group['shared'],
+                'invigilators_needed' => $invigilators,
+            ];
+        }, array_slice($groups, 0, self::GROUPS));
     }
 
     /** Short reasons a time can't be used, most telling first, without repeats. */
