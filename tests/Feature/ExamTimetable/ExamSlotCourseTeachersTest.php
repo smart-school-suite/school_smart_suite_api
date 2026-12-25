@@ -3,6 +3,7 @@
 namespace Tests\Feature\ExamTimetable;
 
 use App\Services\ExamTimetable\Support\CourseTeachers;
+use App\Services\ExamTimetable\Support\ExamSlotDetails;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -49,5 +50,28 @@ class ExamSlotCourseTeachersTest extends TestCase
     public function test_an_empty_timetable_is_returned_as_is(): void
     {
         $this->assertSame([], CourseTeachers::attach([], 'b'));
+    }
+
+    public function test_slots_get_the_course_credit_and_hall_location(): void
+    {
+        DB::table('courses')->insert(['id' => 'c1', 'course_code' => 'C1', 'course_title' => 'One', 'credit' => 4, 'status' => 'active', 'semester_id' => 's', 'school_branch_id' => 'b']);
+        DB::table('halls')->insert(['id' => 'h1', 'name' => 'Hall A', 'capacity' => 50, 'location' => 'Block B, first floor', 'school_branch_id' => 'b']);
+        $this->teacher('t1', 'Paul', 'Tabi');
+        $this->teaches('t1', 'c1');
+
+        $days = ExamSlotDetails::attach([
+            ['date' => '2026-06-01', 'slots' => [
+                ['course_id' => 'c1', 'halls' => [['hall_id' => 'h1', 'capacity' => 50], ['hall_id' => 'gone', 'capacity' => 10]]],
+                ['course_id' => 'missing', 'halls' => []],
+            ]],
+        ], 'b');
+
+        [$slot, $missing] = $days[0]['slots'];
+        $this->assertSame(4.0, $slot['credit']);
+        $this->assertSame(['Paul Tabi'], array_column($slot['teachers'], 'name'));
+        $this->assertSame('Block B, first floor', $slot['halls'][0]['location']);
+        $this->assertSame(50, $slot['halls'][0]['capacity'], 'The hall keeps its own fields.');
+        $this->assertNull($slot['halls'][1]['location']);
+        $this->assertNull($missing['credit']);
     }
 }
