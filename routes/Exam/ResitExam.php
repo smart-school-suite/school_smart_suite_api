@@ -10,6 +10,10 @@ Route::get('/', [ResitExamController::class, 'getAllResitExams'])
 Route::get('/{resitExamId}', [ResitExamController::class, 'getResitExamDetails'])
     ->name('resit-exams.details');
 
+// What can change on a resit exam and why, for the update drawer.
+Route::get('/{resitExamId}/update-rules', [ResitExamController::class, 'getUpdateRules'])
+    ->name('resit-exams.update-rules');
+
 Route::put('/{resitExamId}', [ResitExamController::class, 'updateResitExam'])
     ->name('resit-exams.update');
 

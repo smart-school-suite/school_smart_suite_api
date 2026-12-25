@@ -20,6 +20,13 @@ class ResitExamController extends Controller
     {
         $this->resitExamService = $resitExamService;
     }
+    public function getUpdateRules(Request $request, string $resitExamId)
+    {
+        $currentSchool = $request->attributes->get('currentSchool');
+        $rules = $this->resitExamService->getUpdateRules($currentSchool, $resitExamId);
+        return ApiResponseService::success("Resit Exam Update Rules Fetched Successfully", $rules, null, 200);
+    }
+
     public function updateResitExam(UpdateResitExamRequest $request, string $resitExamId)
     {
         $currentSchool = $request->attributes->get('currentSchool');
