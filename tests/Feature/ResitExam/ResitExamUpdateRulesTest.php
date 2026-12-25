@@ -80,4 +80,22 @@ class ResitExamUpdateRulesTest extends TestCase
         $this->expectException(AppException::class);
         $this->service->updateResitExam('resit', ['max_score' => 50], $this->school);
     }
+
+    public function test_the_grade_scale_cannot_change_once_resit_scores_are_recorded(): void
+    {
+        DB::table('grade_scale_categories')->insert(['id' => 'sys', 'title' => 'Resit', 'exam_type' => 'resit']);
+        DB::table('letter_grades')->insert(['id' => 'A', 'letter_grade' => 'A']);
+        foreach (['old', 'new'] as $id) {
+            DB::table('school_grade_scale_categories')->insert(['id' => $id, 'max_score' => 100, 'grades_category_id' => 'sys', 'school_branch_id' => 'b']);
+            DB::table('grade_scales')->insert(['id' => "g-{$id}", 'grade_points' => 4, 'result' => 'passed', 'resit_result' => 'no_resit', 'minimum_score' => 50, 'maximum_score' => 100, 'performance' => 'Good', 'school_branch_id' => 'b', 'letter_grade_id' => 'A', 'grades_category_id' => $id]);
+        }
+
+        $this->assertSame('old', $this->service->addGradeScale('resit', $this->school, 'old')->grades_category_id);
+
+        DB::table('resit_marks')->insert(['id' => 'm', 'score' => 60, 'school_branch_id' => 'b', 'candidate_id' => 'c', 'resit_id' => 'r', 'resit_exam_id' => 'resit', 'grade_id' => 'g-old']);
+        // Linking the same scale again is harmless; another one is refused.
+        $this->assertSame('old', $this->service->addGradeScale('resit', $this->school, 'old')->grades_category_id);
+        $this->expectException(AppException::class);
+        $this->service->addGradeScale('resit', $this->school, 'new');
+    }
 }
