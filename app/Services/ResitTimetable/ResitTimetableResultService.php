@@ -2,7 +2,7 @@
 
 namespace App\Services\ResitTimetable;
 
-use App\Services\ExamTimetable\Support\CourseTeachers;
+use App\Services\ExamTimetable\Support\ExamSlotDetails;
 use App\Constant\Constraint\ExamTimetable\Builder\ConstraintBuilder;
 use App\Models\ResitTimetable\ResitTimetable;
 use App\Models\ResitTimetable\ResitTimetableError;
@@ -18,7 +18,7 @@ class ResitTimetableResultService
 
     public function getTimetableSlots(string $versionId, object $currentSchool): array
     {
-        return CourseTeachers::attach($this->toArray($this->latest($versionId, $currentSchool)?->timetable_slots), $currentSchool->id);
+        return ExamSlotDetails::attach($this->toArray($this->latest($versionId, $currentSchool)?->timetable_slots), $currentSchool->id);
     }
 
     public function getRequestPayload(string $versionId, object $currentSchool): ?array
