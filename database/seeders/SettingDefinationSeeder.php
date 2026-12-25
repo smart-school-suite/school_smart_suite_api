@@ -23,6 +23,7 @@ class SettingDefinationSeeder extends Seeder
         $this->studentAdditionalFeeSetting();
         $this->studentPromotionSettingDefination();
         $this->timetableSettingDefination();
+        $this->examTimetableSettingDefination();
         $this->resitSettingDefination();
         $this->examSettingDefination();
         $this->gradeSettingDefination();
@@ -180,6 +181,32 @@ class SettingDefinationSeeder extends Seeder
         ];
 
         $this->seedDefinitions('Timetable Settings', $settingDefs);
+    }
+    public function examTimetableSettingDefination(): void
+    {
+        $this->seedDefinitions('Exam Timetable Settings', [
+            [
+                'key' => 'examTimetable.session_duration',
+                'label' => 'Default Exam Length',
+                'data_type' => 'integer',
+                'default_value' => 120,
+                'description' => 'How long an exam lasts, in minutes, unless a course is given its own length. New exam and resit timetables start with this length.',
+            ],
+            [
+                'key' => 'examTimetable.day_start',
+                'label' => 'Exam Day Start Time',
+                'data_type' => 'string',
+                'default_value' => '08:00',
+                'description' => 'The time exams can start from, in 24-hour HH:MM format. New exam and resit timetables start with these exam hours.',
+            ],
+            [
+                'key' => 'examTimetable.day_end',
+                'label' => 'Exam Day End Time',
+                'data_type' => 'string',
+                'default_value' => '17:00',
+                'description' => 'The time the last exam must end by, in 24-hour HH:MM format. New exam and resit timetables start with these exam hours.',
+            ],
+        ]);
     }
     public function resitSettingDefination(): void
     {

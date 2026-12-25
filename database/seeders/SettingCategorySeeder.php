@@ -32,6 +32,10 @@ class SettingCategorySeeder extends Seeder
                 'key' => 'setting.category.timetable'
             ],
             [
+                'name' => 'Exam Timetable Settings',
+                'key' => 'setting.category.examTimetable'
+            ],
+            [
                 'name' => 'Student Promotion Setting',
                 'key' => 'setting.category.promotion'
             ],
