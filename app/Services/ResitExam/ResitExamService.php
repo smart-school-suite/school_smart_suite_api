@@ -4,6 +4,7 @@ namespace App\Services\ResitExam;
 
 use App\Models\ResitExam;
 use App\Models\ResitCandidates;
+use App\Models\ResitMarks;
 use App\Models\GradeScale\SchoolGradeScaleCategory;
 use Illuminate\Support\Facades\DB;
 use Exception;
@@ -381,9 +382,19 @@ class ResitExamService
                 );
             }
 
+            // Recorded resit scores were graded with the current scale, as for exams.
+            if ($exam->grades_category_id !== $gradeScaleCategory->id && ResitMarks::where('resit_exam_id', $exam->id)->exists()) {
+                throw new AppException(
+                    "Resit scores have already been recorded for resit exam {$exam->id}.",
+                    409,
+                    "Grade Scale Cannot Change",
+                    "Resit scores have already been recorded with the current grade scale, so it can no longer change.",
+                    null
+                );
+            }
+
             $exam->grades_category_id = $gradeScaleCategory->id;
             $exam->save();
-
 
             return $exam;
         } catch (AppException $e) {
