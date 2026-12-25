@@ -9,6 +9,7 @@ use App\Constant\Constraint\ExamTimetable\Invigilator\InvigilatorRequestedSlot;
 use App\Constant\Constraint\ExamTimetable\Schedule\OperationalPeriod;
 use App\Constant\Constraint\ExamTimetable\Schedule\SessionDuration;
 use App\Constant\Constraint\ExamTimetable\Student\StudentDailyLoadRange;
+use App\Services\ExamTimetable\Support\VersionSettings;
 use Illuminate\Foundation\Http\FormRequest;
 
 class GenerateExamTimetableRequest extends FormRequest
@@ -26,6 +27,8 @@ class GenerateExamTimetableRequest extends FormRequest
         return [
             "exam_id" => ["required", "string", "exists:exams,id"],
             "version_id" => ["sometimes", "nullable", "string", "exists:exam_timetable_versions,id"],
+            // The workspace's settings: kept on the version as the ones it was generated with.
+            ...VersionSettings::rules(),
 
             // One invigilator per this many candidates in a hall (at least one per hall).
             "candidates_per_invigilator" => ["sometimes", "nullable", "integer", "min:1"],

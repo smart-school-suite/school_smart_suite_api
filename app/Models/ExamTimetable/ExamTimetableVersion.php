@@ -29,11 +29,15 @@ class ExamTimetableVersion extends Model
         'label',
         'scheduler_status',
         'exam_id',
-        'school_branch_id'
+        'school_branch_id',
+        'settings',
+        'generated_settings',
     ];
 
     protected $casts = [
-        'version_number' => 'integer'
+        'version_number' => 'integer',
+        'settings' => 'array',
+        'generated_settings' => 'array'
     ];
     public $incrementing = false;
     public $table = "exam_timetable_versions";
