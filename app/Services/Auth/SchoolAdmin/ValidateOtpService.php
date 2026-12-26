@@ -2,6 +2,8 @@
 
 namespace App\Services\Auth\SchoolAdmin;
 
+use App\AnalyticsEngine\Context\AnalyticsContext;
+use App\AnalyticsEngine\Facades\Analytics;
 use App\Models\OTP;
 use Carbon\Carbon;
 use App\Models\Schooladmin;
@@ -56,6 +58,7 @@ class ValidateOtpService
             $token = $user->createToken('schoolAdminToken')->plainTextToken;
 
             $otpRecord->delete();
+            Analytics::track('authentication.login', [], AnalyticsContext::forUser($user));
 
             return [
                 'authToken' => $token,

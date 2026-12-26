@@ -2,6 +2,8 @@
 
 namespace App\Services\Auth\Teacher;
 
+use App\AnalyticsEngine\Context\AnalyticsContext;
+use App\AnalyticsEngine\Facades\Analytics;
 use App\Services\ApiResponseService;
 use App\Models\SchoolBranchApiKey;
 use App\Models\OTP;
@@ -69,6 +71,7 @@ class ValidateOtpService
         }
 
         $otpRecord->delete();
+        Analytics::track('authentication.login', [], AnalyticsContext::forUser($user));
 
         return [
             'auth_token' => $token,

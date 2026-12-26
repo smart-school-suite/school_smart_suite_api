@@ -57,7 +57,10 @@ return [
         'Origin',
         'api-key',
         'X-OTP-Token',
-        'X-PASSWORD-RESET-Token'
+        'X-PASSWORD-RESET-Token',
+        'X-SSS-Application', // Analytics: which client sent the request
+        'X-SSS-Version',
+        'traceparent',
     ],
 
     'exposed_headers' => [

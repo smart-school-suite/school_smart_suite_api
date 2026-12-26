@@ -2,6 +2,7 @@
 
 namespace App\Jobs\ResitTimetable;
 
+use App\AnalyticsEngine\Recorders\SchedulerRunRecorder;
 use App\Events\ResitTimetable\ResitTimetableGenerationEvent;
 use App\Exceptions\AppException;
 use App\Models\Courses;
@@ -141,7 +142,7 @@ class GenerateResitTimetable implements ShouldQueue
             'details' => 'Placing every resit with halls and invigilators, keeping apart the resits a candidate sits.',
         ]);
 
-        $response = app(SchedularEngine::class)->run($body);
+        $response = app(SchedulerRunRecorder::class)->record('resit', $branchId, $body, fn () => app(SchedularEngine::class)->run($body));
 
         ResitTimetable::create([
             'resit_exam_id' => $resitExam->id,

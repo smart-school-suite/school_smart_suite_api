@@ -878,6 +878,8 @@ class PermissionSeeder extends Seeder
         $permissions = [
             ['name' => "schoolAdmin.schoolBranch.delete", 'guard_name' => 'schooladmin'],
             ['name' => "schoolAdmin.schoolBranch.update", 'guard_name' => 'schooladmin'],
+            // Usage, errors and jobs of the branch (docs/analytics-api.md).
+            ['name' => \App\AnalyticsEngine\Query\AnalyticsAuthorizer::BRANCH_PERMISSION, 'guard_name' => 'schooladmin'],
             ['name' => "appAdmin.schoolBranch.view",      'guard_name' => 'appAdmin'],
         ];
 

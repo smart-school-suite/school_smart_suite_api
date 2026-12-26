@@ -2,6 +2,7 @@
 
 namespace App\Jobs\ExamTimetable;
 
+use App\AnalyticsEngine\Recorders\SchedulerRunRecorder;
 use App\Constant\Constraint\ExamTimetable\Assignment\RequestedAssignment;
 use App\Constant\Constraint\ExamTimetable\Course\CourseTimeRequest;
 use App\Constant\Constraint\ExamTimetable\Course\RequiredJointCourseSession;
@@ -163,7 +164,7 @@ class GenerateExamTimetable implements ShouldQueue
             'details' => 'Placing every exam with halls and invigilators within the constraints.',
         ]);
 
-        $response = app(SchedularEngine::class)->run($body);
+        $response = app(SchedulerRunRecorder::class)->record('exam', $branchId, $body, fn () => app(SchedularEngine::class)->run($body));
 
         ExamTimetable::create([
             'exam_id' => $exam->id,

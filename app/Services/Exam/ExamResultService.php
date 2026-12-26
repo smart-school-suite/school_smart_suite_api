@@ -2,6 +2,7 @@
 
 namespace App\Services\Exam;
 
+use App\AnalyticsEngine\Facades\Analytics;
 use App\Services\Notification\DueStudentNotifications;
 use App\Models\Exam\Exam;
 use App\Models\Exam\ExamResultPublication;
@@ -63,6 +64,7 @@ class ExamResultService
         );
         // Published now: tell the candidates now. Scheduled: notifications:send-due will.
         app(DueStudentNotifications::class)->examResults($exam->id);
+        Analytics::track($payload['status'] === 'scheduled' ? 'result.scheduled' : 'result.published', ['exam_id' => $exam->id]);
 
         return $publication;
     }

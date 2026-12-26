@@ -2,6 +2,7 @@
 
 namespace App\Services\ResitResult;
 
+use App\AnalyticsEngine\Facades\Analytics;
 use App\Services\Notification\DueStudentNotifications;
 use App\Exceptions\AppException;
 use App\Models\ResitExam;
@@ -86,6 +87,10 @@ class ResitResultService
         );
         // Published now: tell the candidates now. Scheduled: notifications:send-due will.
         app(DueStudentNotifications::class)->resitResults($exam->id);
+        Analytics::track($payload['status'] === 'scheduled' ? 'resit_result.scheduled' : 'resit_result.published', [
+            'resit_exam_id' => $exam->id,
+            'candidates' => $progress['total'],
+        ]);
 
         return $this->getPublishDetails($currentSchool, $exam->id);
     }

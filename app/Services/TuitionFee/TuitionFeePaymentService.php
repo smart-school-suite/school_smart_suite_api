@@ -2,6 +2,7 @@
 
 namespace App\Services\TuitionFee;
 
+use App\AnalyticsEngine\Facades\Analytics;
 use App\Services\Notification\StudentNotifier;
 use App\Jobs\NotificationJobs\SendAdminTuitionFeePaidNotificationJob;
 // use App\Jobs\StatisticalJobs\FinancialJobs\TuitionFeePaymentStatJob;
@@ -97,6 +98,11 @@ class TuitionFeePaymentService
             $newAmountLeft = round(max(0, $amountLeft - $paymentAmount), 2);
 
             DB::commit();
+            Analytics::critical('tuition_fee.paid', [
+                'transaction_id' => $paymentId,
+                'amount' => $paymentAmount,
+                'method' => $data['payment_method'],
+            ]);
 
             $paymentDetails = [
                 'amountPaid' => $paymentAmount,

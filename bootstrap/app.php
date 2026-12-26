@@ -388,6 +388,10 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['auth:sanctum'])
                 ->prefix('api/v1/qualification')
                 ->group(base_path('routes/Qualification/Qualification.php'));
+
+            // Its routes choose their own middleware.
+            Route::prefix('api/v1/analytics')
+                ->group(base_path('routes/Analytics/Analytics.php'));
         }
     )
     ->withMiddleware(function (Middleware $middleware) {

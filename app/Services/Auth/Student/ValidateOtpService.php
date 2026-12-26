@@ -2,6 +2,8 @@
 
 namespace App\Services\Auth\Student;
 
+use App\AnalyticsEngine\Context\AnalyticsContext;
+use App\AnalyticsEngine\Facades\Analytics;
 use App\Exceptions\AuthException;
 use App\Mail\SendOtpMail;
 use App\Models\OTP;
@@ -63,6 +65,7 @@ class ValidateOtpService
             $token = $student->createToken('studentToken')->plainTextToken;
 
             $otpRecord->delete();
+            Analytics::track('authentication.login', [], AnalyticsContext::forUser($student));
 
             // Same as the school admin: the token is all the client needs. The
             // school is resolved from the token by IdentifyTenant (the old

@@ -2,6 +2,7 @@
 
 namespace App\Jobs\SemesterTimetable;
 
+use App\AnalyticsEngine\Recorders\SchedulerRunRecorder;
 use App\Jobs\SemesterTimetable\Concerns\BroadcastsTimetableGeneration;
 use App\Jobs\SemesterTimetable\Concerns\CollectsUserErrors;
 use App\Jobs\SemesterTimetable\Concerns\GathersGenerationData;
@@ -137,7 +138,7 @@ class GeneratePreferenceSemesterTimetable implements ShouldQueue
 
         TimetableContext::setPreferenceMode(true);
         $schedulingEngine = app(SchedularEngine::class);
-        $response = $schedulingEngine->run($body);
+        $response = app(SchedulerRunRecorder::class)->record('semester', $branchId, $body, fn () => $schedulingEngine->run($body));
 
         $this->updateJobProgress($systemJob, 'PROCESSING', 'Generating Timetable', 50);
 

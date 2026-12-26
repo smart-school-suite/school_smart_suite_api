@@ -53,3 +53,16 @@ Broadcast::channel('schoolBranch.{schoolBranchId}.schoolAdmin.{schoolAdminId}.re
     return (string) $user->school_branch_id === (string) $schoolBranchId
         && (string) $user->id === (string) $schoolAdminId;
 }, ['guards' => ['schooladmin']]);
+
+// Aggregated live analytics. The same rule as the reports: AnalyticsAuthorizer.
+Broadcast::channel('analytics.platform', function ($user) {
+    return app(\App\AnalyticsEngine\Query\AnalyticsAuthorizer::class)->allows($user, \App\AnalyticsEngine\Query\AnalyticsScope::platform());
+}, ['guards' => ['appAdmin']]);
+
+Broadcast::channel('analytics.tenant.{schoolId}', function ($user, $schoolId) {
+    return app(\App\AnalyticsEngine\Query\AnalyticsAuthorizer::class)->allows($user, \App\AnalyticsEngine\Query\AnalyticsScope::tenant($schoolId));
+}, ['guards' => ['schooladmin', 'appAdmin']]);
+
+Broadcast::channel('analytics.branch.{schoolBranchId}', function ($user, $schoolBranchId) {
+    return app(\App\AnalyticsEngine\Query\AnalyticsAuthorizer::class)->allows($user, \App\AnalyticsEngine\Query\AnalyticsScope::branch($schoolBranchId));
+}, ['guards' => ['schooladmin', 'appAdmin']]);

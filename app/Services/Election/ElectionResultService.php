@@ -2,6 +2,7 @@
 
 namespace App\Services\Election;
 
+use App\AnalyticsEngine\Facades\Analytics;
 use App\Notifications\ElectionNames;
 use App\Notifications\ElectionWinner;
 use App\Models\Election\Election;
@@ -216,6 +217,7 @@ class ElectionResultService
 
             return $election;
         });
+        Analytics::track('election.results_published', ['election_id' => $result->id]);
 
         return $this->getResults($result->id, $currentSchool);
     }
