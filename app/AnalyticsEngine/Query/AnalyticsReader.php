@@ -99,7 +99,7 @@ class AnalyticsReader
                 'events' => $totals['events'] ?? 0,
                 'errors' => $totals['errors'] ?? 0,
                 'jobs' => $this->job($totals, 'job_'),
-                'notifications' => self::only($totals, 'notification_', Measures::NOTIFICATION_EVENTS),
+                'notifications' => $this->notification($totals, 'notification_'),
                 'timetable_runs' => self::only($totals, 'scheduler_', Measures::SCHEDULER_EVENTS),
                 'active_users' => $this->active($scope),
             ],
@@ -244,7 +244,7 @@ class AnalyticsReader
     private function notifications(AnalyticsScope $scope, TimeRange $range, int $limit): array
     {
         $series = $this->series(['notifications'], $scope, $range);
-        $shape = static fn (array $c, string $prefix) => self::only($c, $prefix, Measures::NOTIFICATION_EVENTS) + [
+        $shape = fn (array $c, string $prefix) => $this->notification($c, $prefix) + [
             'acceptance_rate' => Measures::percent($c[$prefix . 'provider_accepted'] ?? 0, ($c[$prefix . 'provider_accepted'] ?? 0) + ($c[$prefix . 'provider_failed'] ?? 0) + ($c[$prefix . 'invalid_token'] ?? 0)),
         ];
 
@@ -413,6 +413,12 @@ class AnalyticsReader
             'p95_ms' => LatencyHistogram::percentile($histogram, 0.95),
             'p99_ms' => LatencyHistogram::percentile($histogram, 0.99),
         ];
+    }
+
+    /** "delivered" is null, not 0, without reports: no provider in use sends any, so it is unknown. */
+    private function notification(array $c, string $prefix): array
+    {
+        return ['delivered' => ($c[$prefix . 'delivered'] ?? 0) ?: null] + self::only($c, $prefix, Measures::NOTIFICATION_EVENTS);
     }
 
     private function job(array $c, string $prefix): array

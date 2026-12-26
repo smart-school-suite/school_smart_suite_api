@@ -14,9 +14,8 @@ use App\Models\Schooladmin;
  *                    university and each of its branches
  *   branch admin     a school admin with BRANCH_PERMISSION: their own branch
  *
- * The two lists are configuration rather than permissions because the
- * application's own permissions cannot carry them: any signed-in user can
- * create an app admin, and the admins of a branch can grant each other any permission.
+ * The two lists are configuration rather than permissions: access that reaches
+ * beyond one branch is given by whoever runs the platform, not inside the app.
  */
 class AnalyticsAuthorizer
 {

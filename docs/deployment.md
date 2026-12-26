@@ -111,13 +111,18 @@ The Infisical CLI must be installed on the server, because the deploy job runs t
    the values just written to `.env` are the ones in use. The application cache is stored in the
    database and would otherwise survive deploys. Logs a warning if `MAIL_MAILER=resend` but
    `RESEND_API_KEY` is empty.
-3. If `RUN_MIGRATIONS=true`: runs `php artisan migrate --force`, then `php artisan db:seed --force`.
+3. If `RUN_MIGRATIONS=true`: runs `php artisan migrate --force`, then `php artisan db:seed --force`,
+   and with `ANALYTICS_ENABLED=true` also `php artisan analytics:clickhouse-install`. If that one
+   fails it only logs a warning.
 4. If `APP_ENV=production`: runs `config:cache`, `route:cache` and `view:cache`.
 5. If `APP_ENV=production` (or `ENABLE_SCHEDULER=true`): enables the Laravel scheduler supervisor
    program.
 6. Unless `QUEUE_CONNECTION=sync` or `ENABLE_QUEUE_WORKER=false`: enables the queue worker
    supervisor program.
-7. Starts supervisor, which runs php-fpm, nginx, the queue worker and (in production) the scheduler.
+7. If `ANALYTICS_ENABLED=true`: enables the analytics worker, and with
+   `ANALYTICS_PUBLISHING_ENABLED=true` the analytics publisher
+   (see [analytics-operations.md](analytics-operations.md#workers)).
+8. Starts supervisor, which runs php-fpm, nginx, the queue worker and (in production) the scheduler.
 
 The script stops at the first failing command. A failed migration or seeder therefore stops the
 container, and Docker restarts it in a loop. This is deliberate: the app never serves traffic

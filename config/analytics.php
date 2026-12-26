@@ -15,7 +15,8 @@ return [
     'enabled' => (bool) env('ANALYTICS_ENABLED', false),
 
     // redis: buffer in Redis Streams. memory: this process only (tests). null: accept and discard.
-    'driver' => env('ANALYTICS_DRIVER', 'redis'),
+    // env() turns the word "null" into null.
+    'driver' => env('ANALYTICS_DRIVER', 'redis') ?? 'null',
 
     'redis' => [
         // A connection in config/database.php ("redis.analytics" reuses REDIS_HOST and friends).
@@ -204,10 +205,10 @@ return [
 
     'access' => [
         // Ids of app admins who may read platform-wide analytics. Empty: nobody.
-        // Being an app admin is not enough: any signed-in user can currently create one.
+        // Being an app admin is not enough.
         'platform_admin_ids' => $list(env('ANALYTICS_PLATFORM_ADMIN_IDS')),
         // Ids of school admins who may read all branches of their own university.
-        // Not a permission: a branch's admins can grant each other every permission.
+        // Not a permission: permissions are managed per branch, and this reaches beyond one.
         'tenant_admin_ids' => $list(env('ANALYTICS_TENANT_ADMIN_IDS')),
     ],
 

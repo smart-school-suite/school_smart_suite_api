@@ -158,6 +158,18 @@ class RecordingTest extends TestCase
         $this->assertSame([], $this->recorded(Dataset::BackgroundJobs));
     }
 
+    public function test_the_null_driver_can_be_chosen_in_the_environment(): void
+    {
+        // Laravel's env() turns the word "null" into null.
+        $_ENV['ANALYTICS_DRIVER'] = $_SERVER['ANALYTICS_DRIVER'] = 'null';
+        try {
+            $driver = (require config_path('analytics.php'))['driver'];
+        } finally {
+            unset($_ENV['ANALYTICS_DRIVER'], $_SERVER['ANALYTICS_DRIVER']);
+        }
+        $this->assertSame('null', $driver);
+    }
+
     public function test_metrics_are_recorded(): void
     {
         $this->enableAnalytics();

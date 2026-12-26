@@ -75,6 +75,9 @@ on the next deploy.
 | `RUN_MIGRATIONS` | `true` | Runs migrations and seeders on each deploy |
 | `APP_ENV` | `production` on `prod` | Enables config, route and view caching |
 
+The analytics engine has its own variables (`ANALYTICS_*`, `CLICKHOUSE_*`), listed in
+[analytics-operations.md](analytics-operations.md#environment-variables).
+
 The database settings use the `MYSQL_DB_*` prefix (not Laravel's default `DB_*`), and MongoDB uses
 `MONGO_DB_*`.
 

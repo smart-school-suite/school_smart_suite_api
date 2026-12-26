@@ -33,7 +33,7 @@ repository. The API also provides sign-in for students and teachers.
 14. [License and support](#license-and-support)
 
 Further reading in [`docs/`](docs):
-[deployment](docs/deployment.md) · [development workflow](docs/development-workflow.md) · [secrets and configuration](docs/secrets.md)
+[deployment](docs/deployment.md) · [development workflow](docs/development-workflow.md) · [secrets and configuration](docs/secrets.md) · [analytics engine](docs/analytics.md)
 
 ---
 
@@ -97,7 +97,7 @@ routes under `/api/v1`).
 may have configuration, but nothing in `app/` uses them yet. Treat them as planned, not available:
 
 - Laravel Scout with Meilisearch: no model is `Searchable`.
-- `laravel-clickhouse`, `pusher/pusher-php-server` and `spatie/laravel-medialibrary`.
+- `pusher/pusher-php-server` and `spatie/laravel-medialibrary`.
 - `kreait/firebase-php`: `App\Services\FireBaseService` exists but nothing calls it.
 - Gemini: `App\Services\Gemini\GeminiClientService` exists but nothing calls it.
 
@@ -522,6 +522,7 @@ In production, supervisor runs `php artisan schedule:work`. Tasks are defined in
 | `admin:activation-code-renewal-reminder-notification` | Daily 12:00 |
 | `create-system-academic-year-command` | Monthly, 1st at 00:00 |
 | `elections:update-statuses` | Every 15 minutes |
+| `analytics:sample` | Every minute, only with `ANALYTICS_ENABLED=true` |
 
 Staging only runs the scheduler when `ENABLE_SCHEDULER=true`.
 

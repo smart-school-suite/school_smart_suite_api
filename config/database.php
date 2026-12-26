@@ -119,10 +119,10 @@ return [
         // and "php artisan migrate" does not touch it: see analytics:clickhouse-install.
         'clickhouse' => [
             'driver' => 'clickhouse',
-            'host' => env('CLICKHOUSE_HOST', '127.0.0.1'),
-            'port' => (int) env('CLICKHOUSE_PORT', 8123),
-            'database' => env('CLICKHOUSE_DATABASE', 'sss_analytics'),
-            'username' => env('CLICKHOUSE_USERNAME', 'default'),
+            'host' => env('CLICKHOUSE_HOST') ?: '127.0.0.1',
+            'port' => (int) (env('CLICKHOUSE_PORT') ?: 8123),
+            'database' => env('CLICKHOUSE_DATABASE') ?: 'sss_analytics',
+            'username' => env('CLICKHOUSE_USERNAME') ?: 'default',
             'password' => env('CLICKHOUSE_PASSWORD') ?? '',
             'https' => (bool) env('CLICKHOUSE_HTTPS', false),
             'transport' => 'guzzle',
@@ -188,13 +188,14 @@ return [
 
         // Buffers, live counters and response cache of the analytics engine. Short
         // timeouts: a slow Redis must not hold a PHP worker after the response.
+        // Without ANALYTICS_REDIS_HOST it is the server above, with its credentials.
         'analytics' => [
-            'url' => env('ANALYTICS_REDIS_URL', env('REDIS_URL')),
-            'host' => env('ANALYTICS_REDIS_HOST', env('REDIS_HOST', '127.0.0.1')),
-            'username' => env('ANALYTICS_REDIS_USERNAME', env('REDIS_USERNAME')),
-            'password' => env('ANALYTICS_REDIS_PASSWORD', env('REDIS_PASSWORD')),
-            'port' => env('ANALYTICS_REDIS_PORT', env('REDIS_PORT', '6379')),
-            'database' => env('ANALYTICS_REDIS_DB', '2'),
+            'url' => env('ANALYTICS_REDIS_URL') ?: (env('ANALYTICS_REDIS_HOST') ? null : env('REDIS_URL')),
+            'host' => env('ANALYTICS_REDIS_HOST') ?: env('REDIS_HOST', '127.0.0.1'),
+            'username' => env('ANALYTICS_REDIS_USERNAME') ?: (env('ANALYTICS_REDIS_HOST') ? null : env('REDIS_USERNAME')),
+            'password' => env('ANALYTICS_REDIS_PASSWORD') ?: (env('ANALYTICS_REDIS_HOST') ? null : env('REDIS_PASSWORD')),
+            'port' => env('ANALYTICS_REDIS_PORT') ?: env('REDIS_PORT', '6379'),
+            'database' => env('ANALYTICS_REDIS_DB') ?: '2',
             'timeout' => (float) env('ANALYTICS_REDIS_TIMEOUT', 0.5),
             'read_timeout' => (float) env('ANALYTICS_REDIS_READ_TIMEOUT', 5),
         ],

@@ -97,6 +97,8 @@ COPY docker/php-fpm.program.conf /etc/supervisor/conf.d/php-fpm.program.conf
 COPY docker/nginx.program.conf /etc/supervisor/conf.d/nginx.program.conf
 COPY docker/laravel-scheduler.conf /usr/local/etc/supervisor/laravel-scheduler.conf
 COPY docker/laravel-queue-worker.conf /usr/local/etc/supervisor/laravel-queue-worker.conf
+COPY docker/laravel-analytics-worker.conf /usr/local/etc/supervisor/laravel-analytics-worker.conf
+COPY docker/laravel-analytics-publisher.conf /usr/local/etc/supervisor/laravel-analytics-publisher.conf
 
 WORKDIR /var/www/html
 

@@ -29,6 +29,10 @@ if [ "$RUN_MIGRATIONS" = "true" ] || [ "$RUN_MIGRATIONS" = "1" ]; then
   php artisan migrate --force
   # Seeders are idempotent: they only add or update reference data, never duplicate it.
   php artisan db:seed --force
+  # ClickHouse has its own schema and must never keep the app from starting.
+  if [ "$ANALYTICS_ENABLED" = "true" ] || [ "$ANALYTICS_ENABLED" = "1" ]; then
+    php artisan analytics:clickhouse-install || echo "WARNING: the analytics tables could not be installed; events wait in Redis" >&2
+  fi
 fi
 
 if [ "$APP_ENV" = "production" ]; then
@@ -62,6 +66,21 @@ if [ "$QUEUE_CONNECTION" = "sync" ] || [ "$ENABLE_QUEUE_WORKER" = "false" ] || [
 else
   cp /usr/local/etc/supervisor/laravel-queue-worker.conf /etc/supervisor/conf.d/laravel-queue-worker.program.conf
   echo "Queue worker enabled (queue:work)"
+fi
+
+# Analytics: a worker that sends events to ClickHouse and, when publishing is
+# on, one that updates the dashboards through Ably (docs/analytics-operations.md).
+if [ "$ANALYTICS_ENABLED" = "true" ] || [ "$ANALYTICS_ENABLED" = "1" ]; then
+  cp /usr/local/etc/supervisor/laravel-analytics-worker.conf /etc/supervisor/conf.d/laravel-analytics-worker.program.conf
+  echo "Analytics worker enabled (analytics:work)"
+else
+  rm -f /etc/supervisor/conf.d/laravel-analytics-worker.program.conf
+fi
+if { [ "$ANALYTICS_ENABLED" = "true" ] || [ "$ANALYTICS_ENABLED" = "1" ]; } && { [ "$ANALYTICS_PUBLISHING_ENABLED" = "true" ] || [ "$ANALYTICS_PUBLISHING_ENABLED" = "1" ]; }; then
+  cp /usr/local/etc/supervisor/laravel-analytics-publisher.conf /etc/supervisor/conf.d/laravel-analytics-publisher.program.conf
+  echo "Analytics publisher enabled (analytics:publish)"
+else
+  rm -f /etc/supervisor/conf.d/laravel-analytics-publisher.program.conf
 fi
 
 exec /usr/bin/supervisord -c /etc/supervisor/supervisord.conf
