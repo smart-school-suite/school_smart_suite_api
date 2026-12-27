@@ -124,7 +124,7 @@ class OperationalPeriodDefinition extends AbstractDefinition
                 ]));
 
             case 'no_time_left':
-                return $this->moreExamTime($obstacle, $context, (int) $obstacle->get('duration', 0));
+                return $this->moreExamTime($obstacle, $context, (int) $obstacle->get('duration', 0), $obstacle->conflict('course_id'));
 
             case 'outside_exam_period':
             case 'invalid_exam_period':

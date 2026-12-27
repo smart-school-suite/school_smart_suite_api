@@ -34,9 +34,12 @@ class HallUnavailableDefinition extends AbstractDefinition
     public function clearObstacle(Subject $obstacle, array $issues, SolutionContext $context): array
     {
         $duration = (int) (collect($issues)->map(fn($issue) => $issue->subject->get('duration'))->filter()->first() ?? 0);
+        // More time only helps when the halls together could seat everyone.
+        $allSeats = (int) $context->input()->halls()->sum('capacity');
+        $timeHelps = $duration && (int) $obstacle->get('seats_needed') <= $allSeats;
 
         return [
-            ...($duration ? $this->moreExamTime($obstacle, $context, $duration) : []),
+            ...($timeHelps ? $this->longerExamDays($obstacle, $context, $duration) : []),
             $this->review($obstacle, 'Give more halls the exam hall type, or raise hall capacity, so ' . $obstacle->get('seats_needed') . ' candidates can sit at once'),
         ];
     }

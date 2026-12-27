@@ -104,7 +104,8 @@ class PathPlanner
             return [];
         }
 
-        $choices = array_map(fn(Subject $obstacle) => $this->obstacleChoice($obstacle, [$issue]), $issue->obstacles);
+        $obstacles = array_values(array_filter($issue->obstacles, fn(Subject $obstacle) => !$this->coveredByOther($obstacle, $issue)));
+        $choices = array_map(fn(Subject $obstacle) => $this->obstacleChoice($obstacle, [$issue]), $obstacles);
 
         return $this->build(SolutionPath::CLEAR_OBSTACLES, $issue, [$issue], $choices);
     }
@@ -160,19 +161,35 @@ class PathPlanner
     {
         $definition = $this->catalog->for($issue->type());
 
-        return fn() => $definition->isLocked() ? [] : $this->best(array_filter(
+        return fn() => $this->best($this->unlessLocked($definition, array_filter(
             $this->safely(fn() => $definition->adjustRequest($issue, $this->context)),
             $accept ?? fn() => true
-        ));
+        )));
     }
 
     private function obstacleChoice(Subject $obstacle, array $issues): callable
     {
         $definition = $this->catalog->for($obstacle->type);
 
-        return fn() => $definition->isLocked() ? [] : $this->best(
+        return fn() => $this->best($this->unlessLocked(
+            $definition,
             $this->safely(fn() => $definition->clearObstacle($obstacle, $issues, $this->context))
-        );
+        ));
+    }
+
+    /** An obstacle another obstacle of the issue already accounts for. */
+    private function coveredByOther(Subject $obstacle, Issue $issue): bool
+    {
+        $definition = $this->catalog->for($obstacle->type);
+        return method_exists($definition, 'coveredBy') && $definition->coveredBy($obstacle, $issue);
+    }
+
+    /** A locked request is never changed here; only steps done by hand are offered for it. */
+    private function unlessLocked($definition, array $remedies): array
+    {
+        return $definition->isLocked()
+            ? array_values(array_filter($remedies, fn(Remedy $remedy) => $remedy->isManual()))
+            : $remedies;
     }
 
     private function build(string $strategy, Issue $primary, array $issues, array $choices): array
