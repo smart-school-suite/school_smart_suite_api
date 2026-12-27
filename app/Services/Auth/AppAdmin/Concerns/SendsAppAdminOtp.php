@@ -3,7 +3,7 @@
 namespace App\Services\Auth\AppAdmin\Concerns;
 
 use App\Mail\SendOtpMail;
-use App\Models\Edumanageadmin;
+use App\Models\AppAdmin;
 use App\Models\OTP;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Hash;
@@ -12,18 +12,18 @@ use Illuminate\Support\Facades\Mail;
 trait SendsAppAdminOtp
 {
     /** Creates a code, emails it, and returns the token the client sends back with it. */
-    protected function issueOtp(Edumanageadmin $appAdmin): string
+    protected function issueOtp(AppAdmin $appAdmin): string
     {
         $otpHeader = bin2hex(random_bytes(32));
         $otpRecord = new OTP([
             'token_header'   => Hash::make($otpHeader),
             'actorable_id'   => $appAdmin->id,
-            'actorable_type' => Edumanageadmin::class,
+            'actorable_type' => AppAdmin::class,
         ]);
 
         // Only the latest code works.
         OTP::where('actorable_id', $appAdmin->id)
-            ->where('actorable_type', Edumanageadmin::class)
+            ->where('actorable_type', AppAdmin::class)
             ->delete();
 
         $this->sendNewCode($otpRecord, $appAdmin);
@@ -32,7 +32,7 @@ trait SendsAppAdminOtp
     }
 
     /** Puts a new code on the record, restarts its expiry and emails the code. */
-    protected function sendNewCode(OTP $otpRecord, Edumanageadmin $appAdmin): void
+    protected function sendNewCode(OTP $otpRecord, AppAdmin $appAdmin): void
     {
         $otp = (string) random_int(100000, 999999);
         $expiresInMinutes = (int) config('auth.otp_expiry_minutes', 5);

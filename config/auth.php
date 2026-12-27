@@ -105,7 +105,7 @@ return [
         // ],
         'appAdmin' => [
             'driver' => 'eloquent',
-            'model' => env('AUTH_MODEL', App\Models\Edumanageadmin::class),
+            'model' => env('AUTH_MODEL', App\Models\AppAdmin::class),
          ],
 
          'parents' => [

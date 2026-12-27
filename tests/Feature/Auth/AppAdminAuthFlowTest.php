@@ -4,7 +4,7 @@ namespace Tests\Feature\Auth;
 
 use App\Mail\SendOtpMail;
 use App\Mail\SendPasswordMail;
-use App\Models\Edumanageadmin;
+use App\Models\AppAdmin;
 use App\Models\Schooladmin;
 use App\Models\Student;
 use Database\Seeders\RoleSeeder;
@@ -22,14 +22,14 @@ class AppAdminAuthFlowTest extends TestCase
     private const URL = '/api/v1/auth/app-admin';
     private const PASSWORD = 'secret-password';
 
-    private Edumanageadmin $admin;
+    private AppAdmin $admin;
 
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->seed(RoleSeeder::class);
-        $this->admin = Edumanageadmin::create([
+        $this->admin = AppAdmin::create([
             'name' => 'Ada Admin', 'email' => 'ada@app.test', 'phone_number' => '600000000',
             'password' => Hash::make(self::PASSWORD),
         ]);
@@ -182,7 +182,7 @@ class AppAdminAuthFlowTest extends TestCase
             ->assertJsonMissingPath('data.password');
         $this->postJson(self::URL . '/register', $body, $this->as($token))->assertStatus(409);
 
-        $this->assertTrue(Edumanageadmin::firstWhere('email', 'ben@app.test')->hasRole('appAdmin'));
+        $this->assertTrue(AppAdmin::firstWhere('email', 'ben@app.test')->hasRole('appAdmin'));
 
         $password = null;
         Mail::assertSent(SendPasswordMail::class, function (SendPasswordMail $mail) use (&$password) {
@@ -222,10 +222,25 @@ class AppAdminAuthFlowTest extends TestCase
     {
         Mail::fake();
         $this->artisan('app-admin:create', ['name' => 'Root', 'email' => 'root@app.test', 'phone_number' => '6'])->assertSuccessful();
-        $this->assertTrue(Edumanageadmin::firstWhere('email', 'root@app.test')->hasRole('appSuperAdmin'));
+        $this->assertTrue(AppAdmin::firstWhere('email', 'root@app.test')->hasRole('appSuperAdmin'));
         Mail::assertSent(SendPasswordMail::class, fn (SendPasswordMail $mail) => $mail->hasTo('root@app.test'));
 
         $this->artisan('app-admin:create', ['name' => 'Root', 'email' => 'root@app.test', 'phone_number' => '6'])->assertFailed();
         $this->artisan('app-admin:create', ['name' => 'Root', 'email' => 'not-an-email', 'phone_number' => '6'])->assertFailed();
+    }
+
+    public function test_admins_created_before_the_model_rename_keep_their_role_and_token(): void
+    {
+        $this->admin->assignRole('appAdmin');
+        $token = $this->signIn();
+        $migration = require database_path('migrations/00_system/2026_12_27_090000_rename_edumanageadmin_morph_type_to_app_admin.php');
+
+        $migration->down();
+        $this->assertDatabaseHas('personal_access_tokens', ['tokenable_type' => 'App\\Models\\Edumanageadmin']);
+        $this->assertFalse(AppAdmin::find($this->admin->id)->hasRole('appAdmin'));
+
+        $migration->up();
+        $this->assertTrue(AppAdmin::find($this->admin->id)->hasRole('appAdmin'));
+        $this->getJson(self::URL . '/me', $this->as($token))->assertOk();
     }
 }

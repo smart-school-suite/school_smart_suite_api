@@ -3,7 +3,7 @@
 namespace App\Services\Auth\AppAdmin;
 
 use App\Exceptions\AuthException;
-use App\Models\Edumanageadmin;
+use App\Models\AppAdmin;
 use App\Models\OTP;
 use App\Services\Auth\AppAdmin\Concerns\SendsAppAdminOtp;
 use Carbon\Carbon;
@@ -86,15 +86,15 @@ class ValidateOtpService
 
     private function findActiveOtp(string $tokenHeader): ?OTP
     {
-        return OTP::where('actorable_type', Edumanageadmin::class)
+        return OTP::where('actorable_type', AppAdmin::class)
             ->where('expires_at', '>', Carbon::now())
             ->get()
             ->first(fn (OTP $record) => Hash::check($tokenHeader, $record->token_header));
     }
 
-    private function findOwner(OTP $otpRecord): Edumanageadmin
+    private function findOwner(OTP $otpRecord): AppAdmin
     {
-        $appAdmin = Edumanageadmin::find($otpRecord->actorable_id);
+        $appAdmin = AppAdmin::find($otpRecord->actorable_id);
 
         if (!$appAdmin) {
             $otpRecord->delete();

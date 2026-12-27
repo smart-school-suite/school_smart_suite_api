@@ -9,7 +9,6 @@ use App\Services\ApiResponseService;
 
 class CreateAppAdminController extends Controller
 {
-    //createeduadmincontroller
     protected CreateAppAdminService $createAppAdminService;
     public function __construct(CreateAppAdminService $createAppAdminService)
     {

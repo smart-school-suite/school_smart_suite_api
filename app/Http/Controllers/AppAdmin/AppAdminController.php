@@ -1,15 +1,16 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\Http\Controllers\AppAdmin;
 
-use App\Models\Edumanageadmin;
+use App\Http\Controllers\Controller;
+use App\Models\AppAdmin;
 use Illuminate\Http\Request;
 
-class EdumanageAdminController extends Controller
+class AppAdminController extends Controller
 {
     //
     public function getAppAdmins(Request $request){
-        $appAdmin = Edumanageadmin::all();
+        $appAdmin = AppAdmin::all();
         if($appAdmin->isEmpty()){
             return response()->json([
                 'status' => 'ok',
@@ -24,7 +25,7 @@ class EdumanageAdminController extends Controller
     }
 
     public function deleteAppAdmin($appAdminId){
-        $appAdmin = Edumanageadmin::find($appAdminId);
+        $appAdmin = AppAdmin::find($appAdminId);
         if(!$appAdmin){
             return response()->json([
                 'status' => 'ok',
@@ -41,7 +42,7 @@ class EdumanageAdminController extends Controller
     }
 
     public function updateAppAdmin(Request $request, $appAdminId){
-        $appAdmin = Edumanageadmin::find($appAdminId);
+        $appAdmin = AppAdmin::find($appAdminId);
         if(!$appAdmin){
             return response()->json([
                 'status' => 'ok',

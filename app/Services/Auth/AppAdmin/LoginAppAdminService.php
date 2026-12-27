@@ -3,7 +3,7 @@
 namespace App\Services\Auth\AppAdmin;
 
 use App\Exceptions\AuthException;
-use App\Models\Edumanageadmin;
+use App\Models\AppAdmin;
 use App\Services\Auth\AppAdmin\Concerns\SendsAppAdminOtp;
 use Exception;
 use Illuminate\Support\Facades\Hash;
@@ -15,7 +15,7 @@ class LoginAppAdminService
     public function loginAppAdmin(array $payload)
     {
         try {
-            $appAdmin = Edumanageadmin::where('email', $payload['email'])->first();
+            $appAdmin = AppAdmin::where('email', $payload['email'])->first();
 
             if (!$appAdmin) {
                 throw new AuthException(

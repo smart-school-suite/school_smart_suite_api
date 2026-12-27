@@ -4,7 +4,7 @@ namespace App\Services\Auth\AppAdmin;
 
 use App\Exceptions\AuthException;
 use App\Jobs\AuthenticationJobs\SendPasswordVaiMailJob;
-use App\Models\Edumanageadmin;
+use App\Models\AppAdmin;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -12,10 +12,10 @@ use Illuminate\Support\Facades\Hash;
 class CreateAppAdminService
 {
     /** Creates the admin and emails them a generated password. */
-    public function createAppAdmin(array $adminData, string $role = 'appAdmin'): Edumanageadmin
+    public function createAppAdmin(array $adminData, string $role = 'appAdmin'): AppAdmin
     {
         try {
-            if (Edumanageadmin::where('email', $adminData['email'])->exists()) {
+            if (AppAdmin::where('email', $adminData['email'])->exists()) {
                 throw new AuthException(
                     "This email address is already in use.",
                     409,
@@ -27,7 +27,7 @@ class CreateAppAdminService
             $password = bin2hex(random_bytes(6));
 
             $appAdmin = DB::transaction(function () use ($adminData, $password, $role) {
-                $appAdmin = Edumanageadmin::create([
+                $appAdmin = AppAdmin::create([
                     'name'         => $adminData['name'],
                     'email'        => $adminData['email'],
                     'phone_number' => $adminData['phone_number'],

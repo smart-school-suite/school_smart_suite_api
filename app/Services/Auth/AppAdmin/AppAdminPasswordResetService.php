@@ -3,7 +3,7 @@
 namespace App\Services\Auth\AppAdmin;
 
 use App\Exceptions\AuthException;
-use App\Models\Edumanageadmin;
+use App\Models\AppAdmin;
 use App\Models\OTP;
 use App\Models\PasswordResetToken;
 use App\Services\Auth\AppAdmin\Concerns\SendsAppAdminOtp;
@@ -18,7 +18,7 @@ class AppAdminPasswordResetService
     public function resetPassword(array $passwordResetData)
     {
         try {
-            $appAdmin = Edumanageadmin::where('email', $passwordResetData['email'])->first();
+            $appAdmin = AppAdmin::where('email', $passwordResetData['email'])->first();
 
             if (!$appAdmin) {
                 throw new AuthException(
@@ -49,7 +49,7 @@ class AppAdminPasswordResetService
                 );
             }
 
-            $otpRecord = OTP::where('actorable_type', Edumanageadmin::class)
+            $otpRecord = OTP::where('actorable_type', AppAdmin::class)
                 ->get()
                 ->first(fn (OTP $record) => Hash::check($tokenHeader, $record->token_header)
                     && Hash::check($otp, $record->otp));
@@ -74,7 +74,7 @@ class AppAdminPasswordResetService
             }
 
             PasswordResetToken::where('actorable_id', $otpRecord->actorable_id)
-                ->where('actorable_type', Edumanageadmin::class)
+                ->where('actorable_type', AppAdmin::class)
                 ->delete();
 
             $passwordResetToken = bin2hex(random_bytes(32));
@@ -82,7 +82,7 @@ class AppAdminPasswordResetService
             PasswordResetToken::create([
                 'token'          => Hash::make($passwordResetToken),
                 'actorable_id'   => $otpRecord->actorable_id,
-                'actorable_type' => Edumanageadmin::class,
+                'actorable_type' => AppAdmin::class,
                 'expires_at'     => Carbon::now()->addHour(),
             ]);
 
@@ -108,7 +108,7 @@ class AppAdminPasswordResetService
                 );
             }
 
-            $tokenRecord = PasswordResetToken::where('actorable_type', Edumanageadmin::class)
+            $tokenRecord = PasswordResetToken::where('actorable_type', AppAdmin::class)
                 ->get()
                 ->first(fn (PasswordResetToken $record) => Hash::check($passwordResetToken, $record->token));
 
@@ -131,7 +131,7 @@ class AppAdminPasswordResetService
                 );
             }
 
-            $appAdmin = Edumanageadmin::find($tokenRecord->actorable_id);
+            $appAdmin = AppAdmin::find($tokenRecord->actorable_id);
 
             if (!$appAdmin) {
                 $tokenRecord->delete();
