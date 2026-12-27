@@ -52,7 +52,8 @@ class TeacherController extends Controller
     public function getInstructorDetails(Request $request)
     {
         $teacherId = $request->route('teacherId');
-        $teacherDetails = $this->teacherService->getTeacherDetails($teacherId);
+        $currentSchool = $request->attributes->get('currentSchool');
+        $teacherDetails = $this->teacherService->getTeacherDetails($teacherId, $currentSchool);
         return ApiResponseService::success("Teacher Details Fetched Succesfully", $teacherDetails, null, 200);
     }
     public function deactivateTeacher(Request $request, string $teacherId)

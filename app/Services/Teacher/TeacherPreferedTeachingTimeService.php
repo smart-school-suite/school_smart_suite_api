@@ -152,7 +152,7 @@ class TeacherPreferedTeachingTimeService
     {
         $instructorAvailabilities = InstructorAvailability::where("school_branch_id", $currentSchool->id)
             ->with([
-                'teacher',
+                'teacher.currentAvatar',
                 'schoolSemester.semester',
                 'schoolSemester.schoolYear.specialty.level',
                 'schoolSemester.schoolYear.systemAcademicYear',
@@ -166,7 +166,7 @@ class TeacherPreferedTeachingTimeService
             "first_name" => $availability->teacher->first_name ?? null,
             "last_name" => $availability->teacher->last_name ?? null,
             "username" => $availability->teacher->username ?? null,
-            "profile_picture" => $availability->teacher->profile_picture ?? null,
+            "profile_picture" => $availability->teacher?->currentAvatar?->object_key,
             "teacher_id" => $availability->teacher->id ?? null,
             "semester" => $availability->schoolSemester?->semester?->name ?? null,
             "semester_id" => $availability->schoolSemester?->semester?->id ?? null,
