@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Route;
 // Registered before GET /{examId}, which would otherwise catch them.
 // Which candidates sit in which hall: the order an exam's candidates fill its halls in.
 Route::get('/candidate-order/exams', [ExamCandidateOrderController::class, 'exams'])->name('examTimetable.candidateOrder.exams');
+Route::get('/candidate-order/sheets', [ExamCandidateOrderController::class, 'sheets'])->name('examTimetable.candidateOrder.sheets');
 Route::get('/candidate-order/exam/{examId}', [ExamCandidateOrderController::class, 'show'])->name('examTimetable.candidateOrder.show');
 Route::post('/candidate-order/exam/{examId}', [ExamCandidateOrderController::class, 'configure'])->name('examTimetable.candidateOrder.configure');
 Route::delete('/candidate-order/exam/{examId}', [ExamCandidateOrderController::class, 'reset'])->name('examTimetable.candidateOrder.reset');

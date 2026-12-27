@@ -114,6 +114,54 @@ class ExamCandidateOrderTest extends TestCase
         $this->assertSame(3, $show['papers'][0]['halls'][0]['seats']);
     }
 
+    public function test_sheets_merge_a_hall_two_exams_share_at_the_same_time_and_number_its_seats_through(): void
+    {
+        // A second specialty sits the same exam type at the same time, partly in Hall A.
+        DB::table('exams')->insert(['id' => 'exam2', 'school_branch_id' => 'b', 'exam_type_id' => 'final', 'school_year_id' => 'sy2', 'start_date' => '2099-12-07', 'end_date' => '2099-12-11']);
+        DB::table('courses')->insert(['id' => 'net', 'course_code' => 'N1', 'course_title' => 'Networks', 'credit' => 3, 'school_branch_id' => 'b', 'semester_id' => 'sem-1']);
+        DB::table('exam_timetable_slots')->insert(['id' => 'slot2', 'date' => '2099-12-07', 'start_time' => '08:00:00', 'end_time' => '10:00:00', 'course_id' => 'net', 'version_id' => 'v2', 'exam_id' => 'exam2', 'school_branch_id' => 'b']);
+        DB::table('exam_session_halls')->insert(['id' => 's2a', 'candidate_count' => 2, 'exam_slot_id' => 'slot2', 'specialty_id' => 'net', 'hall_id' => 'ha', 'school_branch_id' => 'b']);
+        foreach (['x1' => ['Yves', 'Atangana'], 'x2' => ['Joy', 'Ewane']] as $id => [$first, $last]) {
+            DB::table('students')->insert(['id' => $id, 'name' => "{$first} {$last}", 'first_name' => $first, 'last_name' => $last, 'email' => "{$id}@example.test", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'b', 'specialty_id' => 'net', 'guardian_id' => 'g', 'student_batch_id' => 'sb', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+            DB::table('exam_candidates')->insert(['id' => "c-{$id}", 'student_id' => $id, 'exam_id' => 'exam2', 'school_branch_id' => 'b']);
+        }
+        $this->service->configure($this->school, 'exam', 'alphabetical');
+
+        // Before exam2 is ordered its hall share has no names, and it says so.
+        $before = $this->service->sheets($this->school, ['exam', 'exam2']);
+        $this->assertSame(['configured', 'not_configured'], array_map(fn ($id) => collect($before['exams'])->firstWhere('exam_id', $id)['order']['status'], ['exam', 'exam2']));
+
+        $this->service->configure($this->school, 'exam2', 'alphabetical');
+        $sheets = $this->service->sheets($this->school, ['exam', 'exam2']);
+
+        $this->assertCount(1, $sheets['sittings']);
+        $sitting = $sheets['sittings'][0];
+        $this->assertSame(['2099-12-07', '08:00', '10:00'], [$sitting['date'], $sitting['start_time'], $sitting['end_time']]);
+        $this->assertSame(['Hall A', 'Hall B'], array_column($sitting['halls'], 'hall_name'));
+
+        // Hall A is one list: both exams' groups, seats 1 to 5 through them.
+        $hallA = $sitting['halls'][0];
+        $this->assertSame(5, $hallA['seats']);
+        $this->assertCount(2, $hallA['groups']);
+        $seats = collect($hallA['groups'])->flatMap(fn ($group) => $group['candidates'])->pluck('seat')->all();
+        $this->assertSame([1, 2, 3, 4, 5], $seats);
+        // Algorithms takes Hall A's 3 seats first, Networks the next 2.
+        $this->assertSame(['Algorithms', 'Networks'], array_column($hallA['groups'], 'course_title'));
+        $this->assertSame([1, 4], array_column($hallA['groups'], 'first_seat'));
+        $this->assertSame(['Yves Atangana', 'Joy Ewane'], array_column($hallA['groups'][1]['candidates'], 'name'));
+
+        // Hall B holds only the first exam: its seats start at 1 again.
+        $this->assertSame([1, 2], array_column($sitting['halls'][1]['groups'][0]['candidates'], 'seat'));
+        // The first exam's sixth candidate has no seat, and the sheet says so.
+        $this->assertSame([['exam', 1]], array_map(fn ($u) => [$u['exam_id'], $u['count']], $sitting['unplaced']));
+    }
+
+    public function test_sheets_need_at_least_one_exam(): void
+    {
+        $this->expectException(AppException::class);
+        $this->service->sheets($this->school, []);
+    }
+
     public function test_an_exam_without_a_timetable_cannot_be_configured(): void
     {
         DB::table('exams')->insert(['id' => 'other', 'school_branch_id' => 'b', 'exam_type_id' => 'final', 'school_year_id' => 'sy', 'start_date' => '2099-12-07', 'end_date' => '2099-12-11']);
