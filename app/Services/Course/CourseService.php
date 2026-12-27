@@ -244,6 +244,8 @@ class CourseService
             $course = Courses::where('school_branch_id', $currentSchool->id)
                 ->with(['courseSpecialty.specialty.level', 'courseSpecialty.specialty.department', 'semester', 'types'])
                 ->findorFail($courseId);
+            // Teachers, weekly load, exams and resits: the details drawer reads these.
+            $course->setAttribute('overview', app(CourseOverview::class)->for($course));
             return $course;
         } catch (AppException $e) {
             throw $e;
