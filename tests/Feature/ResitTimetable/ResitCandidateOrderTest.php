@@ -107,7 +107,7 @@ class ResitCandidateOrderTest extends TestCase
         $this->assertSame(['Luc Zang'], $this->names($db['unplaced']));
     }
 
-    public function test_sheets_list_each_resit_sitting_with_seats_numbered_per_hall(): void
+    public function test_sheets_list_each_resit_sitting_by_hall_without_seat_numbers(): void
     {
         $this->service->configure($this->school, 'resit', 'alphabetical');
         $sheets = $this->service->sheets($this->school, ['resit']);
@@ -116,11 +116,13 @@ class ResitCandidateOrderTest extends TestCase
         $this->assertNotEmpty($sheets['sittings']);
         foreach ($sheets['sittings'] as $sitting) {
             foreach ($sitting['halls'] as $hall) {
-                $seats = collect($hall['groups'])->flatMap(fn ($group) => $group['candidates'])->pluck('seat')->all();
-                $this->assertSame($seats ? range(1, count($seats)) : [], $seats, "{$sitting['key']} {$hall['hall_name']}");
+                $candidates = collect($hall['groups'])->flatMap(fn ($group) => $group['candidates']);
+                $this->assertSame($candidates->count(), $hall['candidate_count'], "{$sitting['key']} {$hall['hall_name']}");
+                $this->assertLessThanOrEqual($hall['seats'], $hall['candidate_count']);
+                $this->assertFalse($candidates->contains(fn ($candidate) => array_key_exists('seat', $candidate)));
             }
         }
-        // Algorithms' first hall: its own students, from seat 1.
+        // Algorithms' first hall: its own students, first in the order.
         $algoHallA = collect($sheets['sittings'])->flatMap(fn ($s) => $s['halls'])
             ->first(fn ($hall) => $hall['hall_name'] === 'Hall A' && $hall['groups'][0]['course_title'] === $this->courseTitle('algo'));
         $this->assertSame(['Marie Abanda', 'Rose Mbarga'], $this->names($algoHallA['groups'][0]['candidates']));
