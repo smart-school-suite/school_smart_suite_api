@@ -114,7 +114,7 @@ class ExamCandidateOrderTest extends TestCase
         $this->assertSame(3, $show['papers'][0]['halls'][0]['seats']);
     }
 
-    public function test_sheets_merge_a_hall_two_exams_share_at_the_same_time_and_number_its_seats_through(): void
+    public function test_sheets_merge_a_hall_two_exams_share_at_the_same_time_and_give_halls_not_seats(): void
     {
         // A second specialty sits the same exam type at the same time, partly in Hall A.
         DB::table('exams')->insert(['id' => 'exam2', 'school_branch_id' => 'b', 'exam_type_id' => 'final', 'school_year_id' => 'sy2', 'start_date' => '2099-12-07', 'end_date' => '2099-12-11']);
@@ -139,20 +139,21 @@ class ExamCandidateOrderTest extends TestCase
         $this->assertSame(['2099-12-07', '08:00', '10:00'], [$sitting['date'], $sitting['start_time'], $sitting['end_time']]);
         $this->assertSame(['Hall A', 'Hall B'], array_column($sitting['halls'], 'hall_name'));
 
-        // Hall A is one list: both exams' groups, seats 1 to 5 through them.
+        // Hall A is one list: both exams' groups, up to its capacity of 5.
         $hallA = $sitting['halls'][0];
         $this->assertSame(5, $hallA['seats']);
-        $this->assertCount(2, $hallA['groups']);
-        $seats = collect($hallA['groups'])->flatMap(fn ($group) => $group['candidates'])->pluck('seat')->all();
-        $this->assertSame([1, 2, 3, 4, 5], $seats);
-        // Algorithms takes Hall A's 3 seats first, Networks the next 2.
+        $this->assertSame(5, $hallA['candidate_count']);
         $this->assertSame(['Algorithms', 'Networks'], array_column($hallA['groups'], 'course_title'));
-        $this->assertSame([1, 4], array_column($hallA['groups'], 'first_seat'));
+        $this->assertSame(['Marie Abanda', 'Ali Bello', 'Rose Mbarga'], array_column($hallA['groups'][0]['candidates'], 'name'));
+        // Halls, not seats: invigilators seat the candidates, so no seat numbers are given.
+        $candidates = collect($sitting['halls'])->flatMap(fn ($hall) => $hall['groups'])->flatMap(fn ($group) => $group['candidates']);
+        $this->assertFalse($candidates->contains(fn ($candidate) => array_key_exists('seat', $candidate)));
+        $this->assertArrayNotHasKey('first_seat', $hallA['groups'][0]);
         $this->assertSame(['Yves Atangana', 'Joy Ewane'], array_column($hallA['groups'][1]['candidates'], 'name'));
 
-        // Hall B holds only the first exam: its seats start at 1 again.
-        $this->assertSame([1, 2], array_column($sitting['halls'][1]['groups'][0]['candidates'], 'seat'));
-        // The first exam's sixth candidate has no seat, and the sheet says so.
+        // Hall B holds only the first exam: the next two in its order.
+        $this->assertSame(['Paul Ngono', 'Eric Tchami'], array_column($sitting['halls'][1]['groups'][0]['candidates'], 'name'));
+        // The first exam's sixth candidate has no hall (the halls are full), and the sheet says so.
         $this->assertSame([['exam', 1]], array_map(fn ($u) => [$u['exam_id'], $u['count']], $sitting['unplaced']));
     }
 

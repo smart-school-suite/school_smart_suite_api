@@ -11,9 +11,11 @@ use App\Exceptions\AppException;
  * belong to. A hall two specialties share at the same time is one list.
  *
  * It works on what the candidate order services show for each exam, so the
- * halls and candidates are exactly the ones those pages list. Seats are
- * numbered within each hall: its first group takes seats 1 to n, the next
- * group the following ones.
+ * halls and candidates are exactly the ones those pages list.
+ *
+ * Candidates are shared among halls by hall capacity only: the lists say
+ * which hall each candidate sits in, never which seat. Seating inside a hall
+ * is the invigilators' call, so nothing here numbers seats.
  */
 class CandidateSheetBuilder
 {
@@ -100,30 +102,22 @@ class CandidateSheetBuilder
             'exams' => collect($exams)->sortBy(fn (array $exam) => mb_strtolower(($exam['specialty_name'] ?? '') . ' ' . ($exam['level_name'] ?? '')))->values()->all(),
             'sittings' => array_values(array_map(fn (array $sitting) => [
                 ...$sitting,
-                'halls' => $this->numberSeats($sitting['halls']),
+                'halls' => $this->ordered($sitting['halls']),
             ], $sittings)),
         ];
     }
 
-    /** Halls by name; each hall's groups by specialty, seats numbered through them. */
-    private function numberSeats(array $halls): array
+    /** Halls by name, each hall's groups by specialty, and how many candidates each hall takes. */
+    private function ordered(array $halls): array
     {
         return collect($halls)
             ->sortBy(fn (array $hall) => mb_strtolower($hall['hall_name'] ?? ''), SORT_NATURAL)
             ->map(function (array $hall) {
-                $seat = 0;
                 $hall['groups'] = collect($hall['groups'])
                     ->sortBy(fn (array $group) => mb_strtolower(($group['specialty_name'] ?? '') . ' ' . ($group['level_name'] ?? '') . ' ' . ($group['course_title'] ?? '')))
-                    ->map(function (array $group) use (&$seat) {
-                        $group['first_seat'] = $seat + 1;
-                        $group['candidates'] = array_map(function (array $candidate) use (&$seat) {
-                            return ['seat' => ++$seat, ...$candidate];
-                        }, $group['candidates']);
-                        return $group;
-                    })
                     ->values()
                     ->all();
-                $hall['candidate_count'] = $seat;
+                $hall['candidate_count'] = array_sum(array_map(fn (array $group) => count($group['candidates']), $hall['groups']));
                 return $hall;
             })
             ->values()
