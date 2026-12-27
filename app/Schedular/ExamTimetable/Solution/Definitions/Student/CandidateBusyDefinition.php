@@ -45,6 +45,6 @@ class CandidateBusyDefinition extends AbstractDefinition
 
     public function clearObstacle(Subject $obstacle, array $issues, SolutionContext $context): array
     {
-        return [$this->review($obstacle, 'Move the other exam these candidates sit, or extend the resit period, then generate again')];
+        return [$this->review($obstacle, 'Move the other exam these candidates sit, or add dates to the exam period, then generate again')];
     }
 }

@@ -107,8 +107,32 @@ trait ChangesExamSchedule
         ), array_slice($excluded, 0, $limit));
     }
 
-    /** More time for an exam of $duration minutes: the least busy date opened longer, or an excluded date allowed. */
-    protected function moreExamTime(Subject $target, SolutionContext $context, int $duration): array
+    /**
+     * More time for an exam of $duration minutes: the least busy date opened
+     * longer, an excluded date allowed, the exam shortened to the longest free
+     * time left, or (by hand) more dates in the exam period.
+     */
+    protected function moreExamTime(Subject $target, SolutionContext $context, int $duration, ?string $courseId = null, bool $orMoreDates = true): array
+    {
+        return [
+            ...$this->longerExamDays($target, $context, $duration),
+            ...array_filter([$courseId ? $this->shorterToFit($target, $context, $courseId, $duration) : null]),
+            ...($orMoreDates ? [$this->review($target, 'Add more dates to the exam period (change its end date), then generate again')] : []),
+        ];
+    }
+
+    /** The exam shortened to the longest free time of any date; null when that would leave under half of it. */
+    protected function shorterToFit(Subject $target, SolutionContext $context, string $courseId, int $duration): ?Remedy
+    {
+        $free = collect($context->dates())->map(fn(string $date) => $context->longestFreeTime($date, $courseId))->max() ?? 0;
+        $minutes = intdiv((int) $free, 15) * 15;
+
+        return $minutes >= max(30, intdiv($duration, 2)) && $minutes < $duration
+            ? $this->courseDuration($target, $context, $courseId, $minutes)
+            : null;
+    }
+
+    protected function longerExamDays(Subject $target, SolutionContext $context, int $duration): array
     {
         $dates = $context->dates();
         usort($dates, fn(string $a, string $b) => [count($context->sessions($a)), $a] <=> [count($context->sessions($b)), $b]);

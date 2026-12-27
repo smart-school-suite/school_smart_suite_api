@@ -149,6 +149,11 @@ final class SolutionContext
             return false;
         }
 
+        // Some of its candidates sit another exam then (from another timetable).
+        if ($this->input->candidateBusyConflict($courseId, $date, $start, $end) !== null) {
+            return false;
+        }
+
         foreach ($this->sessions($date) as $session) {
             if ($session['course_id'] !== $courseId
                 && Time::overlaps($start, $end, Time::toMinutes($session['start_time']), Time::toMinutes($session['end_time']))) {
@@ -234,6 +239,33 @@ final class SolutionContext
         }
 
         return $found;
+    }
+
+    /**
+     * The longest free time of a date in minutes: its exam hours minus the
+     * exams already placed (a course's own exam does not count).
+     */
+    public function longestFreeTime(string $date, ?string $ignoreCourseId = null): int
+    {
+        $window = $this->window($date);
+        if (!$window) {
+            return 0;
+        }
+
+        $busy = collect($this->sessions($date))
+            ->reject(fn(array $session) => $session['course_id'] === $ignoreCourseId)
+            ->map(fn(array $session) => [Time::toMinutes($session['start_time']), Time::toMinutes($session['end_time'])])
+            ->sortBy(fn(array $span) => $span[0])
+            ->values();
+
+        $longest = 0;
+        $cursor = $window[0];
+        foreach ($busy as [$start, $end]) {
+            $longest = max($longest, min($start, $window[1]) - $cursor);
+            $cursor = max($cursor, $end);
+        }
+
+        return max($longest, $window[1] - $cursor);
     }
 
     /** Start times on a date for a session of $duration, nearest to $near first. */
