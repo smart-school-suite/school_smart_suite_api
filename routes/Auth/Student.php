@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\Student\ChangePasswordController;
 use App\Http\Controllers\Auth\Student\ResetPasswordController;
 use App\Http\Controllers\Auth\Student\ValidateOtpController;
 use App\Http\Controllers\Auth\Student\UpdateStudentProfileController;
+use App\Http\Controllers\Auth\Student\StudentSubscriptionController;
 use App\Http\Middleware\IdentifyTenant;
 use App\Http\Middleware\SchoolAdminAccountControl\CheckSchoolAdminAccountStatus;
 use App\Http\Middleware\StudentAccountControl\CheckStudentAccountStatus;
@@ -46,6 +47,10 @@ Route::middleware(['auth:sanctum', IdentifyTenant::class])->group(function () {
     Route::middleware([CheckStudentAccountStatus::class])->group(function () {
         Route::get('/me', [GetAuthStudentController::class, 'getAuthStudent'])
             ->name('student.me');
+
+        // The student's account activation, shown in the app's settings.
+        Route::get('/subscription', [StudentSubscriptionController::class, 'show'])
+            ->name('student.subscription');
 
         Route::post('/password/change', [ChangePasswordController::class, 'changeStudentPassword'])
             ->name('student.password.change');

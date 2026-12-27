@@ -17,6 +17,7 @@ use Tests\TestCase;
  */
 class StudentExamTimetableTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -73,6 +74,8 @@ class StudentExamTimetableTest extends TestCase
         DB::table('teachers')->insert(['id' => 'tea-1', 'name' => 'Dr. Ada Lovelace', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'password' => 'x', 'username' => 'ada', 'email' => 'ada@example.test', 'gender_id' => 'female', 'school_branch_id' => 'branch-1']);
         DB::table('exam_invigilators')->insert(['id' => 'inv-1', 'exam_id' => 'exam-now', 'actorable_id' => 'tea-1', 'actorable_type' => \App\Models\Teacher::class, 'school_branch_id' => 'branch-1']);
         DB::table('exam_session_invigs')->insert(['id' => 'si-1', 'exam_slot_id' => 'now-1', 'exam_session_hall_id' => 'sh-1', 'invigilator_id' => 'inv-1', 'school_branch_id' => 'branch-1']);
+
+        $this->activateStudents();
     }
 
     private function student(string $id, string $specialty): void

@@ -49,6 +49,7 @@ class LoginStudentService
             }
 
             $this->ensureStudentCanAuthenticate($student);
+            $this->ensureStudentIsActivated($student);
 
             $otp = (string) random_int(100000, 999999);
             $otpHeader = bin2hex(random_bytes(32));

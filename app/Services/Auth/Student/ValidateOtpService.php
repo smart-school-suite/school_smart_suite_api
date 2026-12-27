@@ -57,8 +57,10 @@ class ValidateOtpService
                 );
             }
 
-            // The account may have been deactivated between login and OTP verification.
+            // The account may have been deactivated, or its activation may
+            // have run out, between login and OTP verification.
             $this->ensureStudentCanAuthenticate($student);
+            $this->ensureStudentIsActivated($student);
 
             $token = $student->createToken('studentToken')->plainTextToken;
 

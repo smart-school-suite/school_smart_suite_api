@@ -13,6 +13,7 @@ use Tests\TestCase;
 /** The announcements a student sees in the app (Home), and marking one seen. */
 class StudentAnnouncementsTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase, SeedsNotificationUsers;
 
     protected function setUp(): void
@@ -32,6 +33,8 @@ class StudentAnnouncementsTest extends TestCase
         $this->announcement('ann-expired', 'label-info', now()->subDays(8), 'active', now()->subDay());
         $this->announcement('ann-not-mine', 'label-info', now()->subHour(), 'active', null, []);
         $this->announcement('ann-teachers', 'label-info', now()->subHour(), 'active', null, [['tea-1', Teacher::class]]);
+
+        $this->activateStudents();
     }
 
     private function announcement(string $id, string $label, $publishedAt, string $status = 'active', $expiresAt = null, ?array $to = null): void

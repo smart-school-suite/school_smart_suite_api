@@ -11,6 +11,7 @@ use Tests\TestCase;
 /** PATCH auth/student/profile: a student changes their own username or phone, nothing else. */
 class StudentProfileUpdateTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase, SeedsNotificationUsers;
 
     private const URL = '/api/v1/auth/student/profile';
@@ -20,6 +21,8 @@ class StudentProfileUpdateTest extends TestCase
         parent::setUp();
         $this->seedNotificationUsers();
         DB::table('students')->where('id', 'stu-2')->update(['username' => 'taken.name', 'phone' => '+237670000002']);
+
+        $this->activateStudents();
     }
 
     public function test_a_student_changes_their_username_and_phone(): void

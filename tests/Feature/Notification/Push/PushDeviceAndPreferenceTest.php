@@ -16,6 +16,7 @@ use Tests\TestCase;
 /** Registering push tokens and choosing which pushes to receive. */
 class PushDeviceAndPreferenceTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase, SeedsNotificationUsers;
 
     private const TOKEN = 'fcm-token-aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -24,6 +25,8 @@ class PushDeviceAndPreferenceTest extends TestCase
     {
         parent::setUp();
         $this->seedNotificationUsers();
+
+        $this->activateStudents();
     }
 
     private function registration(array $overrides = []): array
