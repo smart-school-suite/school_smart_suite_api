@@ -65,7 +65,10 @@ class Teacher extends Model
 
     public function currentAvatar(): HasOne
     {
-        return $this->hasOne(TeacherAvatar::class, 'teacher_id');
+        return $this->hasOne(TeacherAvatar::class, 'teacher_id')->ofMany(
+            ['created_at' => 'max', 'id' => 'max'],
+            fn ($query) => $query->where('is_current', true)
+        );
     }
     public function examPublicationAuthor()
     {
@@ -125,7 +128,7 @@ class Teacher extends Model
 
     public function schoolbranches(): BelongsTo
     {
-        return $this->belongsTo(Schoolbranches::class);
+        return $this->belongsTo(Schoolbranches::class, 'school_branch_id');
     }
 
     public function teacherSpecialty(): HasMany

@@ -3,32 +3,40 @@
 namespace App\Http\Controllers\Auth\Teacher;
 
 use App\Http\Controllers\Controller;
-use App\Services\ApiResponseService;
 use App\Http\Requests\Auth\ChangePasswordUnAuthenticatedRequest;
-use App\Services\Auth\Teacher\ResetTeacherPasswordService;
-use App\Http\Requests\Auth\PasswordResetRequest;
 use App\Http\Requests\Auth\OtpRequest;
+use App\Http\Requests\Auth\PasswordResetRequest;
+use App\Services\ApiResponseService;
+use App\Services\Auth\Teacher\ResetTeacherPasswordService;
+
 class ResetPasswordController extends Controller
 {
     protected ResetTeacherPasswordService $resetTeacherPasswordService;
-    public function __construct(ResetTeacherPasswordService $resetTeacherPasswordService){
+
+    public function __construct(ResetTeacherPasswordService $resetTeacherPasswordService)
+    {
         $this->resetTeacherPasswordService = $resetTeacherPasswordService;
     }
-    public function resetInstructorPassword(PasswordResetRequest $request)
+
+    public function resetTeacherPassword(PasswordResetRequest $request)
     {
         $resetPassword = $this->resetTeacherPasswordService->resetPassword($request->validated());
-        return ApiResponseService::success("OTP sent successfully", $resetPassword, null, 200);
+        return ApiResponseService::success("OTP token sent successfully", $resetPassword, null, 200);
     }
 
-    public function verifyInstructorOtp(OtpRequest $request)
+    public function verifyTeacherOtp(OtpRequest $request)
     {
-        $token_header = $request->header('otp-token-header');
-        $verifyOtp = $this->resetTeacherPasswordService->verifyOtp($request->otp, $token_header);
-        return ApiResponseService::success("OTP verified Sucessfully", $verifyOtp, null, 200);
+        // X-OTP-Token is the standard header; OTP-TOKEN-HEADER is accepted for older clients.
+        $tokenHeader = $request->header('X-OTP-Token') ?? $request->header('OTP-TOKEN-HEADER');
+        $verifyOtp = $this->resetTeacherPasswordService->verifyOtp($request->otp, $tokenHeader);
+        return ApiResponseService::success("OTP token verified Successfully", $verifyOtp, null, 200);
     }
-    public function ChangeInstructorPasswordUnAuthenticated(ChangePasswordUnAuthenticatedRequest $request)
+
+    public function changeTeacherPasswordUnAuthenticated(ChangePasswordUnAuthenticatedRequest $request)
     {
-        $password_reset_token = $request->header('password-reset-token');
-        $this->resetTeacherPasswordService->changeInstructorPasswordUnAuthenticated($request->validated(), $password_reset_token);
+        // X-PASSWORD-RESET-Token is the standard header; PASSWORD-RESET-TOKEN is accepted for older clients.
+        $passwordResetToken = $request->header('X-PASSWORD-RESET-Token') ?? $request->header('PASSWORD-RESET-TOKEN');
+        $this->resetTeacherPasswordService->changeTeacherPasswordUnAuthenticated($request->validated(), $passwordResetToken);
+        return ApiResponseService::success("Password Changed Successfully", null, null, 200);
     }
 }

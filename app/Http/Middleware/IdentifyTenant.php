@@ -4,7 +4,9 @@ namespace App\Http\Middleware;
 
 use App\Models\Schoolbranches;
 use App\Models\Student;
+use App\Models\Teacher;
 use App\Support\Student\StudentSubscription;
+use App\Support\Teacher\TeacherSubscription;
 use Closure;
 use Illuminate\Http\Request;
 use App\Services\ApiResponseService;
@@ -36,10 +38,13 @@ class IdentifyTenant
         $request->attributes->set('currentSchool', $schoolBranch);
 
         // Every authenticated route passes through here, so this is where a
-        // student without an active account activation is stopped: the app
-        // then signs them out and asks them to contact their school.
+        // student or teacher without an active account activation is stopped:
+        // their app then signs them out and asks them to contact their school.
         if ($authUser instanceof Student && !$this->openWithoutActivation($request) && !StudentSubscription::isActive($authUser)) {
             return StudentSubscription::inactiveResponse($authUser);
+        }
+        if ($authUser instanceof Teacher && !$this->openWithoutActivation($request) && !TeacherSubscription::isActive($authUser)) {
+            return TeacherSubscription::inactiveResponse($authUser);
         }
 
         return $next($request);
@@ -50,6 +55,6 @@ class IdentifyTenant
     {
         $name = $request->route()?->getName() ?? '';
 
-        return $name === 'student.logout' || str_ends_with($name, 'device.unregister');
+        return in_array($name, ['student.logout', 'teacher.logout'], true) || str_ends_with($name, 'device.unregister');
     }
 }

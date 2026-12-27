@@ -11,11 +11,13 @@ class LoginTeacherController extends Controller
 {
     //
     protected LoginTeacherService $loginTeacherService;
-    public function __construct(LoginTeacherService $loginTeacherService){
+    public function __construct(LoginTeacherService $loginTeacherService)
+    {
         $this->loginTeacherService = $loginTeacherService;
     }
-    public function loginInstructor(LoginTeacherRequest $request){
+    public function loginTeacher(LoginTeacherRequest $request)
+    {
         $loginTeacher = $this->loginTeacherService->loginTeacher($request->validated());
-        return ApiResponseService::success("OTP token sent to email sucessfully", $loginTeacher, null, 200);
+        return ApiResponseService::success("OTP sent successfully to your email", $loginTeacher, null, 200);
     }
 }
