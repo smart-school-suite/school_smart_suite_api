@@ -10,21 +10,20 @@ use Illuminate\Http\Request;
 
 class ValidateOtpController extends Controller
 {
-    //
     protected ValidateOtpService $validateOtpService;
     public function __construct(ValidateOtpService $validateOtpService){
         $this->validateOtpService = $validateOtpService;
     }
     public function verifyAppAdminOtp(OtpRequest $request)
     {
-        $token_header = $request->header('OTP_TOKEN_HEADER');
-        $verifyOtp = $this->validateOtpService->validateOtp($token_header, $request->otp);
+        $token_header = $request->header('X-OTP-Token');
+        $verifyOtp = $this->validateOtpService->verifyOtp($token_header, $request->otp);
         return ApiResponseService::success("OTP token verified Succesfully", $verifyOtp, null, 200);
     }
-    public function requestNewotpCode(Request $request)
+    public function requestNewCode(Request $request)
     {
-        $token_header = $request->header('OTP_TOKEN_HEADER');
+        $token_header = $request->header('X-OTP-Token');
         $requestNewCode = $this->validateOtpService->requestOtp($token_header);
-        return ApiResponseService::success("New Otp Sent Succesfully", $requestNewCode, null, 200);
+        return ApiResponseService::success("OTP token sent succesfully to email", $requestNewCode, null, 200);
     }
 }

@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Auth\AppAdmin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ChangePasswordRequest;
+use App\Services\ApiResponseService;
 use App\Services\Auth\AppAdmin\ChangeAppAdminPasswordService;
-use Illuminate\Http\Request;
 
 class ChangeAppAdminPassword extends Controller
 {
@@ -15,6 +15,7 @@ class ChangeAppAdminPassword extends Controller
     }
     public function changeAppAdminPassword(ChangePasswordRequest $request){
        $this->changeAppAdminPasswordService->changeAppAdminPassword($request->validated());
+       return ApiResponseService::success("Password changed successfully", null, null, 200);
     }
 
 }
