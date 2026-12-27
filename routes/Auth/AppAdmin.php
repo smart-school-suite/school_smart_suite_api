@@ -1,4 +1,5 @@
 <?php
+
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Auth\AppAdmin\ChangeAppAdminPassword;
 use App\Http\Controllers\Auth\AppAdmin\CreateAppAdminController;
@@ -8,40 +9,37 @@ use App\Http\Controllers\Auth\AppAdmin\GetAuthAppAdminController;
 use App\Http\Controllers\Auth\AppAdmin\LogoutAppAdminController;
 use App\Http\Controllers\Auth\AppAdmin\PasswordResetController;
 
+Route::middleware('throttle:app-admin-auth')->group(function () {
+    Route::post('/login', [LoginAppAdminController::class, 'loginAppAdmin'])
+        ->name('app-admin.login');
 
-// Registration
-Route::post('/create-app.apdmin', [CreateAppAdminController::class, 'createAppAdmin'])
-    ->name('create.app.admin');
+    Route::post('/verify-otp', [ValidateOtpController::class, 'verifyAppAdminOtp'])
+        ->name('app-admin.otp.verify');
 
-// Login
-Route::post('/login', [LoginAppAdminController::class, 'loginAppAdmin'])
-    ->name('admin.login');
+    Route::post('/resend-otp', [ValidateOtpController::class, 'requestNewCode'])
+        ->name('app-admin.otp.resend');
 
-// Password Reset
-Route::post('/password/reset', [PasswordResetController::class, 'resetAppAdminPassword'])
-    ->name('admin.password.email');
-Route::post('/password/reset/verify-otp', [PasswordResetController::class, 'verifyAppAdminOtp'])
-    ->name('admin.password.verify');
-Route::post('/password/reset/update', [PasswordResetController::class, 'changeAppAdminPasswordUnAuthenticated'])
-    ->name('admin.password.update');
+    Route::post('/password/reset', [PasswordResetController::class, 'resetAppAdminPassword'])
+        ->name('app-admin.password.email');
+    Route::post('/password/reset/verify-otp', [PasswordResetController::class, 'verifyAppAdminOtp'])
+        ->name('app-admin.password.verify');
+    Route::post('/password/reset/update', [PasswordResetController::class, 'changeAppAdminPasswordUnAuthenticated'])
+        ->name('app-admin.password.update');
+});
 
-// OTP Validation (for login)
-Route::post('/otp/verify', [ValidateOtpController::class, 'verifyAppAdminOtp'])
-    ->name('admin.otp.verify');
-Route::post('/otp/resend', [ValidateOtpController::class, 'requestNewotpCode'])
-    ->name('admin.otp.resend');
-
-// Authenticated routes
-Route::middleware('auth:sanctum')->group(function () {
-    // Logout
+// The appAdmin guard only accepts app admin tokens; auth:sanctum would also
+// let in students, teachers and school admins.
+Route::middleware(['auth:appAdmin'])->group(function () {
     Route::post('/logout', [LogoutAppAdminController::class, 'logoutAppAdmin'])
-        ->name('admin.logout');
+        ->name('app-admin.logout');
 
-    // Change Password (authenticated)
-    Route::post('/password/change', [ChangeAppAdminPassword::class, 'cchangeAppAdminPassword'])
-        ->name('admin.password.change');
-
-    // Get authenticated admin details
     Route::get('/me', [GetAuthAppAdminController::class, 'getAuthAppAdmin'])
-        ->name('admin.me');
+        ->name('app-admin.me');
+
+    Route::post('/password/change', [ChangeAppAdminPassword::class, 'changeAppAdminPassword'])
+        ->name('app-admin.password.change');
+
+    // The first app admin is created with `php artisan app-admin:create`.
+    Route::post('/register', [CreateAppAdminController::class, 'createAppAdmin'])
+        ->name('app-admin.register');
 });

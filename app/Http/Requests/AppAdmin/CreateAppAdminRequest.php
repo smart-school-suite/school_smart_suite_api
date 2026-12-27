@@ -20,9 +20,9 @@ class CreateAppAdminRequest extends FormRequest
     public function rules()
     {
         return [
-            'name' => 'required|string',
-            'email' => 'required|email',
-            'phone_number' => 'required|string'
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:150',
+            'phone_number' => 'required|string|max:20'
         ];
     }
 }

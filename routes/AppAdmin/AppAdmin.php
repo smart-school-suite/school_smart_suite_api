@@ -2,7 +2,8 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\EdumanageAdminController;
 
-Route::middleware(['auth:sanctum'])->group(function () {
+// App admins only: these manage platform administrator accounts.
+Route::middleware(['auth:appAdmin'])->group(function () {
     // Get all application administrators
     Route::get('/admins', [EdumanageAdminController::class, 'getAppAdmins'])
         ->name('admins.index');

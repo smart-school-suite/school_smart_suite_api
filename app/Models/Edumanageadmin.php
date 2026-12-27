@@ -2,14 +2,16 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Spatie\Permission\Traits\HasRoles;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 use Laravel\Sanctum\HasApiTokens;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Str;
-class Edumanageadmin extends Model
+use Spatie\Permission\Traits\HasRoles;
+
+/** A platform (app) administrator: not tied to any school branch. */
+class Edumanageadmin extends Authenticatable
 {
-    use HasFactory,  HasApiTokens;
+    use HasFactory, HasApiTokens, HasRoles, HasUuids;
 
     /**
      * The attributes that are mass assignable.
@@ -35,9 +37,8 @@ class Edumanageadmin extends Model
     ];
 
     public $keyType = 'string';
-    public $table = 'edumanage_admin';
+    public $table = 'app_admin';
     public $incrementing = false;
-    protected $authTokenColumn = 'token';
 
     /**
      * Get the attributes that should be cast.
@@ -47,7 +48,6 @@ class Edumanageadmin extends Model
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
@@ -57,18 +57,8 @@ class Edumanageadmin extends Model
         return $this->morphMany(PasswordResetToken::class, 'actorable');
     }
 
-    public function otp() {
-        return $this->morphMany(Otp::class, 'actorable');
-    }
-    protected static function boot()
+    public function otp()
     {
-        parent::boot();
-
-         static::creating(function ($user){
-            $uuid = str_replace('-', '', Str::uuid()->toString());
-            $user->id = substr($uuid, 0, 10);
-         });
-
+        return $this->morphMany(OTP::class, 'actorable');
     }
-
 }

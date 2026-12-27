@@ -45,5 +45,14 @@ class AppServiceProvider extends ServiceProvider
             : $request->ip();
         RateLimiter::for('push-devices', fn (Request $request) => Limit::perMinute(30)->by($perUser($request)));
         RateLimiter::for('test-notifications', fn (Request $request) => Limit::perMinute(5)->by($perUser($request)));
+
+        // App admin sign-in, code and password reset routes: stops guessing a
+        // password or a 6-digit code, from one address or against one sign-in.
+        RateLimiter::for('app-admin-auth', fn (Request $request) => array_filter([
+            Limit::perMinute(20)->by('ip:' . $request->ip()),
+            $request->header('X-OTP-Token')
+                ? Limit::perMinute(5)->by('otp:' . $request->header('X-OTP-Token'))
+                : null,
+        ]));
     }
 }

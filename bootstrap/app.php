@@ -239,7 +239,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::prefix('api/v1/app-admin')
                 ->group(base_path("routes/AppAdmin/AppAdmin.php"));
 
-            Route::middleware(['auth:sanctum'])->prefix('api/v1/auth/app-admin')
+            Route::prefix('api/v1/auth/app-admin')
                 ->group(base_path("routes/Auth/AppAdmin.php"));
 
             Route::prefix('api/v1/subscription-payment')

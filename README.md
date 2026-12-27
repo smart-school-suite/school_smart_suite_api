@@ -342,10 +342,17 @@ sequenceDiagram
 
 Every prefix also provides `/password/reset`, `/password/reset/verify-otp`,
 `/password/reset/update`, `/password/change`, `/me` and `/logout`. The OTP routes differ slightly:
-school administrators, teachers and students use `/verify-otp` (with `/resend-otp` or
-`/request-otp`); platform administrators use `/otp/verify` and `/otp/resend`. Sanctum tokens
-don't expire (`expiration` is `null` in [`config/sanctum.php`](config/sanctum.php)) until the
+every prefix has `/verify-otp`, with `/resend-otp` or `/request-otp` to get a new code (platform and
+school administrators use `/resend-otp`). Sanctum tokens don't expire (`expiration` is `null` in [`config/sanctum.php`](config/sanctum.php)) until the
 user logs out.
+
+There is no public sign-up for platform administrators. Create the first one on the server; the
+generated password is emailed to them, and they can add others with
+`POST /api/v1/auth/app-admin/register`:
+
+```bash
+php artisan app-admin:create "Full Name" admin@example.com "+237600000000"
+```
 
 ### Request conventions
 
