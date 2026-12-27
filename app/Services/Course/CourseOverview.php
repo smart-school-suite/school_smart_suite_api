@@ -2,16 +2,13 @@
 
 namespace App\Services\Course;
 
-use App\Models\Course\JointCourseSlot;
 use App\Models\Course\SemesterJointCourse;
 use App\Models\Courses;
 use App\Models\Exam\ExamScore;
 use App\Models\ExamTimetable\ExamTimetableSlot;
-use App\Models\SemesterTimetable\SemesterTimetableSlot;
 use App\Models\Studentresit;
 use App\Models\TeacherCoursePreference;
 use Carbon\Carbon;
-use Illuminate\Support\Collection;
 
 /**
  * What a course's details drawer shows beyond the course itself: who can
@@ -40,7 +37,7 @@ class CourseOverview
     {
         return TeacherCoursePreference::where('school_branch_id', $branch)
             ->where('course_id', $courseId)
-            ->with('teacher')
+            ->with('teacher.currentAvatar')
             ->get()
             ->map->teacher
             ->filter()
@@ -50,7 +47,7 @@ class CourseOverview
                 'name' => $this->name($teacher),
                 'first_name' => $teacher->first_name,
                 'last_name' => $teacher->last_name,
-                'profile_picture' => $teacher->profile_picture,
+                'profile_picture' => $teacher->currentAvatar?->object_key,
             ])
             ->sortBy(fn (array $teacher) => mb_strtolower((string) $teacher['name']))
             ->values()
@@ -60,27 +57,13 @@ class CourseOverview
     /** Weekly sessions in the active semester timetables and joint course timetables. */
     private function schedule(string $branch, string $courseId): array
     {
-        $regular = SemesterTimetableSlot::where('school_branch_id', $branch)
-            ->where('course_id', $courseId)
-            ->where('break', false)
-            ->get(['day_of_week', 'start_time', 'end_time', 'teacher_id'])
-            ->map(fn ($slot) => ['day' => $slot->day_of_week, 'start' => $slot->getRawOriginal('start_time'), 'end' => $slot->getRawOriginal('end_time'), 'teacher_id' => $slot->teacher_id]);
-
+        $load = app(WeeklyLoad::class);
         $jointIds = SemesterJointCourse::where('school_branch_id', $branch)->where('course_id', $courseId)->pluck('id');
-        $joint = $jointIds->isEmpty() ? collect() : JointCourseSlot::where('school_branch_id', $branch)
-            ->whereIn('semester_joint_course_id', $jointIds)
-            ->get(['day', 'start_time', 'end_time', 'teacher_id'])
-            ->map(fn ($slot) => ['day' => $slot->day, 'start' => $slot->getRawOriginal('start_time'), 'end' => $slot->getRawOriginal('end_time'), 'teacher_id' => $slot->teacher_id]);
+        $sessions = $load->sessions($branch, ['course_id' => $courseId], fn ($query) => $query->whereIn('semester_joint_course_id', $jointIds));
+        $summary = $load->summary($sessions);
+        unset($summary['course_count']);
 
-        $sessions = $regular->concat($joint);
-
-        return [
-            'weekly_sessions' => $sessions->count(),
-            'weekly_minutes' => (int) $sessions->sum(fn (array $slot) => $this->minutes($slot['start'], $slot['end'])),
-            'joint_sessions' => $joint->count(),
-            'scheduled_teacher_count' => $sessions->pluck('teacher_id')->filter()->unique()->count(),
-            'days' => $this->days($sessions),
-        ];
+        return $summary;
     }
 
     /** Exam papers in the active exam timetables, the next one, and how many students were graded. */
@@ -101,24 +84,6 @@ class CourseOverview
             'next_paper_date' => $next?->toDateString(),
             'graded_count' => ExamScore::where('school_branch_id', $branch)->where('course_id', $courseId)->distinct()->count('candidate_id'),
         ];
-    }
-
-    /** The days the course is taught, in week order. */
-    private function days(Collection $sessions): array
-    {
-        $order = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-        $days = $sessions->pluck('day')->filter()->map(fn ($day) => mb_strtolower((string) $day))->unique();
-
-        return collect($order)->filter(fn ($day) => $days->contains($day))->values()->all();
-    }
-
-    private function minutes(?string $start, ?string $end): int
-    {
-        $toMinutes = fn (?string $time) => preg_match('/(\d{1,2}):(\d{2})/', (string) $time, $m) ? ((int) $m[1]) * 60 + (int) $m[2] : null;
-        $from = $toMinutes($start);
-        $to = $toMinutes($end);
-
-        return $from !== null && $to !== null && $to > $from ? $to - $from : 0;
     }
 
     private function name($teacher): ?string

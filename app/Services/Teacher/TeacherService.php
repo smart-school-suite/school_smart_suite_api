@@ -17,9 +17,13 @@ use App\Models\Teacher\TeacherSpecialty;
 
 class TeacherService
 {
-    public function getTeacherDetails(string $teacherId)
+    /** A teacher of the current school, with what they teach and how much (see TeacherOverview). */
+    public function getTeacherDetails(string $teacherId, object $currentSchool)
     {
-        $teacher = Teacher::with(['qualifications', 'levels', 'gender'])->findOrFail($teacherId);
+        $teacher = Teacher::where('school_branch_id', $currentSchool->id)
+            ->with(['qualifications', 'levels', 'gender', 'currentAvatar'])
+            ->findOrFail($teacherId);
+        $teacher->setAttribute('overview', app(TeacherOverview::class)->for($teacher));
         return $teacher;
     }
     public function deletetTeacher(string $teacherId, object $currentSchool, object $authAdmin)
