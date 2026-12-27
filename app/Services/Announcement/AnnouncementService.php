@@ -233,6 +233,9 @@ class AnnouncementService
             );
         }
 
+        // Who wrote it, who it is for, how far it reached: the details drawer reads these.
+        $announcement->setAttribute('overview', app(AnnouncementOverview::class)->forAnnouncement($announcement));
+
         return $announcement;
     }
 

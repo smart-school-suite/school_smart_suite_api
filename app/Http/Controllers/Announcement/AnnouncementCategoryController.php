@@ -37,6 +37,12 @@ class AnnouncementCategoryController extends Controller
         $getCategories = $this->announcementCategoryService->getCategories($currentSchool);
         return ApiResponseService::success("Announcement Category Fetched Successfully", $getCategories, null, 200);
     }
+    public function getCategoryDetails(Request $request, string $categoryId)
+    {
+        $currentSchool = $request->attributes->get('currentSchool');
+        $details = $this->announcementCategoryService->getCategoryDetails($currentSchool, $categoryId);
+        return ApiResponseService::success("Announcement Category Details Fetched Successfully", $details, null, 200);
+    }
     public function deleteCategory(Request $request, $categoryId)
     {
         try {
