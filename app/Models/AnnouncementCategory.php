@@ -24,7 +24,7 @@ class AnnouncementCategory extends Model
     public $incrementing = false;
 
     public function announcement(): HasMany {
-        return $this->hasMany(AnnouncementCategory::class, 'category_id');
+        return $this->hasMany(Announcement::class, 'category_id');
     }
 
     public function schoolBranch(): BelongsTo {
