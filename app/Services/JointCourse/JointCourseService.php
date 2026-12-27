@@ -218,6 +218,9 @@ class JointCourseService
             );
         }
 
+        // Teachers, weekly load, exams and resits: the details drawer reads these.
+        $course->setAttribute('overview', app(\App\Services\Course\CourseOverview::class)->for($course));
+
         return $course;
     }
     public function getJointCourses(object $currentSchool)
