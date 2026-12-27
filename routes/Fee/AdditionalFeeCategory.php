@@ -25,6 +25,9 @@ Route::patch('/{feeCategoryId}/deactivate', [AdditionalFeeCategoryController::cl
 Route::get('/', [AdditionalFeeCategoryController::class, 'getAdditionalFeeCategory'])
     ->name('additional-fee-categories.index');
 
+Route::get('/{feeCategoryId}', [AdditionalFeeCategoryController::class, 'getAdditionalFeeCategoryDetails'])
+    ->name('additional-fee-categories.details');
+
 Route::put('/{feeCategoryId}', [AdditionalFeeCategoryController::class, 'updateAdditionalFeeCategory'])
     ->name('additional-fee-categories.update');
 
