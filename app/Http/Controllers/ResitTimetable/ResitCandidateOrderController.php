@@ -20,6 +20,16 @@ class ResitCandidateOrderController extends Controller
         return ApiResponseService::success('Resit Exams Fetched Successfully', $exams, null, 200);
     }
 
+    public function sheets(Request $request)
+    {
+        $data = $request->validate([
+            'exam_ids' => ['required', 'array', 'min:1', 'max:200'],
+            'exam_ids.*' => ['required', 'string'],
+        ]);
+        $sheets = $this->service->sheets($request->attributes->get('currentSchool'), $data['exam_ids']);
+        return ApiResponseService::success('Candidate Lists Fetched Successfully', $sheets, null, 200);
+    }
+
     public function show(Request $request, string $resitExamId)
     {
         $order = $this->service->show($request->attributes->get('currentSchool'), $resitExamId);

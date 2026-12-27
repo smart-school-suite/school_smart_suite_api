@@ -116,6 +116,18 @@ class ResitCandidateOrderService
         ];
     }
 
+    /**
+     * The wall lists of several resit exams (one exam type, every specialty):
+     * each sitting with its halls and their candidates, shared halls merged.
+     *
+     * @param string[] $resitExamIds
+     */
+    public function sheets(object $currentSchool, array $resitExamIds): array
+    {
+        return app(\App\Services\ExamTimetable\CandidateSheetBuilder::class)
+            ->build($resitExamIds, fn (string $id) => $this->show($currentSchool, $id));
+    }
+
     /** Puts the resit exam's students in order, alphabetically or at random, replacing any earlier order. */
     public function configure(object $currentSchool, string $resitExamId, string $method): array
     {
@@ -252,6 +264,8 @@ class ResitCandidateOrderService
             'student_id' => $studentId,
             'position' => $position,
             'name' => $name !== '' ? $name : ($student?->name ?? 'Unknown student'),
+            'first_name' => $student?->first_name,
+            'last_name' => $student?->last_name,
             'matricule' => $student?->matricule,
         ];
     }
