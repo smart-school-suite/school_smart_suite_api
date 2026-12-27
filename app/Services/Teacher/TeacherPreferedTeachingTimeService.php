@@ -162,6 +162,9 @@ class TeacherPreferedTeachingTimeService
         return $instructorAvailabilities->map(fn($availability) => [
             "id" => $availability->id,
             "name" => $availability->teacher->name ?? null,
+            // The table's avatar shows the teacher's initials when there is no photo.
+            "first_name" => $availability->teacher->first_name ?? null,
+            "last_name" => $availability->teacher->last_name ?? null,
             "username" => $availability->teacher->username ?? null,
             "profile_picture" => $availability->teacher->profile_picture ?? null,
             "teacher_id" => $availability->teacher->id ?? null,
