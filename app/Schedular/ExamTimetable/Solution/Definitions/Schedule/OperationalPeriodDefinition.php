@@ -114,8 +114,14 @@ class OperationalPeriodDefinition extends AbstractDefinition
                 if (!$issue || !$window) {
                     return [];
                 }
-                $remedy = $this->extendHours($obstacle, $context, $date, $window[0], $window[0] + (int) $issue->subject->get('duration'));
-                return $remedy ? [$remedy] : [];
+                // Longer hours on every date fit every exam that is too long, not
+                // just this one; longer hours on the longest date fit this exam only.
+                $input = $context->input();
+                $longestExam = $input->courses()->map(fn(array $course) => $input->sessionDurationCourse($course['course_id']))->max() ?? 0;
+                return array_values(array_filter([
+                    $this->extendPeriodHours($obstacle, $context, max((int) $issue->subject->get('duration'), (int) $longestExam)),
+                    $this->extendHours($obstacle, $context, $date, $window[0], $window[0] + (int) $issue->subject->get('duration')),
+                ]));
 
             case 'no_time_left':
                 return $this->moreExamTime($obstacle, $context, (int) $obstacle->get('duration', 0));

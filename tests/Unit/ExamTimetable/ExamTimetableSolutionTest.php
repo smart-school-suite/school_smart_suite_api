@@ -141,6 +141,36 @@ class ExamTimetableSolutionTest extends TestCase
         }
     }
 
+    public function test_exam_days_too_short_for_every_exam_get_longer_hours_on_every_day(): void
+    {
+        $payload = $this->payload(['hard_constraints' => ['operational_period' => ['start_time' => '08:00', 'end_time' => '09:00']]]);
+        $response = $this->generate($payload);
+        $paths = collect($this->paths($response));
+
+        $everyDay = $paths->first(fn($path) => ($path['steps'][0]['result']['scope'] ?? null) === 'period_hours');
+        $this->assertNotNull($everyDay, 'Longer hours on every day are offered');
+        $this->assertCount(1, $everyDay['steps']);
+        $this->assertSame(['scope' => 'period_hours', 'start_time' => '08:00', 'end_time' => '10:00'], $everyDay['steps'][0]['result']);
+        $this->assertCount(3, $everyDay['issue_ids'], 'One change fixes every exam that was too long');
+        $this->assertTrue($everyDay['verified']);
+        $this->assertTrue($paths->contains(fn($path) => ($path['steps'][0]['result']['scope'] ?? null) === 'course_duration'), 'A shorter exam is still offered');
+
+        $this->assertNotSame('error', $this->applyAndGenerate($payload, $response, $everyDay)->status);
+    }
+
+    public function test_one_exam_too_long_gets_a_shorter_exam_or_longer_exam_hours(): void
+    {
+        $payload = $this->payload(['hard_constraints' => [
+            'operational_period' => ['start_time' => '08:00', 'end_time' => '10:00'],
+            'session_duration' => ['course_exceptions' => [['course_id' => 'c3', 'duration' => 180]]],
+        ]]);
+        $response = $this->generate($payload);
+        $scopes = collect($this->paths($response))->map(fn($path) => $path['steps'][0]['result']['scope'] ?? null)->unique()->values()->all();
+
+        $this->assertContains('course_duration', $scopes);
+        $this->assertContains('period_hours', $scopes);
+    }
+
     public function test_daily_maximum_breach_offers_a_higher_maximum_on_that_date(): void
     {
         $payload = $this->payload([
