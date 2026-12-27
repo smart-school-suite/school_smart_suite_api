@@ -15,6 +15,7 @@ use Tests\TestCase;
 /** The in-app notification endpoints and the Ably token's reach. */
 class NotificationApiAndAblyTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase, SeedsNotificationUsers;
 
     protected function setUp(): void
@@ -26,6 +27,8 @@ class NotificationApiAndAblyTest extends TestCase
             $this->notification("n-$i", 'stu-1', $i <= 2 ? now() : null, now()->subMinutes(10 - $i));
         }
         $this->notification('n-other', 'stu-2');
+
+        $this->activateStudents();
     }
 
     private function notification(string $id, string $studentId, $readAt = null, $createdAt = null): void

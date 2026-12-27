@@ -11,6 +11,7 @@ use Tests\TestCase;
 /** GET school-semester/student/semesters: the semesters a student follows. */
 class StudentSemestersTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -55,6 +56,8 @@ class StudentSemestersTest extends TestCase
 
         $this->student('stu-1', 'sy-now');
         $this->student('stu-2', null);
+
+        $this->activateStudents();
     }
 
     private function semester(string $id, string $semesterId, string $year, int $startOffset, int $endOffset, bool $published = true): void

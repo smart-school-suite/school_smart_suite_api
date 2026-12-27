@@ -15,6 +15,7 @@ use Tests\TestCase;
  */
 class StudentResitListTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase;
 
     private const URL = '/api/v1/student-resit/student/stu-1/resits';
@@ -56,6 +57,8 @@ class StudentResitListTest extends TestCase
         $this->resit('r-swe', 'stu-1', 'c-swe', 'exam-1', 5000, true, '2027-02-02 09:00:00');
         $this->resit('r-other', 'stu-2', 'c-mat', 'exam-1', 3000, false, '2027-02-01 09:00:00');
         DB::table('resit_fee_transactions')->insert(['id' => 't1', 'transaction_id' => 'TX1', 'amount' => 2000, 'payment_method' => 'cash', 'resitfee_id' => 'r-swe', 'school_branch_id' => 'branch-1', 'created_at' => '2027-02-10 09:00:00']);
+
+        $this->activateStudents();
     }
 
     private function resit(string $id, string $student, string $course, string $exam, float $fee, bool $carryOver, string $at): void

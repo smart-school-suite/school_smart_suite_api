@@ -18,6 +18,7 @@ use Tests\TestCase;
  */
 class StudentAuthFlowTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase;
 
     private const PASSWORD = 'secret-password';
@@ -34,6 +35,8 @@ class StudentAuthFlowTest extends TestCase
             'status' => 'active', 'level_id' => 'level-1', 'department_id' => 'dept-1', 'school_branch_id' => 'branch-1',
         ]);
         $this->insertStudent('student-1', 'jane@school.test');
+
+        $this->activateStudents();
     }
 
     private function insertStudent(string $id, string $email, array $overrides = []): void

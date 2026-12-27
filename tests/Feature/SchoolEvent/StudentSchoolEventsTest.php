@@ -12,6 +12,7 @@ use Tests\TestCase;
 /** The school events a student sees in the app (Home), and liking one. */
 class StudentSchoolEventsTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase, SeedsNotificationUsers;
 
     protected function setUp(): void
@@ -30,6 +31,8 @@ class StudentSchoolEventsTest extends TestCase
             'id' => Str::uuid(), 'event_id' => 'ev-soon', 'object_key' => 'events/ev-soon/1.jpg', 'is_current' => true,
             'position' => 0, 'width' => 1200, 'height' => 800, 'mime_type' => 'image/jpeg', 'size_bytes' => 1000, 'school_branch_id' => 'branch-1', 'created_at' => now(),
         ]);
+
+        $this->activateStudents();
     }
 
     private function event(string $id, $start, $end, string $status = 'active', array $invitees = ['stu-1', 'stu-2']): void
