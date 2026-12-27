@@ -102,7 +102,28 @@ class ResitService
             );
         }
 
-        return $this->describeResit($resit);
+        return array_merge($this->describeResit($resit), [
+            'payments' => $resit->studentResitTransactions
+                ->sortByDesc('created_at')
+                ->values()
+                ->map(fn ($payment) => [
+                    'id' => $payment->id,
+                    'transaction_id' => $payment->transaction_id,
+                    'amount' => (float) $payment->amount,
+                    'payment_method' => $payment->payment_method,
+                    'paid_at' => $payment->created_at,
+                ]),
+            'marks' => $resit->resitMark
+                ->sortByDesc('created_at')
+                ->values()
+                ->map(fn ($mark) => [
+                    'id' => $mark->id,
+                    'score' => (float) $mark->score,
+                    'grade' => $mark->grade?->grade?->letter_grade,
+                    'grade_status' => $mark->grade?->grade_status,
+                    'marked_at' => $mark->created_at,
+                ]),
+        ]);
     }
 
     /**
