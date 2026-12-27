@@ -9,7 +9,7 @@ use Laravel\Sanctum\HasApiTokens;
 use Spatie\Permission\Traits\HasRoles;
 
 /** A platform (app) administrator: not tied to any school branch. */
-class Edumanageadmin extends Authenticatable
+class AppAdmin extends Authenticatable
 {
     use HasFactory, HasApiTokens, HasRoles, HasUuids;
 

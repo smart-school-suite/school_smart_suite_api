@@ -9,8 +9,6 @@ use Illuminate\Http\Request;
 
 class GetAuthAppAdminController extends Controller
 {
-    //getauthenticatededumanageadmincontroller
-
     protected GetAuthAdminService $getAuthAdminService;
     public function __construct(GetAuthAdminService $getAuthAdminService){
         $this->getAuthAdminService = $getAuthAdminService;
