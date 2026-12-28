@@ -62,7 +62,7 @@ class AssignmentOptionsTest extends TestCase
 
     private function teacher(string $id, string $status = 'active', bool $inSpecialty = true): void
     {
-        DB::table('teachers')->insert(['id' => $id, 'name' => "Teacher {$id}", 'first_name' => 'T', 'last_name' => $id, 'password' => 'x', 'email' => "{$id}@example.test", 'username' => $id, 'gender_id' => 'g', 'status' => $status, 'school_branch_id' => 'b']);
+        $this->seedTeacher(['id' => $id, 'name' => "Teacher {$id}", 'first_name' => 'T', 'last_name' => $id, 'password' => 'x', 'email' => "{$id}@example.test", 'username' => $id, 'gender_id' => 'g', 'status' => $status, 'school_branch_id' => 'b']);
         if ($inSpecialty) {
             DB::table('teacher_specialty_preferences')->insert(['id' => "tsp-{$id}", 'teacher_id' => $id, 'specialty_id' => 'swe', 'school_branch_id' => 'b']);
         }

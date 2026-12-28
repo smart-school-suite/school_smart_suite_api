@@ -5,6 +5,7 @@ namespace App\Services\Auth\Teacher;
 use App\Notifications\AdminActivity\Messages\TeacherActivity;
 use App\Services\Notification\AdminActivityNotifier;
 use App\Models\Teacher;
+use App\Services\Teacher\TeacherBranchService;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -13,10 +14,18 @@ use App\Exceptions\AppException;
 
 class CreateTeacherService
 {
+    public function __construct(private TeacherBranchService $branches) {}
+
+    /**
+     * Registers a teacher in the branch. The result carries `was_existing`:
+     * true when they already had an account, which was added to this branch.
+     */
     public function createInstructor(array $teacherData, object $currentSchool, object $authAdmin)
     {
         try {
-            if (Teacher::where('email', $teacherData['email'])->where('school_branch_id', $currentSchool->id)->exists()) {
+            DB::beginTransaction();
+
+            if (Teacher::inBranch($currentSchool->id)->where('email', $teacherData['email'])->exists()) {
                 throw new AuthException(
                     "This email address is already in use at this school branch.",
                     409,
@@ -25,7 +34,11 @@ class CreateTeacherService
                 );
             }
 
-            if (Teacher::where('name', $teacherData['name'])->where('school_branch_id', $currentSchool->id)->exists()) {
+            // The same person may already teach in another branch: then that
+            // account is added to this branch instead of making a second one.
+            $existing = $this->branches->findExisting($currentSchool, $teacherData['email'], $teacherData['phone'] ?? null, $teacherData['name']);
+
+            if (Teacher::inBranch($currentSchool->id)->where('name', $existing->name ?? $teacherData['name'])->exists()) {
                 throw new AppException(
                     "A teacher with the name '{$teacherData['name']}' already exists at this school branch.",
                     409,
@@ -35,56 +48,21 @@ class CreateTeacherService
                 );
             }
 
-            // CreateTeacherRequest validates allowed_level_ids; only validated keys reach here.
-            $levelIds = $teacherData['allowed_level_ids'] ?? $teacherData['level_ids'] ?? [];
-            $qualifications = $teacherData['qualifications'] ?? [];
-
-            DB::beginTransaction();
-
-            $password = $this->generateRandomPassword();
-
-            $instructor = Teacher::create([
-                'name'             => $teacherData['name'],
-                'username'         => $this->generateUsername($teacherData['name']),
-                'email'            => $teacherData['email'],
-                'first_name'       => $teacherData['first_name'],
-                'last_name'        => $teacherData['last_name'],
-                'gender_id'        => $teacherData['gender_id'],
-                'password'         => Hash::make($password),
-                'phone'            => $teacherData['phone'],
-                'address'          => $teacherData['address'] ?? null,
-                'status'           => $teacherData['status'] ?? 'active',
-                'school_branch_id' => $currentSchool->id,
+            $instructor = $existing ?? $this->createIdentity($teacherData);
+            $this->branches->join($instructor, $currentSchool, [
+                'status' => $teacherData['status'] ?? 'active',
+                // CreateTeacherRequest validates allowed_level_ids; only validated keys reach here.
+                'allowed_level_ids' => $teacherData['allowed_level_ids'] ?? $teacherData['level_ids'] ?? [],
+                'qualifications' => $teacherData['qualifications'] ?? [],
             ]);
-
-            $instructor->assignRole('teacher');
-
-            $levelsSyncData = [];
-            foreach ($levelIds as $levelId) {
-                if (!empty($levelId)) {
-                    $levelsSyncData[$levelId] = [
-                        'school_branch_id' => $currentSchool->id
-                    ];
-                }
-            }
-            $instructor->levels()->sync($levelsSyncData);
-
-            $qualificationsSyncData = [];
-            foreach ($qualifications as $item) {
-                if (!empty($item['qualification_id'])) {
-                    $qualificationsSyncData[$item['qualification_id']] = [
-                        'school_branch_id' => $currentSchool->id,
-                        'field_of_study'   => $item['field_of_study'] ?? null,
-                        'year'             => $item['year'] ?? null,
-                        'institution'      => $item['institution'] ?? null
-                    ];
-                }
-            }
-            $instructor->qualifications()->sync($qualificationsSyncData);
 
             DB::commit();
 
             AdminActivityNotifier::notify(TeacherActivity::created($instructor->id, $instructor->name), $currentSchool, $authAdmin);
+
+            $instructor = Teacher::inBranch($currentSchool->id)->findOrFail($instructor->id);
+            // The admin should know when an account that already existed was used, with its own name and details.
+            $instructor->setAttribute('was_existing', $existing !== null);
 
             return $instructor;
         } catch (AuthException | AppException $e) {
@@ -101,6 +79,25 @@ class CreateTeacherService
             );
         }
     }
+
+    private function createIdentity(array $teacherData): Teacher
+    {
+        $teacher = Teacher::create([
+            'name'       => $teacherData['name'],
+            'username'   => $this->generateUsername($teacherData['name']),
+            'email'      => $teacherData['email'],
+            'first_name' => $teacherData['first_name'],
+            'last_name'  => $teacherData['last_name'],
+            'gender_id'  => $teacherData['gender_id'],
+            'password'   => Hash::make($this->generateRandomPassword()),
+            'phone'      => $teacherData['phone'] ?? null,
+            'address'    => $teacherData['address'] ?? null,
+        ]);
+        $teacher->assignRole('teacher');
+
+        return $teacher;
+    }
+
     private function generateUsername(string $name): string
     {
         $normalized = strtolower(trim($name));

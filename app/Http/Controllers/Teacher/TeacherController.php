@@ -33,7 +33,7 @@ class TeacherController extends Controller
         $authAdmin = $this->resolveUser();
         $currentSchool = $request->attributes->get('currentSchool');
         $deleteTeacher = $this->teacherService->deletetTeacher($teacherId, $currentSchool, $authAdmin);
-        return ApiResponseService::success("Teacher Deleted Sucessfully", $deleteTeacher, null, 200);
+        return ApiResponseService::success("Teacher Removed From This Branch Successfully", $deleteTeacher, null, 200);
     }
     public function updateInstructor(UpdateTeacherRequest $request, string $teacherId)
     {
@@ -90,7 +90,7 @@ class TeacherController extends Controller
         $authAdmin = $this->resolveUser();
         $currentSchool = $request->attributes->get('currentSchool');
         $bulkDeleteTeacher = $this->teacherService->bulkDeleteTeacher($request->teacherIds, $currentSchool, $authAdmin);
-        return ApiResponseService::success("Teachers Deleted Successfully", $bulkDeleteTeacher, null, 200);
+        return ApiResponseService::success("Teachers Removed From This Branch Successfully", $bulkDeleteTeacher, null, 200);
     }
 
     public function getTeacherBySpecialtyPreference(Request $request, string $specialtyId)

@@ -31,9 +31,9 @@ class TeacherActivity extends ResourceActivity
     {
         return match ($action) {
             'created' => 'They can now sign in and be assigned courses.',
-            'deleted' => $many ? 'Their accounts have been removed and they can no longer sign in.' : 'Their account has been removed and they can no longer sign in.',
-            'activated' => 'They can sign in again.',
-            'deactivated' => 'They can no longer sign in until they are activated again.',
+            'deleted' => 'They no longer work in this branch and can no longer open it in the teacher app. Its past records are kept.',
+            'activated' => 'They can use this branch in the teacher app again.',
+            'deactivated' => 'They can no longer use this branch in the teacher app until they are activated again.',
             default => null,
         };
     }

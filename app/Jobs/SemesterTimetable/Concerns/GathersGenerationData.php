@@ -31,7 +31,7 @@ trait GathersGenerationData
     {
         $teacherPreferences = TeacherSpecialty::where('school_branch_id', $branchId)
             ->where('specialty_id', $specialty->id)
-            ->with(['teacher' => fn($q) => $q->where('status', 'active')])
+            ->with(['teacher' => fn($q) => $q->inBranch($branchId, 'active')])
             ->get();
 
         if ($teacherPreferences->isEmpty()) {
@@ -209,7 +209,7 @@ trait GathersGenerationData
     {
         $assignments = TeacherCoursePreference::where('school_branch_id', $branchId)
             ->whereIn('course_id', $courseIds)
-            ->with('teacher')
+            ->with(['teacher' => fn($q) => $q->inBranch($branchId)])
             ->get()
             ->groupBy('course_id');
 

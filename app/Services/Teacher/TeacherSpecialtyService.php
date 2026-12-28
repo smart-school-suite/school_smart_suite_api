@@ -67,7 +67,20 @@ class TeacherSpecialtyService
         try {
             DB::beginTransaction();
 
-            $specialty = Specialty::findOrFail($specialtyId);
+            $specialty = Specialty::where('school_branch_id', $schoolBranchId)->findOrFail($specialtyId);
+
+            $unknown = array_diff(
+                array_filter($teacherIds),
+                Teacher::inBranch($schoolBranchId)->whereIn('id', $teacherIds)->pluck('id')->all()
+            );
+            if ($unknown) {
+                throw new AppException(
+                    'Teacher not in this branch',
+                    404,
+                    'Teacher Not Found',
+                    'One or more of the selected teachers do not work in this school branch.'
+                );
+            }
 
             $syncData = [];
             foreach ($teacherIds as $teacherId) {
@@ -83,6 +96,9 @@ class TeacherSpecialtyService
             DB::commit();
 
             return true;
+        } catch (AppException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (Exception $e) {
             DB::rollBack();
             throw new AppException(
@@ -103,7 +119,7 @@ class TeacherSpecialtyService
         try {
             DB::beginTransaction();
 
-            $specialty = Specialty::findOrFail($specialtyId);
+            $specialty = Specialty::where('school_branch_id', $schoolBranchId)->findOrFail($specialtyId);
 
             // Detach targets specifically linked with the current school branch constraint
             $specialty->teachers()
@@ -130,21 +146,23 @@ class TeacherSpecialtyService
             $specialty = Specialty::where('school_branch_id', $currentSchool->id)->findOrFail($specialtyId);
             $requiredLevelId = $specialty->level_id;
 
-            $teachers = Teacher::where('school_branch_id', $currentSchool->id)
-                ->whereHas('levels', function ($query) use ($requiredLevelId) {
-                    $query->where('levels.id', $requiredLevelId);
+            $teachers = Teacher::inBranch($currentSchool->id)
+                ->whereHas('levels', function ($query) use ($requiredLevelId, $currentSchool) {
+                    $query->where('levels.id', $requiredLevelId)
+                        ->where('teacher_levels.school_branch_id', $currentSchool->id);
                 })
                 ->whereDoesntHave('specialties', function ($query) use ($specialtyId, $currentSchool) {
                     $query->where('specialty_id', $specialtyId)
                         ->where('teacher_specialty_preferences.school_branch_id', $currentSchool->id);
                 })
-                ->with(['specialties', 'teacherCoursePreference', 'qualifications', 'levels'])
+                ->withBranchData($currentSchool->id, ['specialties', 'teacherCoursePreference', 'qualifications', 'levels'])
                 ->get();
 
             if ($teachers->isEmpty()) {
                 // Say which condition left nobody: no teacher may teach the level, or all who may are assigned.
-                $canTeachLevel = Teacher::where('school_branch_id', $currentSchool->id)
-                    ->whereHas('levels', fn($query) => $query->where('levels.id', $requiredLevelId))
+                $canTeachLevel = Teacher::inBranch($currentSchool->id)
+                    ->whereHas('levels', fn($query) => $query->where('levels.id', $requiredLevelId)
+                        ->where('teacher_levels.school_branch_id', $currentSchool->id))
                     ->count();
                 $levelName = $specialty->level?->name ?? 'this level';
 

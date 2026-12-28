@@ -106,7 +106,7 @@ class TeacherImportJob extends BaseImportJob
 
     protected function importRow(array $row, int $rowNumber): string
     {
-        $teachers = Teacher::where('school_branch_id', $this->schoolBranchId);
+        $teachers = Teacher::inBranch($this->schoolBranchId);
 
         if ((clone $teachers)->where('email', $row['email'])->exists()) {
             throw ImportRowException::alreadyExists('A teacher with this email already exists at this school.', 'email', $row['email']);

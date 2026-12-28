@@ -14,6 +14,7 @@ use App\Models\Country;
 use App\Models\Graduation\GraduationBatch;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Schoolbranches extends Model
 {
@@ -161,9 +162,12 @@ class Schoolbranches extends Model
         return $this->hasMany(Student::class, 'school_branch_id');
     }
 
-    public function teacher(): HasMany
+    /** The teachers working in the branch now. */
+    public function teacher(): BelongsToMany
     {
-        return $this->hasMany(Teacher::class, 'school_branch_id');
+        return $this->belongsToMany(Teacher::class, 'teacher_school_branches', 'school_branch_id', 'teacher_id')
+            ->withPivot(['id', 'status', 'joined_at'])
+            ->wherePivotNull('left_at');
     }
 
     public function schoolBranchSetting(): HasMany

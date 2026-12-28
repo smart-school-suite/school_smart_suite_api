@@ -319,7 +319,7 @@ class UpdateDraftAnnouncementService
 
     protected function teacherAudience(object $currentSchool, array $teacherIds): Collection
     {
-        return Teacher::where("school_branch_id", $currentSchool->id)
+        return Teacher::inBranch($currentSchool->id)
             ->whereIn("id", $teacherIds)
             ->get();
     }

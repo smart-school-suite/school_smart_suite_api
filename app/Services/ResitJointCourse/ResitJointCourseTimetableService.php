@@ -416,7 +416,7 @@ class ResitJointCourseTimetableService
             ->values()
             ->all();
 
-        $invigilators = $this->invigilators($jointCourse, $resitExamIds, $others);
+        $invigilators = $this->invigilators($jointCourse, $resitExamIds, $others, $first, $last);
         $total = count($students);
 
         return [
@@ -499,7 +499,7 @@ class ResitJointCourseTimetableService
     }
 
     /** One entry per person who invigilates any linked resit exam. */
-    private function invigilators(ResitJointCourse $jointCourse, array $resitExamIds, Collection $sessions): array
+    private function invigilators(ResitJointCourse $jointCourse, array $resitExamIds, Collection $sessions, ?string $first, ?string $last): array
     {
         $people = ResitInvigilator::where('school_branch_id', $jointCourse->school_branch_id)
             ->whereIn('resit_exam_id', $resitExamIds)
@@ -511,6 +511,12 @@ class ResitJointCourseTimetableService
             ->where('course_id', $jointCourse->course_id)
             ->pluck('teacher_id')
             ->flip();
+
+        if ($first) {
+            // Teachers also invigilate in the other branches they work in.
+            $keys = $people->map(fn(ResitInvigilator $invigilator) => ActiveExamSessions::personKey($invigilator->actorable_type, $invigilator->actorable_id));
+            $sessions = $sessions->concat($this->sessions->elsewhere($jointCourse->school_branch_id, $keys->all(), $first, $last));
+        }
 
         $busy = [];
         foreach ($sessions as $session) {

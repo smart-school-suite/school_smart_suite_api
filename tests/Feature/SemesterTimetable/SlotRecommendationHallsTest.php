@@ -28,7 +28,7 @@ class SlotRecommendationHallsTest extends TestCase
         DB::table('specialties')->insert(['id' => 'swe', 'specialty_name' => 'Software Engineering', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'b', 'department_id' => 'd', 'level_id' => 'l']);
         DB::table('school_academic_years')->insert(['id' => 'sy', 'start_date' => '2026-09-01', 'end_date' => '2027-07-01', 'specialty_id' => 'swe', 'system_academic_year_id' => 'say', 'school_branch_id' => 'b']);
         DB::table('school_semesters')->insert(['id' => 'ss', 'start_date' => '2026-09-01', 'end_date' => '2099-01-31', 'semester_id' => 'sem1', 'school_year_id' => 'sy', 'school_branch_id' => 'b']);
-        DB::table('teachers')->insert(['id' => 't1', 'name' => 'Abel', 'first_name' => 'Abel', 'last_name' => 'N', 'password' => 'x', 'username' => 'abel', 'email' => 't1@example.test', 'gender_id' => 'g', 'school_branch_id' => 'b']);
+        $this->seedTeacher(['id' => 't1', 'name' => 'Abel', 'first_name' => 'Abel', 'last_name' => 'N', 'password' => 'x', 'username' => 'abel', 'email' => 't1@example.test', 'gender_id' => 'g', 'school_branch_id' => 'b']);
         DB::table('hall_types')->insert(['id' => 'ht', 'name' => 'Lecture', 'key' => 'lecture.hall']);
 
         $commitments = new class($this) extends ActiveCommitments {

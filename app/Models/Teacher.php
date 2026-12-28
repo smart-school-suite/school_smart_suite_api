@@ -7,13 +7,15 @@ use App\Models\ExamTimetable\ExamInvigilator;
 use App\Models\Job\SystemJob;
 use App\Models\SemesterTimetable\SemesterTimetableSlot;
 use App\Models\OTP;
+use App\Models\Teacher\TeacherSchoolBranch;
 use App\Models\Teacher\TeacherSpecialty;
 use App\Traits\Currency;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Auth\User as Authenticatable;
 use Spatie\Permission\Traits\HasRoles;
 use Spatie\Permission\Traits\HasPermissions;
 use Illuminate\Notifications\Notifiable;
@@ -27,24 +29,30 @@ use App\Models\SchoolEvent\SchoolEventInvitee;
 use App\Models\SchoolEvent\SchoolEventLike;
 
 use App\Models\Election\Concerns\ParticipatesInElections;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
-class Teacher extends Model
+/**
+ * Who a teacher is. Where they work is in teacher_school_branches: a teacher
+ * can work in several branches, and be active in one and inactive in another.
+ *
+ * A teacher loaded for one branch (inBranch() or enterBranch()) also carries
+ * `school_branch_id` and `status`, their status in that branch. These are not
+ * columns of `teachers`: change them through the membership.
+ */
+class Teacher extends Authenticatable
 {
     use HasFactory, HasApiTokens, Notifiable, HasRoles, HasPermissions, Currency, HasUuids, ParticipatesInElections;
 
     protected $fillable = [
-        'school_branch_id',
         'email',
         'name',
         'phone',
         'first_name',
         'last_name',
-        'status',
         'address',
         'username',
         'password',
         'gender_id',
-        'sub_status'
     ];
 
     protected $hidden = [
@@ -121,11 +129,72 @@ class Teacher extends Model
         return $this->morphMany(PasswordResetToken::class, 'actorable');
     }
 
-    public function school(): BelongsTo
+    /** Every branch the teacher works or worked in, with when and their status there. */
+    public function memberships(): HasMany
     {
-        return $this->belongsTo(School::class);
+        return $this->hasMany(TeacherSchoolBranch::class, 'teacher_id');
     }
 
+    /** The branches the teacher works in now. */
+    public function currentBranches(): BelongsToMany
+    {
+        return $this->belongsToMany(Schoolbranches::class, 'teacher_school_branches', 'teacher_id', 'school_branch_id')
+            ->withPivot(['id', 'status', 'joined_at'])
+            ->withTimestamps()
+            ->wherePivotNull('left_at');
+    }
+
+    /**
+     * The teachers working in a branch, each with their `school_branch_id`
+     * and `status` in it. With $status, only those active (or inactive) there.
+     */
+    public function scopeInBranch(Builder $query, string $branchId, ?string $status = null): Builder
+    {
+        $membership = TeacherSchoolBranch::query()
+            ->current()
+            ->where('school_branch_id', $branchId)
+            ->when($status !== null, fn(Builder $q) => $q->where('status', $status))
+            ->select(['teacher_id as branch_teacher_id', 'school_branch_id', 'status']);
+
+        return $query
+            ->select(['teachers.*', 'branch_membership.school_branch_id', 'branch_membership.status'])
+            ->joinSub($membership, 'branch_membership', 'branch_membership.branch_teacher_id', '=', 'teachers.id');
+    }
+
+    /**
+     * Like inBranch(), with what the teacher has in that branch only: their
+     * specialties, courses, levels and qualifications belong to a branch, and
+     * another branch's must not be shown.
+     *
+     * @param array<int, string> $relations of specialties, levels, qualifications, teacherCoursePreference, teacherSpecialty
+     */
+    public function scopeWithBranchData(Builder $query, string $branchId, array $relations): Builder
+    {
+        return $query->with(self::branchData($branchId, $relations));
+    }
+
+    /** @return array<string, \Closure> eager loads limited to one branch (see scopeWithBranchData) */
+    public static function branchData(string $branchId, array $relations): array
+    {
+        return collect($relations)->mapWithKeys(fn(string $relation) => [
+            $relation => fn($query) => $query->where(
+                ($query instanceof BelongsToMany ? $query->getTable() : $query->getRelated()->getTable()) . '.school_branch_id',
+                $branchId
+            ),
+        ])->all();
+    }
+
+    /** Sets which of their branches a loaded teacher is acting in, without marking the model as changed. */
+    public function enterBranch(TeacherSchoolBranch $membership): static
+    {
+        $this->setAttribute('school_branch_id', $membership->school_branch_id);
+        $this->setAttribute('status', $membership->status);
+        $this->syncOriginalAttributes(['school_branch_id', 'status']);
+
+        return $this->unsetRelation('schoolbranches');
+    }
+
+    /** The branch this teacher was loaded for (see enterBranch()). */
     public function schoolbranches(): BelongsTo
     {
         return $this->belongsTo(Schoolbranches::class, 'school_branch_id');

@@ -1,0 +1,65 @@
+# Teachers and their branches
+
+A teacher is one person with one account who can work in several school branches, of the same
+school or of different ones.
+
+| Table | What it holds |
+| --- | --- |
+| `teachers` | Who they are: name, email, phone, password. No branch, no status |
+| `teacher_school_branches` | Where they work: one row per teacher and branch, with `status`, `joined_at`, `left_at` and `history` |
+| `teacher_levels`, `teacher_qualifications`, `teacher_specialty_preferences`, `teacher_course_preferences` | What a branch records about them, by `teacher_id` and `school_branch_id` |
+
+## Reading teachers
+
+- `Teacher::inBranch($branchId, 'active')` gives a branch's teachers. They carry `school_branch_id`
+  and `status` for that branch. These are not columns: change them through the membership, and
+  don't expect them after `fresh()`.
+- `->withBranchData($branchId, ['levels', 'qualifications'])` loads only what that branch recorded.
+  Plain `->with('levels')` would include other branches' rows.
+
+## Managing them
+
+`App\Services\Teacher\TeacherBranchService` is the only place memberships change.
+
+| Request (school admins) | Does |
+| --- | --- |
+| `GET /api/v1/teacher/assignable?search=` | Teachers of the school's other branches who aren't here yet |
+| `POST /api/v1/teacher/assign-existing` | Adds one, by `teacher_id` (same school) or `email` + `phone` (anyone), with `allowed_level_ids` |
+| `GET /api/v1/teacher/{id}/branches` | Their branches within this school, now and before, and where they can move |
+| `POST /api/v1/teacher/{id}/transfer` | Moves them to another branch of the same school (`school_branch_id`) |
+| `DELETE /api/v1/teacher/{id}`, `/bulk-delete` | Takes them out of this branch. Never deletes the teacher |
+
+**Same person?** Registering an email that already has an account reuses it only if the person is
+confirmed: within the school by the same name or phone number, otherwise by the same phone number.
+Anything else is refused with 409. A name alone never matches, and existing duplicates are not merged.
+
+**Leaving** is refused while the teacher is in a running timetable or has sessions to supervise.
+Otherwise the membership gets `left_at`, their courses and specialties are written to `history` and
+unassigned, and past slots, exams and records stay. Coming back reopens the same row.
+
+**Between institutions** nothing is shared but the account: other institutions' branches are never
+listed or named, and neither can change the name or contact details while both have the teacher.
+
+## Signing in
+
+The app names the branch in `X-School-Branch`. `TeacherBranchContext` checks it against the
+memberships on every request; without it, the first branch where the teacher is active and
+activated is used. `GET /api/v1/auth/teacher/branches` lists the choices. Activation is per branch.
+
+| 403 code | Meaning |
+| --- | --- |
+| `BRANCH_ACCESS_DENIED` | The teacher doesn't work in that branch |
+| `ACCOUNT_DEACTIVATED` | They are deactivated in that branch |
+| `SUBSCRIPTION_INACTIVE` | Their account isn't activated for that branch |
+
+## Timetables
+
+What a teacher is booked for in another branch blocks them here, in class timetables, joint courses,
+exams and resits: when generating, when suggesting slots, and again when activating.
+
+- Weekly lessons count only if the two semesters run at the same time on that weekday, from today on.
+  Exam sessions count on their date. Only active timetables count, not drafts.
+- A branch of the same school is named in the message; another institution is "another institution".
+  Its courses, halls and students are never shown.
+- Activating and saving lock the teachers' rows (`TeacherSharing::lock()`) before reading anything, so
+  two branches can't book the same hour at once.

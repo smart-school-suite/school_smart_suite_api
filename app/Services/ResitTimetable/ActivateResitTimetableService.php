@@ -18,6 +18,8 @@ use App\Schedular\ExamTimetable\Placement\Support\Time;
 use App\Schedular\ExamTimetable\Solution\Support\Text;
 use App\Services\ResitTimetable\Support\ActiveExamSessions;
 use App\Services\ResitTimetable\Support\ResitActiveCommitments;
+use App\Models\Teacher;
+use App\Support\Teacher\TeacherSharing;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -59,11 +61,19 @@ class ActivateResitTimetableService
 
     public function activate(object $currentSchool, string $versionId): array
     {
-        return DB::transaction(function () use ($currentSchool, $versionId) {
+        // Read before the transaction: see TeacherSharing::lock().
+        [, $resitExam, $sessions] = $this->prepare($currentSchool, $versionId);
+        $teacherIds = $this->teacherIds($currentSchool->id, $resitExam->id, $sessions);
+
+        return DB::transaction(function () use ($currentSchool, $versionId, $teacherIds) {
             // One activation at a time per school, so two timetables can't take the same hall at once.
+            // And one per teacher, who may be invigilating in another branch too.
             Schoolbranches::whereKey($currentSchool->id)->lockForUpdate()->first();
+            TeacherSharing::lock($teacherIds);
 
             [$version, $resitExam, $sessions, $input] = $this->prepare($currentSchool, $versionId);
+            TeacherSharing::ensureLocked($this->teacherIds($currentSchool->id, $resitExam->id, $sessions), $teacherIds);
+            TeacherSharing::ensureInBranch($currentSchool->id, $teacherIds);
             $conflicts = $this->conflicts($currentSchool, $resitExam, $sessions, $input);
 
             if (!empty($conflicts)) {
@@ -195,9 +205,9 @@ class ActivateResitTimetableService
     }
 
     /** Overridable in tests, which have no other timetables to read. */
-    protected function otherSessions(object $currentSchool, ResitExam $resitExam, array $dates): Collection
+    protected function otherSessions(object $currentSchool, ResitExam $resitExam, array $dates, array $people = []): Collection
     {
-        return $this->commitments->otherSessions($currentSchool->id, $resitExam->id, min($dates), max($dates))
+        return $this->commitments->otherSessions($currentSchool->id, $resitExam->id, min($dates), max($dates), $people)
             ->filter(fn(array $session) => in_array($session['date'], $dates, true))
             ->values();
     }
@@ -236,7 +246,7 @@ class ActivateResitTimetableService
             }
         }
 
-        $others = $this->otherSessions($currentSchool, $resitExam, $sessions->pluck('date')->unique()->values()->all());
+        $others = $this->otherSessions($currentSchool, $resitExam, $sessions->pluck('date')->unique()->values()->all(), array_values($people));
 
         foreach ($sessions as $session) {
             $ourStudents = $students[$session['course_id']] ?? [];
@@ -285,6 +295,21 @@ class ActivateResitTimetableService
             ->where('resit_exam_id', $resitExamId)
             ->get()
             ->mapWithKeys(fn(ResitInvigilator $invigilator) => [$invigilator->id => ActiveExamSessions::personKey($invigilator->actorable_type, $invigilator->actorable_id)])
+            ->all();
+    }
+
+    /** @return array<int, string> the teachers this timetable gives a session to */
+    private function teacherIds(string $schoolBranchId, string $resitExamId, Collection $sessions): array
+    {
+        $used = $sessions->flatMap(fn(array $session) => $this->invigilatorsOf($session))->pluck('invigilator_id')->unique();
+
+        return ResitInvigilator::where('school_branch_id', $schoolBranchId)
+            ->where('resit_exam_id', $resitExamId)
+            ->where('actorable_type', Teacher::class)
+            ->whereIn('id', $used)
+            ->pluck('actorable_id')
+            ->unique()
+            ->values()
             ->all();
     }
 

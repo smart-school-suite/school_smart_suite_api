@@ -60,7 +60,7 @@ class ResitInvigilatorService
         $teacherIds = collect($prepared)->where('actorable_type', Teacher::class)->pluck('actorable_id');
         $adminIds = collect($prepared)->where('actorable_type', Schooladmin::class)->pluck('actorable_id');
         $valid = [
-            ...Teacher::where('school_branch_id', $currentSchool->id)->whereIn('id', $teacherIds)->pluck('id')->all(),
+            ...Teacher::inBranch($currentSchool->id)->whereIn('id', $teacherIds)->pluck('id')->all(),
             ...Schooladmin::where('school_branch_id', $currentSchool->id)->whereIn('id', $adminIds)->pluck('id')->all(),
         ];
 
@@ -146,7 +146,7 @@ class ResitInvigilatorService
         ];
 
         return collect([
-            'teachers' => Teacher::where('school_branch_id', $currentSchool->id)
+            'teachers' => Teacher::inBranch($currentSchool->id)
                 ->whereNotIn('id', $assigned[Teacher::class] ?? [])
                 ->get()
                 ->map(fn($teacher) => $shape($teacher, self::TEACHER))

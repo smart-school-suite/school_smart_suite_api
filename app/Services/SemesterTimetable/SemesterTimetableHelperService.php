@@ -10,6 +10,7 @@ use App\Models\SchoolSemester;
 use App\Services\SemesterTimetable\Support\ActiveCommitments;
 use App\Models\SemesterTimetable\SemesterTimetableSlot;
 use App\Models\SpecialtyHall;
+use App\Models\Teacher;
 use App\Models\Course\CourseSpecialty;
 use App\Models\Teacher\TeacherSpecialty;
 use App\Models\TeacherCoursePreference;
@@ -69,22 +70,7 @@ class SemesterTimetableHelperService
 
         $teacherIds = $teachers->pluck('id')->toArray();
 
-        $busyTeacherIds = SemesterTimetableSlot::where("school_branch_id", $currentSchool->id)
-            ->whereIn("teacher_id", $teacherIds)
-            ->where("day_of_week", $day)
-            ->where(function ($query) use ($startTime, $endTime) {
-                $startTimeStr = $startTime->format('H:i:s');
-                $endTimeStr = $endTime->format('H:i:s');
-
-                $query->where(function ($q) use ($startTimeStr, $endTimeStr) {
-                    $q->where('start_time', '<', $endTimeStr)
-                        ->where('end_time', '>', $startTimeStr);
-                });
-            })
-            ->whereHas('semesterTimetableVersion', fn($query) => $query->active())
-            ->distinct()
-            ->pluck('teacher_id')
-            ->toArray();
+        $busyTeacherIds = $this->busyTeacherIds($currentSchool->id, $schoolSemesterId, $teacherIds, $day, $startTime, $endTime);
 
         $recommended = [];
         $notRecommended = [];
@@ -174,24 +160,7 @@ class SemesterTimetableHelperService
 
         $teacherIds = $teachers->pluck('id')->toArray();
 
-        $busyTeacherIds = SemesterTimetableSlot::where("school_branch_id", $currentSchool->id)
-            ->whereIn("teacher_id", $teacherIds)
-            ->where("day_of_week", $day)
-            ->whereHas('semesterTimetableVersion', fn($query) => $query->active())
-            // ->with(['schoolSemester', function ($query) {
-            //      $query->where("end_date", '>=', now());
-            // }])
-            ->where(function ($query) use ($startTime, $endTime) {
-                $startTimeStr = $startTime->format('H:i:s');
-                $endTimeStr = $endTime->format('H:i:s');
-                $query->where(function ($q) use ($startTimeStr, $endTimeStr) {
-                    $q->where('start_time', '<', $endTimeStr)
-                        ->where('end_time', '>', $startTimeStr);
-                });
-            })
-            ->distinct()
-            ->pluck('teacher_id')
-            ->toArray();
+        $busyTeacherIds = $this->busyTeacherIds($currentSchool->id, $schoolSemesterId, $teacherIds, $day, $startTime, $endTime);
 
         $instructorAvailabilities = InstructorAvailability::where("school_branch_id", $currentSchool->id)
             ->whereIn('teacher_id', $teacherIds)
@@ -256,6 +225,21 @@ class SemesterTimetableHelperService
             ]
         ];
     }
+    /** Teachers with a lesson then, in this branch's active timetables or in another branch. */
+    private function busyTeacherIds(string $branchId, string $schoolSemesterId, array $teacherIds, string $day, Carbon $start, Carbon $end): array
+    {
+        $commitments = app(ActiveCommitments::class);
+        $from = $start->hour * 60 + $start->minute;
+        $to = $end->hour * 60 + $end->minute;
+
+        return $commitments->timetableLessons($branchId, day: $day, teacherIds: $teacherIds)
+            ->concat($commitments->teacherLessonsElsewhere($branchId, $teacherIds, [$schoolSemesterId], $day))
+            ->filter(fn(array $lesson) => $lesson['start'] < $to && $lesson['end'] > $from)
+            ->pluck('teacher_id')
+            ->unique()
+            ->values()
+            ->all();
+    }
     public function getTeachers(object $currentSchool, string $schoolSemesterId)
     {
         $schoolSemester = SchoolSemester::where("school_branch_id", $currentSchool->id)
@@ -272,25 +256,26 @@ class SemesterTimetableHelperService
         }
 
         $teachers = TeacherSpecialty::where("specialty_id", $schoolSemester->schoolYear?->specialty_id)
-            ->with(['teacher.qualifications', 'teacher.levels', 'teacher.specialties'])
+            ->with(['teacher' => fn($query) => $query->with(Teacher::branchData($currentSchool->id, ['qualifications', 'levels', 'specialties']))])
             ->get()
             ->pluck('teacher')
             ->filter()
             ->unique('id')
             ->values();
 
-        // Load course counts for each teacher
-        $teachers->each(function ($teacher) use ($currentSchool, $schoolSemester) {
-            $teacher->courses_count = TeacherCoursePreference::where("school_branch_id", $currentSchool->id)
-                ->where('teacher_id', $teacher->id)
-                ->whereHas('course', function ($q) use ($schoolSemester) {
-                    $q->where("semester_id", $schoolSemester->semester_id)
-                        ->whereHas('courseSpecialties', function ($q2) use ($schoolSemester) {
-                            $q2->where("specialty_id", $schoolSemester->schoolYear?->specialty_id);
-                        });
-                })
-                ->count();
-        });
+        // How many of this class's courses each teacher teaches.
+        $courseCounts = TeacherCoursePreference::where('school_branch_id', $currentSchool->id)
+            ->whereIn('teacher_id', $teachers->pluck('id'))
+            ->whereHas('course', function ($q) use ($schoolSemester) {
+                $q->where("semester_id", $schoolSemester->semester_id)
+                    ->whereHas('courseSpecialties', function ($q2) use ($schoolSemester) {
+                        $q2->where("specialty_id", $schoolSemester->schoolYear?->specialty_id);
+                    });
+            })
+            ->selectRaw('teacher_id, count(*) as total')
+            ->groupBy('teacher_id')
+            ->pluck('total', 'teacher_id');
+        $teachers->each(fn($teacher) => $teacher->courses_count = (int) ($courseCounts[$teacher->id] ?? 0));
 
         // Hours a week each teacher already teaches elsewhere (other semesters'
         // active timetables, joint courses this class does not share). The

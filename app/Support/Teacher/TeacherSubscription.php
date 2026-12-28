@@ -12,6 +12,9 @@ use App\Models\Teacher;
  * activation code for the teacher, and it runs until expires_at. Unlike a
  * student's, it is not tied to an academic year
  * (see ActivationCodeService::TEACHER_ACTIVATION_DAYS).
+ *
+ * It counts in the branch whose code was redeemed, so these methods need a
+ * teacher loaded for a branch (Teacher::inBranch() or enterBranch()).
  */
 class TeacherSubscription
 {
@@ -22,6 +25,7 @@ class TeacherSubscription
     {
         return ActivationCodeUsage::where('actorable_type', Teacher::class)
             ->where('actorable_id', $teacher->id)
+            ->where('school_branch_id', $teacher->school_branch_id)
             ->where('activated_at', '<=', now())
             ->where('expires_at', '>', now())
             ->orderByDesc('expires_at')
@@ -38,6 +42,7 @@ class TeacherSubscription
     {
         return ActivationCodeUsage::where('actorable_type', Teacher::class)
             ->where('actorable_id', $teacher->id)
+            ->where('school_branch_id', $teacher->school_branch_id)
             ->orderByDesc('expires_at')
             ->first();
     }
