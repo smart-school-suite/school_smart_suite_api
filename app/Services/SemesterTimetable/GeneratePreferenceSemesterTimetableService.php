@@ -81,7 +81,7 @@ class GeneratePreferenceSemesterTimetableService
     {
         $teachers = TeacherSpecailtyPreference::where('school_branch_id', $branchId)
             ->where('specialty_id', $specialty->id)
-            ->with(['teacher' => fn($q) => $q->where('status', 'active')])
+            ->with(['teacher' => fn($q) => $q->inBranch($branchId, 'active')])
             ->get();
 
         if ($teachers->isEmpty()) {

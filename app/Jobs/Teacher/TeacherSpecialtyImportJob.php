@@ -90,9 +90,9 @@ class TeacherSpecialtyImportJob extends BaseImportJob
             throw ImportRowException::alreadyExists('The teacher is already assigned to this specialty.', 'teacher', $row['teacher_name']);
         }
 
-        $teacher = Teacher::where('school_branch_id', $this->schoolBranchId)->findOrFail($row['teacher_id']);
+        $teacher = Teacher::inBranch($this->schoolBranchId)->findOrFail($row['teacher_id']);
 
-        if (!$teacher->levels()->where('levels.id', $row['level_id'])->exists()) {
+        if (!$teacher->levels()->wherePivot('school_branch_id', $this->schoolBranchId)->where('levels.id', $row['level_id'])->exists()) {
             throw ImportRowException::notAllowed(
                 "The teacher is not allowed to teach this specialty's level. Add the level to the teacher's teaching levels first.",
                 'teacher',

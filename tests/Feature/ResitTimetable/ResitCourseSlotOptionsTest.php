@@ -51,7 +51,7 @@ class ResitCourseSlotOptionsTest extends TestCase
         }
 
         foreach (['t1' => 'Ada', 't2' => 'Ben'] as $id => $name) {
-            DB::table('teachers')->insert(['id' => $id, 'name' => $name, 'first_name' => $name, 'last_name' => 'T', 'password' => 'x', 'username' => $id, 'email' => "{$id}@example.test", 'gender_id' => 'g', 'school_branch_id' => 'b']);
+            $this->seedTeacher(['id' => $id, 'name' => $name, 'first_name' => $name, 'last_name' => 'T', 'password' => 'x', 'username' => $id, 'email' => "{$id}@example.test", 'gender_id' => 'g', 'school_branch_id' => 'b']);
             DB::table('resit_invigilators')->insert(['id' => "inv-{$id}", 'school_branch_id' => 'b', 'resit_exam_id' => 'resit', 'actorable_id' => $id, 'actorable_type' => Teacher::class]);
         }
         // Ada teaches Algorithms, so she never invigilates its resit.

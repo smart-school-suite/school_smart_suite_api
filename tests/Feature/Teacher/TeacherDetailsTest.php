@@ -29,7 +29,7 @@ class TeacherDetailsTest extends TestCase
         ]);
         DB::table('school_admins')->insert(['id' => 'admin-1', 'first_name' => 'Fon', 'last_name' => 'N', 'name' => 'Fon N', 'email' => 'fon@example.com', 'password' => 'x', 'username' => 'fon', 'school_branch_id' => 'branch-1']);
         foreach ([['tea-1', 'branch-1'], ['tea-9', 'branch-2']] as [$id, $branch]) {
-            DB::table('teachers')->insert(['id' => $id, 'name' => 'Ada Lovelace', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'password' => 'x', 'username' => $id, 'email' => "$id@example.test", 'gender_id' => 'g', 'school_branch_id' => $branch]);
+            $this->seedTeacher(['id' => $id, 'name' => 'Ada Lovelace', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'password' => 'x', 'username' => $id, 'email' => "$id@example.test", 'gender_id' => 'g', 'school_branch_id' => $branch]);
         }
         DB::table('teacher_avatars')->insert(['id' => Str::uuid(), 'teacher_id' => 'tea-1', 'school_branch_id' => 'branch-1', 'object_key' => 'avatars/tea-1.webp', 'mime_type' => 'image/webp', 'size_bytes' => 10, 'height' => 64, 'width' => 64, 'is_current' => true, 'created_at' => now()]);
         DB::table('levels')->insert(['id' => 'lev-200', 'name' => 'Level 200', 'level' => '200', 'program_name' => 'HND', 'level_type_id' => 'lt-1']);

@@ -115,6 +115,20 @@ class ExamActiveCommitments
             }
         }
 
+        // Teachers also invigilate in the other branches they work in.
+        foreach (app(ActiveExamSessions::class)->elsewhere($schoolBranchId, $personToInvigilator->keys()->all(), $startDate, $endDate) as $session) {
+            foreach ($session['people'] as $person) {
+                $invigilatorBusy[] = [
+                    'invigilator_id' => $personToInvigilator->get($person),
+                    'date' => $session['date'],
+                    'start_time' => $session['start_time'],
+                    'end_time' => $session['end_time'],
+                    'course_id' => null,
+                    'source' => 'other_exam',
+                ];
+            }
+        }
+
         return [
             'hall_busy_periods' => $hallBusy,
             'invigilator_busy_periods' => $invigilatorBusy,

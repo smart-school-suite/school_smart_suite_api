@@ -131,7 +131,7 @@ class StudentCoursesTest extends TestCase
     private function teacher(string $id, string $name, ?string $avatarKey = null): void
     {
         [$first, $last] = explode(' ', $name, 2);
-        DB::table('teachers')->insert([
+        $this->seedTeacher([
             'id' => $id, 'name' => $name, 'first_name' => $first, 'last_name' => $last, 'password' => 'x',
             'username' => $id, 'email' => "$id@example.com", 'phone' => '+237 600 000 000',
             'school_branch_id' => 'branch-1', 'gender_id' => 'g',

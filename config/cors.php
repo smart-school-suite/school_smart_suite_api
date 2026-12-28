@@ -57,7 +57,8 @@ return [
         'Origin',
         'api-key',
         'X-OTP-Token',
-        'X-PASSWORD-RESET-Token'
+        'X-PASSWORD-RESET-Token',
+        'X-School-Branch', // The branch a teacher is working in
     ],
 
     'exposed_headers' => [

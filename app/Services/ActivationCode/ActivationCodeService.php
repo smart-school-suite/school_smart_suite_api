@@ -445,13 +445,14 @@ class ActivationCodeService
      * Activates a teacher account for TEACHER_ACTIVATION_DAYS from now with
      * an unused teacher code. Runs in one transaction with the teacher and
      * the code locked, so two requests can never redeem the same code or
-     * give the teacher two overlapping subscriptions.
+     * give the teacher two overlapping subscriptions. An activation counts in
+     * the branch that paid for it: a teacher in two branches has one in each.
      */
     public function activateTeacherAccount(array $payload, object $currentSchool)
     {
         try {
             [$teacher, $codeUsage, $expiresAt] = DB::transaction(function () use ($payload, $currentSchool) {
-                $teacher = Teacher::where('school_branch_id', $currentSchool->id)
+                $teacher = Teacher::inBranch($currentSchool->id)
                     ->lockForUpdate()
                     ->find($payload['teacher_id']);
 
@@ -466,6 +467,7 @@ class ActivationCodeService
 
                 $activeUsage = ActivationCodeUsage::where('actorable_id', $teacher->id)
                     ->where('actorable_type', Teacher::class)
+                    ->where('school_branch_id', $currentSchool->id)
                     ->where('expires_at', '>', now())
                     ->first();
 
@@ -519,7 +521,7 @@ class ActivationCodeService
         return [
             'message' => 'Teacher account activated successfully.',
             'activation' => $codeUsage,
-            'teacher' => $teacher->fresh(),
+            'teacher' => Teacher::inBranch($currentSchool->id)->find($teacher->id),
             'expires_at' => $expiresAt,
         ];
     }
@@ -536,7 +538,7 @@ class ActivationCodeService
      */
     public function previewTeacherActivation(object $currentSchool, string $teacherId): array
     {
-        $teacher = Teacher::where('school_branch_id', $currentSchool->id)
+        $teacher = Teacher::inBranch($currentSchool->id)
             ->with('currentAvatar')
             ->find($teacherId);
         if (!$teacher) {
@@ -550,6 +552,7 @@ class ActivationCodeService
 
         $usages = ActivationCodeUsage::where('actorable_type', Teacher::class)
             ->where('actorable_id', $teacher->id)
+            ->where('school_branch_id', $currentSchool->id)
             ->with('activationCode:id,code')
             ->orderByDesc('activated_at')
             ->get();
@@ -733,8 +736,12 @@ class ActivationCodeService
      */
     public function getTeacherActivationStatuses(object $currentSchool)
     {
-        $teachers = Teacher::where("school_branch_id", $currentSchool->id)
-            ->with(['activationCode.activationCode', 'currentAvatar'])
+        $teachers = Teacher::inBranch($currentSchool->id)
+            ->with([
+                'activationCode' => fn ($query) => $query->where('school_branch_id', $currentSchool->id),
+                'activationCode.activationCode',
+                'currentAvatar',
+            ])
             ->get();
         return $teachers->map(function (Teacher $teacher) {
             $usages = $teacher->activationCode->sortByDesc('activated_at');
@@ -763,8 +770,11 @@ class ActivationCodeService
     }
     public function getTeacherSubscriptionDetail(object $currentSchool, string $teacherId)
     {
-        $teacher = Teacher::where("school_branch_id", $currentSchool->id)
-            ->with(['activationCode.activationCode'])
+        $teacher = Teacher::inBranch($currentSchool->id)
+            ->with([
+                'activationCode' => fn ($query) => $query->where('school_branch_id', $currentSchool->id),
+                'activationCode.activationCode',
+            ])
             ->find($teacherId);
         if (!$teacher) {
             throw new AppException(

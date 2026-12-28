@@ -60,7 +60,9 @@ final class ElectionParticipantType
     public static function find(string $key, string $id, string $schoolBranchId): Model
     {
         $class = self::classFor($key);
-        $model = $class::where('school_branch_id', $schoolBranchId)->find($id);
+        $model = $class === Teacher::class
+            ? Teacher::inBranch($schoolBranchId)->find($id)
+            : $class::where('school_branch_id', $schoolBranchId)->find($id);
 
         if (!$model) {
             throw new AppException(

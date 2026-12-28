@@ -127,7 +127,7 @@ class GenerationSetupErrorsTest extends TestCase
         $gatherer->getTeachers('b', $this->specialty());
         $this->assertSame(['No Teachers Assigned'], $this->titles($gatherer));
 
-        DB::table('teachers')->insert(['id' => 't1', 'name' => 'Ada L', 'first_name' => 'Ada', 'last_name' => 'L', 'password' => 'x', 'email' => 'ada@example.test', 'username' => 'ada', 'gender_id' => 'g', 'status' => 'inactive', 'school_branch_id' => 'b']);
+        $this->seedTeacher(['id' => 't1', 'name' => 'Ada L', 'first_name' => 'Ada', 'last_name' => 'L', 'password' => 'x', 'email' => 'ada@example.test', 'username' => 'ada', 'gender_id' => 'g', 'status' => 'inactive', 'school_branch_id' => 'b']);
         DB::table('teacher_specialty_preferences')->insert(['id' => 'tsp', 'teacher_id' => 't1', 'specialty_id' => 'swe', 'school_branch_id' => 'b']);
         $gatherer = $this->gatherer();
         $gatherer->getTeachers('b', $this->specialty());
@@ -163,7 +163,7 @@ class GenerationSetupErrorsTest extends TestCase
 
     private function teacher(string $id, string $status = 'active', bool $inSpecialty = true): void
     {
-        DB::table('teachers')->insert(['id' => $id, 'name' => "Teacher {$id}", 'first_name' => 'T', 'last_name' => $id, 'password' => 'x', 'email' => "{$id}@example.test", 'username' => $id, 'gender_id' => 'g', 'status' => $status, 'school_branch_id' => 'b']);
+        $this->seedTeacher(['id' => $id, 'name' => "Teacher {$id}", 'first_name' => 'T', 'last_name' => $id, 'password' => 'x', 'email' => "{$id}@example.test", 'username' => $id, 'gender_id' => 'g', 'status' => $status, 'school_branch_id' => 'b']);
         if ($inSpecialty) {
             DB::table('teacher_specialty_preferences')->insert(['id' => "tsp-{$id}", 'teacher_id' => $id, 'specialty_id' => 'swe', 'school_branch_id' => 'b']);
         }

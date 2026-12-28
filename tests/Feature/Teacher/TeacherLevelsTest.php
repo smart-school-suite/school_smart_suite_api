@@ -24,6 +24,7 @@ class TeacherLevelsTest extends TestCase
         parent::setUp();
         $this->school = (object) ['id' => 'branch-1'];
         (new RoleSeeder())->run();
+        DB::table('school_branches')->insert(['id' => 'branch-1', 'school_id' => 'school-1', 'name' => 'Main', 'abbreviation' => 'MN']);
 
         foreach (['lvl-1' => 100, 'lvl-2' => 200] as $id => $level) {
             DB::table('levels')->insert(['id' => $id, 'name' => "Level $level", 'level' => $level, 'program_name' => $id, 'level_type_id' => 't']);

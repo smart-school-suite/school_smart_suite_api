@@ -2,6 +2,8 @@
 
 namespace App\Jobs\Push;
 
+use App\Models\Teacher;
+use App\Support\Teacher\TeacherBranchContext;
 use App\Models\PushDelivery;
 use App\Models\UserDevices;
 use App\Services\Push\NotificationPreferenceService;
@@ -140,7 +142,13 @@ class SendPushNotification implements ShouldQueue
         if (! class_exists($class)) {
             return null;
         }
-        return $class::query()->find($this->notifiableId);
+        $user = $class::query()->find($this->notifiableId);
+        if ($user instanceof Teacher) {
+            // For the branch's push default, when the teacher has not chosen themselves.
+            TeacherBranchContext::enter($user);
+        }
+
+        return $user;
     }
 
     private function ensureRows($devices, PushMessage $message, ?string $branchId): void

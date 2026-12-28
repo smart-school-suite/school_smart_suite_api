@@ -91,11 +91,6 @@ class School extends Model
         return $this->hasMany(Student::class);
     }
 
-    public function teacher(): HasMany
-    {
-        return $this->hasMany(Teacher::class);
-    }
-
     public function schoolSubscriptions(): HasManyThrough
     {
         return $this->hasManyThrough(SchoolSubscription::class, Schoolbranches::class, 'school_id', 'school_branch_id');

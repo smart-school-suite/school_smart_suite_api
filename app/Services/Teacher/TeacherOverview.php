@@ -26,6 +26,7 @@ class TeacherOverview
         return [
             'avatar' => $teacher->currentAvatar?->object_key,
             'specialties' => $teacher->specialties()
+                ->wherePivot('school_branch_id', $branch)
                 ->with('level')
                 ->get()
                 ->map(fn ($specialty) => [

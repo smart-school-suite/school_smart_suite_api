@@ -52,7 +52,7 @@ class TeacherAvatarService
                 );
             }
 
-            if ((string) $teacher->school_branch_id !== (string) $schoolBranchId) {
+            if (!Teacher::inBranch($schoolBranchId)->whereKey($teacher->getKey())->exists()) {
                 throw new AppException(
                     "Teacher does not belong to school branch {$schoolBranchId}.",
                     422,
@@ -118,7 +118,7 @@ class TeacherAvatarService
                 $maxChanges,
                 $periodDays
             ) {
-                $lockedTeacher = Teacher::query()
+                $lockedTeacher = Teacher::inBranch($schoolBranchId)
                     ->whereKey($teacher->getKey())
                     ->lockForUpdate()
                     ->first();
@@ -133,25 +133,13 @@ class TeacherAvatarService
                     );
                 }
 
-                if ((string) $lockedTeacher->school_branch_id !== (string) $schoolBranchId) {
-                    throw new AppException(
-                        "Teacher branch mismatch during avatar upload transaction for branch {$schoolBranchId}.",
-                        422,
-                        "Invalid School Branch",
-                        "The teacher does not belong to this school branch.",
-                        null
-                    );
-                }
-
                 $currentPicture = TeacherAvatar::query()
-                    ->where('school_branch_id', $schoolBranchId)
                     ->where('teacher_id', $lockedTeacher->id)
                     ->where('is_current', true)
                     ->lockForUpdate()
                     ->first();
 
                 $changes = TeacherAvatar::query()
-                    ->where('school_branch_id', $schoolBranchId)
                     ->where('teacher_id', $lockedTeacher->id)
                     ->whereNotNull('replaced_at')
                     ->where('replaced_at', '>=', now()->subDays($periodDays))
@@ -232,7 +220,7 @@ class TeacherAvatarService
         $objectKey = null;
 
         try {
-            if ((string) $teacher->school_branch_id !== (string) $schoolBranchId) {
+            if (!Teacher::inBranch($schoolBranchId)->whereKey($teacher->getKey())->exists()) {
                 throw new AppException(
                     "Teacher does not belong to school branch {$schoolBranchId}.",
                     422,
@@ -243,7 +231,7 @@ class TeacherAvatarService
             }
 
             DB::transaction(function () use ($teacher, $schoolBranchId, &$objectKey) {
-                $lockedTeacher = Teacher::query()
+                $lockedTeacher = Teacher::inBranch($schoolBranchId)
                     ->whereKey($teacher->getKey())
                     ->lockForUpdate()
                     ->first();
@@ -258,18 +246,7 @@ class TeacherAvatarService
                     );
                 }
 
-                if ((string) $lockedTeacher->school_branch_id !== (string) $schoolBranchId) {
-                    throw new AppException(
-                        "Teacher branch mismatch during avatar removal transaction for branch {$schoolBranchId}.",
-                        422,
-                        "Invalid School Branch",
-                        "The teacher does not belong to this school branch.",
-                        null
-                    );
-                }
-
                 $currentPicture = TeacherAvatar::query()
-                    ->where('school_branch_id', $schoolBranchId)
                     ->where('teacher_id', $lockedTeacher->id)
                     ->where('is_current', true)
                     ->lockForUpdate()

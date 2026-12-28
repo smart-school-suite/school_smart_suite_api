@@ -14,7 +14,7 @@ class ExamSlotCourseTeachersTest extends TestCase
 
     private function teacher(string $id, string $first, string $last, string $branch = 'b'): void
     {
-        DB::table('teachers')->insert(['id' => $id, 'name' => "$first $last", 'first_name' => $first, 'last_name' => $last, 'password' => 'x', 'email' => "$id@example.test", 'username' => $id, 'gender_id' => 'g', 'school_branch_id' => $branch]);
+        $this->seedTeacher(['id' => $id, 'name' => "$first $last", 'first_name' => $first, 'last_name' => $last, 'password' => 'x', 'email' => "$id@example.test", 'username' => $id, 'gender_id' => 'g', 'school_branch_id' => $branch]);
     }
 
     private function teaches(string $teacherId, string $courseId, string $branch = 'b'): void

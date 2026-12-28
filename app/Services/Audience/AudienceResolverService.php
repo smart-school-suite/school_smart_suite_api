@@ -47,7 +47,7 @@ class AudienceResolverService
         return Schoolbranches::where("id", $currentSchool->id)
             ->with([
                 'student:id,school_branch_id',
-                'teacher:id,school_branch_id',
+                'teacher:id',
                 'schooladmin:id,school_branch_id',
             ])
             ->firstOrFail();
@@ -67,7 +67,7 @@ class AudienceResolverService
 
     public function teacherQuery(object $currentSchool, AudienceCriteriaService $criteria): Builder
     {
-        $query = $this->baseQuery(Teacher::class, $currentSchool);
+        $query = Teacher::inBranch($currentSchool->id);
 
         if ($criteria->isEmpty()) {
             return $this->none($query);
@@ -75,14 +75,14 @@ class AudienceResolverService
 
         $table = $query->getModel()->getTable();
 
-        return $query->where(function (Builder $q) use ($criteria, $table) {
+        return $query->where(function (Builder $q) use ($criteria, $table, $currentSchool) {
             if (!empty($criteria->individualIds)) {
                 $q->orWhereIn("{$table}.id", $criteria->individualIds);
             }
 
-
             if ($criteria->hasSpecialtyScope()) {
-                $q->orWhereHas('specialty', function ($sq) use ($criteria) {
+                $q->orWhereHas('specialties', function ($sq) use ($criteria, $currentSchool) {
+                    $sq->where('teacher_specialty_preferences.school_branch_id', $currentSchool->id);
                     $this->constrainSpecialty($sq, $criteria);
                 });
             }

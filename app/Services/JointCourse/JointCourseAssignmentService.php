@@ -38,9 +38,10 @@ class JointCourseAssignmentService
         // A course has one teacher for now; if older data holds more, the first assigned counts.
         $currentTeacherId = $course->teacherCoursePreference->first()?->teacher_id;
 
-        $teachers = Teacher::where('school_branch_id', $currentSchool->id)
-            ->with(['specialties.department', 'qualifications', 'currentAvatar'])
-            ->withCount('teacherCoursePreference as course_count')
+        $teachers = Teacher::inBranch($currentSchool->id)
+            ->with(['specialties.department', 'currentAvatar'])
+            ->withBranchData($currentSchool->id, ['specialties', 'qualifications'])
+            ->withCount(['teacherCoursePreference as course_count' => fn($query) => $query->where('school_branch_id', $currentSchool->id)])
             ->orderBy('name')
             ->get()
             ->map(fn(Teacher $teacher) => $this->presentTeacher($teacher, $specialtyIds, $departmentIds, $currentTeacherId));

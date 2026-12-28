@@ -42,7 +42,7 @@ class SchoolSemesterJointCoursesTest extends TestCase
             ['id' => 'c-eng', 'course_code' => 'ENG201', 'course_title' => 'English', 'credit' => 2, 'semester_id' => 'sem-1', 'school_branch_id' => 'branch-1', 'status' => 'active'],
             ['id' => 'c-law', 'course_code' => 'LAW201', 'course_title' => 'Business Law', 'credit' => 2, 'semester_id' => 'sem-1', 'school_branch_id' => 'branch-1', 'status' => 'active'],
         ]);
-        DB::table('teachers')->insert(['id' => 'tea-1', 'name' => 'Mr. Tabi', 'first_name' => 'Tabi', 'last_name' => 'T', 'password' => 'x', 'username' => 'tabi', 'email' => 'tabi@example.test', 'gender_id' => 'g', 'school_branch_id' => 'branch-1']);
+        $this->seedTeacher(['id' => 'tea-1', 'name' => 'Mr. Tabi', 'first_name' => 'Tabi', 'last_name' => 'T', 'password' => 'x', 'username' => 'tabi', 'email' => 'tabi@example.test', 'gender_id' => 'g', 'school_branch_id' => 'branch-1']);
         DB::table('halls')->insert(['id' => 'hall-1', 'name' => 'Amphi 300', 'capacity' => 300, 'status' => 'available', 'school_branch_id' => 'branch-1']);
 
         // Mathematics II: SWE + ACC, has a time. English: SWE + NET, no time yet.

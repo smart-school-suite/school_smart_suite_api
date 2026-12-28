@@ -108,7 +108,7 @@ class ActivationCodePurchaseTest extends TestCase
     {
         $this->purchase();
         $teacherCode = DB::table('activation_codes')->where('activation_code_type_id', 'type-t')->value('code');
-        DB::table('teachers')->insert([
+        $this->seedTeacher([
             'id' => 't-1', 'name' => 'Ada Lovelace', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@x.com',
             'password' => 'x', 'username' => 'alovelace', 'school_branch_id' => 'branch-1', 'gender_id' => 'g',
         ]);
@@ -119,7 +119,7 @@ class ActivationCodePurchaseTest extends TestCase
 
     private function teacher(string $id): void
     {
-        DB::table('teachers')->insert([
+        $this->seedTeacher([
             'id' => $id, 'name' => "Teacher {$id}", 'first_name' => 'T', 'last_name' => $id, 'email' => "{$id}@x.com",
             'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'gender_id' => 'g',
         ]);

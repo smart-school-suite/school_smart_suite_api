@@ -6,9 +6,14 @@
 // return (int) $user->id === (int) $id;
 //});
 
+use App\Models\Teacher;
 use Illuminate\Support\Facades\Broadcast;
 
 Broadcast::channel('election.results.{schoolBranchId}.{electionId}', function ($user, $schoolBranchId, $electionId) {
+    if ($user instanceof Teacher) {
+        return $user->memberships()->current()->where('school_branch_id', $schoolBranchId)->where('status', 'active')->exists();
+    }
+
     return (string) $user->school_branch_id === (string) $schoolBranchId;
 }, ['guards' => ['student', 'teacher', 'schooladmin']]);
 

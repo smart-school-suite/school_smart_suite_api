@@ -49,6 +49,7 @@ class SlotRecommendationService
                     $this->commitments->jointCourseSlots($branchId, sharedWithSemesterId: $semester?->id, day: $day, teacherIds: $teacherIds, hallIds: array_filter([$hall?->id]))
                         ->reject(fn(array $slot) => $semester && $slot['shared_with_semester'])
                 )
+                ->concat($this->commitments->teacherLessonsElsewhere($branchId, $teacherIds, $this->semesterIds($branchId, $semester), $day))
             : collect();
         $classBusy = $semester
             ? $this->commitments->jointCourseSlots($branchId, sharedWithSemesterId: $semester->id, day: $day, onlySharedWithSemester: true)
@@ -207,6 +208,17 @@ class SlotRecommendationService
             ->values();
     }
 
+    /**
+     * The semesters whose dates decide which lessons in other branches count:
+     * the chosen one or, without one, every semester still running here.
+     */
+    private function semesterIds(string $branchId, ?SchoolSemester $semester): array
+    {
+        return $semester
+            ? [$semester->id]
+            : SchoolSemester::where('school_branch_id', $branchId)->stillRunning()->pluck('id')->all();
+    }
+
     /** Teachers of the semester's courses for its specialty. */
     private function classTeachers(string $branchId, ?SchoolSemester $semester): Collection
     {
@@ -231,7 +243,7 @@ class SlotRecommendationService
     private function teachers(string $branchId, ?string $teacherId, ?Courses $course): Collection
     {
         if ($teacherId) {
-            $teacher = Teacher::where('school_branch_id', $branchId)->find($teacherId);
+            $teacher = Teacher::inBranch($branchId)->find($teacherId);
 
             if (!$teacher) {
                 $this->notFound('Teacher', "We couldn't find this teacher in your school.");

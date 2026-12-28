@@ -27,7 +27,7 @@ class TeacherSubscriptionTest extends TestCase
         parent::setUp();
 
         DB::table('school_branches')->insert(['id' => 'branch-1', 'school_id' => 'school-1', 'name' => 'Main', 'abbreviation' => 'MN']);
-        DB::table('teachers')->insert([
+        $this->seedTeacher([
             'id' => 'teacher-1', 'name' => 'Jane Teacher', 'first_name' => 'Jane', 'last_name' => 'Teacher',
             'email' => 'jane@school.test', 'password' => Hash::make(self::PASSWORD), 'username' => 'jane',
             'school_branch_id' => 'branch-1', 'gender_id' => 'g',

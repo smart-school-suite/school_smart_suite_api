@@ -177,6 +177,10 @@ SSS uses **one shared database with row-level tenant isolation**:
 - Controllers pass `currentSchool` to services, and **every service query is scoped with
   `where('school_branch_id', $currentSchool->id)`**. This scoping is what enforces isolation:
   there is no global query scope, so each new query must apply it explicitly.
+- **Teachers can work in several branches**, also of different schools. `teachers` holds who they
+  are (one account, no branch); `teacher_school_branches` holds where they work, with their status
+  and history there. Load a branch's teachers with `Teacher::inBranch($currentSchool->id)`, never
+  with a `school_branch_id` on `teachers`. See [`docs/teachers.md`](docs/teachers.md).
 - Creating a school administrator is also checked against the branch's subscription limit by
   `LimitSchoolAdmin`, which identifies the branch from the `API-KEY` header. Similar middleware
   for students, teachers and parents exists in `app/Http/Middleware` but isn't applied to any
@@ -361,6 +365,7 @@ php artisan app-admin:create "Full Name" admin@example.com "+237600000000"
 | `Accept` | `application/json` | Required. Structured errors are only rendered for requests that expect JSON |
 | `Authorization` | `Bearer {token}` | Every route except sign-in, OTP and password-reset routes |
 | `Content-Type` | `application/json` or `multipart/form-data` (uploads, imports) | |
+| `X-School-Branch` | Id of the branch a teacher is working in | Optional, on teacher requests. Without it the API uses their default branch |
 | `API-KEY` | The school branch's API key | Only on `POST /api/v1/auth/school-admin/register`, to check the plan limit |
 
 Identifiers are UUID strings. Dates are `YYYY-MM-DD`; date-times are ISO 8601. Bulk endpoints take

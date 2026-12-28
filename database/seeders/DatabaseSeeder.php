@@ -50,5 +50,7 @@ class DatabaseSeeder extends Seeder
         // Semester timetable constraints and blockers (reference data the
         // constraint endpoints list); updateOrCreate by key, safe to repeat.
         $this->call(TimetableConstraintSeeder::class);
+        // Reports teachers without a school branch; the migration already moved them.
+        $this->call(TeacherSchoolBranchSeeder::class);
     }
 }

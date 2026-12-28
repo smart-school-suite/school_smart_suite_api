@@ -71,7 +71,7 @@ class StudentExamTimetableTest extends TestCase
             ['id' => 'sh-1', 'exam_slot_id' => 'now-1', 'hall_id' => 'hall-a', 'specialty_id' => 'swe', 'candidate_count' => 40, 'school_branch_id' => 'branch-1'],
             ['id' => 'sh-2', 'exam_slot_id' => 'now-1', 'hall_id' => 'hall-b', 'specialty_id' => 'acc', 'candidate_count' => 30, 'school_branch_id' => 'branch-1'],
         ]);
-        DB::table('teachers')->insert(['id' => 'tea-1', 'name' => 'Dr. Ada Lovelace', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'password' => 'x', 'username' => 'ada', 'email' => 'ada@example.test', 'gender_id' => 'female', 'school_branch_id' => 'branch-1']);
+        $this->seedTeacher(['id' => 'tea-1', 'name' => 'Dr. Ada Lovelace', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'password' => 'x', 'username' => 'ada', 'email' => 'ada@example.test', 'gender_id' => 'female', 'school_branch_id' => 'branch-1']);
         DB::table('exam_invigilators')->insert(['id' => 'inv-1', 'exam_id' => 'exam-now', 'actorable_id' => 'tea-1', 'actorable_type' => \App\Models\Teacher::class, 'school_branch_id' => 'branch-1']);
         DB::table('exam_session_invigs')->insert(['id' => 'si-1', 'exam_slot_id' => 'now-1', 'exam_session_hall_id' => 'sh-1', 'invigilator_id' => 'inv-1', 'school_branch_id' => 'branch-1']);
 

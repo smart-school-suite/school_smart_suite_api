@@ -42,7 +42,7 @@ class TeacherAuthFlowTest extends TestCase
 
     private function insertTeacher(string $id, string $email, array $overrides = []): void
     {
-        DB::table('teachers')->insert(array_merge([
+        $this->seedTeacher(array_merge([
             'id' => $id,
             'name' => 'Jane Teacher',
             'first_name' => 'Jane',
@@ -160,7 +160,7 @@ class TeacherAuthFlowTest extends TestCase
     public function test_a_deactivated_teacher_cannot_log_in_or_keep_using_a_token(): void
     {
         $token = $this->signIn();
-        DB::table('teachers')->where('id', 'teacher-1')->update(['status' => 'inactive']);
+        DB::table('teacher_school_branches')->where('teacher_id', 'teacher-1')->update(['status' => 'inactive']);
 
         $this->getJson('/api/v1/auth/teacher/me', ['Authorization' => "Bearer $token"])
             ->assertStatus(403);

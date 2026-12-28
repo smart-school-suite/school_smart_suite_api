@@ -4,15 +4,26 @@ namespace App\Services\Auth\Teacher\Concerns;
 
 use App\Exceptions\AuthException;
 use App\Models\Teacher;
+use App\Support\Teacher\TeacherBranchContext;
 use App\Support\Teacher\TeacherSubscription;
 
 trait EnsuresTeacherCanAuthenticate
 {
     /**
-     * Reject teachers whose account is deactivated.
+     * Reject teachers who work nowhere, or are deactivated everywhere they
+     * work. Being active in one branch is enough to sign in.
      */
     protected function ensureTeacherCanAuthenticate(Teacher $teacher): void
     {
+        if (!TeacherBranchContext::enter($teacher)) {
+            throw new AuthException(
+                TeacherBranchContext::NOT_A_MEMBER,
+                403,
+                "No School Assigned",
+                "Your account is not assigned to any school branch. Please contact your school administration."
+            );
+        }
+
         if ($teacher->status === 'inactive') {
             throw new AuthException(
                 "ACCOUNT_DEACTIVATED",
@@ -25,7 +36,8 @@ trait EnsuresTeacherCanAuthenticate
 
     /**
      * Reject teachers without an active account activation, before a sign-in
-     * code is sent or a session is opened.
+     * code is sent or a session is opened. The teacher is in their default
+     * branch here (see above), which is an activated one if there is any.
      */
     protected function ensureTeacherIsActivated(Teacher $teacher): void
     {

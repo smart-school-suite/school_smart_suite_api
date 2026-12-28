@@ -115,6 +115,7 @@ class ResitTimetableTest extends TestCase
 
     private function resitInvigilators(string $resitExamId, array $teacherIds): array
     {
+        $this->ensureTeachers($teacherIds);
         $ids = [];
         foreach ($teacherIds as $teacherId) {
             $invigilator = ResitInvigilator::create(['school_branch_id' => 'branch-1', 'resit_exam_id' => $resitExamId, 'actorable_id' => $teacherId, 'actorable_type' => Teacher::class]);
@@ -172,6 +173,7 @@ class ResitTimetableTest extends TestCase
         foreach ($students as $student) {
             DB::table('exam_candidates')->insert(['id' => (string) Str::uuid(), 'school_branch_id' => 'branch-1', 'exam_id' => 'exam-2', 'student_id' => $student]);
         }
+        $this->ensureTeachers([$teacher]);
         $invigilator = ExamInvigilator::create(['school_branch_id' => 'branch-1', 'exam_id' => 'exam-2', 'actorable_id' => $teacher, 'actorable_type' => Teacher::class]);
 
         $version = ExamTimetableVersion::createNext('branch-1', 'exam-2', ExamTimetableVersion::STATUS_OPTIMAL);

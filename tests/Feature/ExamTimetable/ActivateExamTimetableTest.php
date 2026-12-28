@@ -66,6 +66,7 @@ class ActivateExamTimetableTest extends TestCase
     /** Teachers become invigilators of the exam; returns invigilator id => teacher id. */
     private function invigilators(string $examId, array $teacherIds): array
     {
+        $this->ensureTeachers($teacherIds);
         $ids = [];
         foreach ($teacherIds as $teacherId) {
             $invigilator = ExamInvigilator::create([
