@@ -15,8 +15,12 @@ Route::middleware([CheckSchoolAdminAccountStatus::class])->group(function () {
     Route::get('/assignable', [TeacherBranchController::class, 'assignable'])
         ->name('teachers.branches.assignable');
 
+    // Both find people by their email and phone number; don't let numbers be guessed.
+    Route::post('/lookup', [TeacherBranchController::class, 'lookup'])
+        ->middleware('throttle:20,1,teacher-lookup')
+        ->name('teachers.branches.lookup');
+
     Route::post('/assign-existing', [TeacherBranchController::class, 'assignExisting'])
-        // Finding someone takes their email and phone number; don't let numbers be guessed.
         ->middleware('throttle:20,1')
         ->name('teachers.branches.assign');
 

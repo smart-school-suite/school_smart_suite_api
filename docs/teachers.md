@@ -28,6 +28,7 @@ It also runs on every deploy, where it logs whether every teacher has a branch.
 | Request (school admins) | Does |
 | --- | --- |
 | `GET /api/v1/teacher/assignable?search=` | Teachers of the school's other branches who aren't here yet |
+| `POST /api/v1/teacher/lookup` | Says whether an `email` (with `phone`, `name`) is `new`, `existing`, `unconfirmed` or already `in_branch`, before anyone fills in the form |
 | `POST /api/v1/teacher/assign-existing` | Adds one, by `teacher_id` (same school) or `email` + `phone` (anyone), with `allowed_level_ids` |
 | `GET /api/v1/teacher/{id}/branches` | Their branches within this school, now and before, and where they can move |
 | `POST /api/v1/teacher/{id}/transfer` | Moves them to another branch of the same school (`school_branch_id`) |

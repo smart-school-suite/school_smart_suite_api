@@ -157,6 +157,7 @@ class TeacherBranchesTest extends TestCase
         $list = $this->as('annex')->getJson('/api/v1/teacher/assignable')->assertOk()->json('data');
         $this->assertSame([$teacher->id], array_column($list, 'id'), 'Only the school\'s own teachers are offered.');
         $this->assertSame([['id' => 'main', 'name' => 'Main']], $list[0]['branches']);
+        $this->assertSame([self::LEVEL], array_column($list[0]['levels'], 'id'));
         $this->getJson('/api/v1/teacher/assignable?search=nobody')->assertOk()->assertJsonCount(0, 'data');
 
         // Without qualifications, those the school already recorded are used.
@@ -170,6 +171,35 @@ class TeacherBranchesTest extends TestCase
         $this->assertSame('UB', DB::table('teacher_qualifications')->where('school_branch_id', 'annex')->value('institution'));
         $this->getJson('/api/v1/teacher/assignable')->assertJsonCount(0, 'data');
         $this->assertSame([$teacher->id], collect($this->getJson('/api/v1/teacher/teachers')->assertOk()->json('data'))->pluck('id')->all());
+    }
+
+    public function test_the_form_learns_early_that_a_teacher_already_has_an_account(): void
+    {
+        $teacher = $this->register('main');
+        $this->register('annex', ['email' => 'bob@example.test', 'name' => 'Bob Noah', 'phone' => '655555555']);
+        $lookup = fn(array $data) => $this->postJson('/api/v1/teacher/lookup', $data)->assertOk()->json('data');
+        $ada = ['email' => 'Ada@example.test', 'phone' => '677123456', 'name' => 'Ada L.'];
+
+        $this->as('annex');
+        $this->assertSame(['status' => 'new', 'teacher' => null, 'name_taken' => false], $lookup(['email' => 'new@example.test', 'name' => 'New Person']));
+        $this->assertTrue($lookup(['email' => 'new@example.test', 'name' => 'Bob Noah'])['name_taken']);
+        $this->assertSame('in_branch', $lookup(['email' => 'bob@example.test'])['status']);
+        $this->assertSame(['status' => 'unconfirmed', 'teacher' => null], $lookup(['email' => 'ada@example.test', 'phone' => '600000000', 'name' => 'X Y']));
+
+        $found = $lookup($ada);
+        $this->assertSame(['existing', true, $teacher->id], [$found['status'], $found['same_school'], $found['teacher']['id']]);
+        $this->assertSame([['id' => 'main', 'name' => 'Main']], $found['teacher']['branches']);
+        $this->assertSame([self::LEVEL], array_column($found['teacher']['levels'], 'id'));
+        $this->assertSame('CS', $found['teacher']['qualifications'][0]['field_of_study']);
+
+        // Another institution learns only who they are, and only with the phone number.
+        $this->as('other');
+        $this->assertSame('unconfirmed', $lookup(['email' => 'ada@example.test', 'name' => 'Ada Lovelace'])['status']);
+        $found = $lookup($ada);
+        $this->assertFalse($found['same_school']);
+        $this->assertSame(['name', 'first_name', 'last_name', 'email', 'phone'], array_keys($found['teacher']));
+        $this->postJson('/api/v1/teacher/lookup', ['email' => 'nope'])->assertStatus(422);
+        $this->assertSame(2, DB::table('teacher_school_branches')->count(), 'Looking someone up changes nothing.');
     }
 
     public function test_another_institution_adds_a_teacher_only_by_email_and_phone(): void
