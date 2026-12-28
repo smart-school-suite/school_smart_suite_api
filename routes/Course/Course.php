@@ -2,6 +2,7 @@
 
 
 use App\Http\Controllers\Course\CourseController;
+use App\Http\Controllers\Teacher\TeacherAppController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/courses', [CourseController::class, 'createCourse'])
@@ -53,6 +54,7 @@ Route::post('/bulk-deactivate', [CourseController::class, 'bulkDeactivateCourse'
 
 Route::get('/student/{studentId}', [CourseController::class, "getAllCoursesByStudentId"])->name("get.courses.by.studentId");
 Route::get('/semester/{semesterId}/student/{studentId}', [CourseController::class, "getCoursesByStudentIdSemesterId"])->name("get.courses.by.semester.student");
+Route::get('/teacher/courses', [TeacherAppController::class, 'courses'])->name('course.teacher.courses');
 Route::get('/specialty/{specialtyId}/semester/{semesterId}', [CourseController::class, 'getCoursesBySpecialtySemester'])
     ->name('courses.by-specialty-semester');
 Route::post("/import", [CourseController::class, "importCourses"])->name("import.courses");

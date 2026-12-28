@@ -271,12 +271,7 @@ class AnnouncementService
     {
         $student = $this->studentOf($currentSchool, $student);
 
-        return $this->studentRecipients($currentSchool, $student)
-            ->when($labelId, fn ($q) => $q->whereHas('announcement', fn ($a) => $a->where('label_id', $labelId)))
-            ->with(['announcement.announcementCategory', 'announcement.announcementLabel'])
-            ->get()
-            ->sortByDesc(fn ($row) => $row->announcement?->published_at ?? $row->announcement?->created_at)
-            ->values();
+        return $this->receivedBy($currentSchool, $student, $labelId);
     }
 
     public function getStudentAnnouncementLabelId(object $currentSchool, object $student, string $labelId)
@@ -289,22 +284,49 @@ class AnnouncementService
     {
         $student = $this->studentOf($currentSchool, $student);
 
-        $recipient = $this->studentRecipients($currentSchool, $student)
+        return $this->markSeenBy($currentSchool, $student, $announcementId);
+    }
+
+    /** The announcements a teacher received, as getAllStudentAnnouncements gives a student's. */
+    public function getAllTeacherAnnouncements(object $currentSchool, Teacher $teacher)
+    {
+        return $this->receivedBy($currentSchool, $teacher);
+    }
+
+    /** Marks one announcement the teacher received as seen (once: the first time stays). */
+    public function markTeacherAnnouncementSeen(object $currentSchool, Teacher $teacher, string $announcementId)
+    {
+        return $this->markSeenBy($currentSchool, $teacher, $announcementId);
+    }
+
+    private function receivedBy(object $currentSchool, Student|Teacher $recipient, ?string $labelId = null)
+    {
+        return $this->recipientRecords($currentSchool, $recipient)
+            ->when($labelId, fn ($q) => $q->whereHas('announcement', fn ($a) => $a->where('label_id', $labelId)))
+            ->with(['announcement.announcementCategory', 'announcement.announcementLabel'])
+            ->get()
+            ->sortByDesc(fn ($row) => $row->announcement?->published_at ?? $row->announcement?->created_at)
+            ->values();
+    }
+
+    private function markSeenBy(object $currentSchool, Student|Teacher $recipient, string $announcementId): array
+    {
+        $record = $this->recipientRecords($currentSchool, $recipient)
             ->where('announcement_id', $announcementId)
             ->first();
-        if (!$recipient) {
+        if (!$record) {
             throw new AppException(
-                "Announcement '{$announcementId}' not found for this student.",
+                "Announcement '{$announcementId}' not found for this recipient.",
                 404,
                 "Announcement Not Found",
                 "This announcement could not be found. It may have expired or been removed."
             );
         }
-        if ($recipient->seen_at === null) {
-            $recipient->update(['seen_at' => now()]);
+        if ($record->seen_at === null) {
+            $record->update(['seen_at' => now()]);
         }
 
-        return $recipient->only(['id', 'announcement_id', 'seen_at']);
+        return $record->only(['id', 'announcement_id', 'seen_at']);
     }
 
     private function studentOf(object $currentSchool, object $student): Student
@@ -323,12 +345,12 @@ class AnnouncementService
         return $found;
     }
 
-    /** The student's recipient records for announcements that are live now. */
-    private function studentRecipients(object $currentSchool, Student $student)
+    /** The person's recipient records for announcements that are live now. */
+    private function recipientRecords(object $currentSchool, Student|Teacher $recipient)
     {
         return AnnouncementRecipient::where('school_branch_id', $currentSchool->id)
-            ->where('recipient_type', $student->getMorphClass())
-            ->where('recipient_id', $student->id)
+            ->where('recipient_type', $recipient->getMorphClass())
+            ->where('recipient_id', $recipient->id)
             ->whereHas('announcement', function ($q) use ($currentSchool) {
                 $q->where('school_branch_id', $currentSchool->id)
                     ->where('status', 'active')
