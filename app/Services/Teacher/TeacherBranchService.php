@@ -43,25 +43,54 @@ class TeacherBranchService
             ->when($search, fn($query) => $query->where(fn($q) => $q
                 ->where('name', 'like', "%{$search}%")
                 ->orWhere('email', 'like', "%{$search}%")))
-            ->with([
-                'currentAvatar',
-                'memberships' => fn($query) => $query->current()->whereIn('school_branch_id', $siblings->keys()),
-            ])
+            ->with($this->summaryRelations($siblings))
             ->orderBy('name')
             ->limit(50)
             ->get()
-            ->map(fn(Teacher $teacher) => [
-                'id' => $teacher->id,
-                'name' => $teacher->name,
-                'first_name' => $teacher->first_name,
-                'last_name' => $teacher->last_name,
-                'email' => $teacher->email,
-                'phone' => $teacher->phone,
-                'profile_picture' => $teacher->currentAvatar?->object_key,
-                'branches' => $teacher->memberships
-                    ->map(fn(TeacherSchoolBranch $membership) => ['id' => $membership->school_branch_id, 'name' => $siblings[$membership->school_branch_id]])
-                    ->values(),
-            ]);
+            ->map(fn(Teacher $teacher) => $this->summary($teacher, $siblings));
+    }
+
+    /**
+     * Whether these details belong to someone who already has an account, so an
+     * admin knows before filling in the rest of the form:
+     *
+     * - in_branch: they already work in this branch
+     * - existing: confirmed as the same person, and can be added
+     * - unconfirmed: the email is taken, but not certainly by this person
+     * - new: nobody has this email; `name_taken` when the branch already has
+     *   a teacher with this name, which registration refuses
+     */
+    public function lookup(object $currentSchool, string $email, ?string $phone, ?string $name = null): array
+    {
+        $email = trim($email);
+        $here = Teacher::inBranch($currentSchool->id)->whereIn('email', array_unique([$email, mb_strtolower($email)]))->first();
+        if ($here) {
+            return ['status' => 'in_branch', 'teacher' => ['id' => $here->id, 'name' => $here->name]];
+        }
+
+        try {
+            $teacher = $this->findExisting($currentSchool, $email, $phone, $name);
+        } catch (AppException) {
+            return ['status' => 'unconfirmed', 'teacher' => null];
+        }
+        if (!$teacher) {
+            return [
+                'status' => 'new',
+                'teacher' => null,
+                'name_taken' => $name !== null && Teacher::inBranch($currentSchool->id)->where('name', trim($name))->exists(),
+            ];
+        }
+
+        $branches = $this->schoolBranches($currentSchool);
+        $sameSchool = $teacher->memberships->pluck('school_branch_id')->intersect($branches->keys())->isNotEmpty();
+        if ($sameSchool) {
+            $teacher->load($this->summaryRelations($branches));
+
+            return ['status' => 'existing', 'same_school' => true, 'teacher' => $this->summary($teacher, $branches)];
+        }
+
+        // Someone of another institution: only who they are, never where they work.
+        return ['status' => 'existing', 'same_school' => false, 'teacher' => $teacher->only(['name', 'first_name', 'last_name', 'email', 'phone'])];
     }
 
     /**
@@ -358,6 +387,39 @@ class TeacherBranchService
                 ...$qualification->pivot->only(['field_of_study', 'year', 'institution']),
             ])
             ->all();
+    }
+
+    /** What summary() needs, limited to these branches (id => name). */
+    private function summaryRelations(Collection $branches): array
+    {
+        return [
+            'currentAvatar',
+            'memberships' => fn($query) => $query->current()->whereIn('school_branch_id', $branches->keys()),
+            'levels' => fn($query) => $query->wherePivotIn('school_branch_id', $branches->keys()->all()),
+            'qualifications' => fn($query) => $query->wherePivotIn('school_branch_id', $branches->keys()->all()),
+        ];
+    }
+
+    /** A teacher of the school as shown when choosing who to add. */
+    private function summary(Teacher $teacher, Collection $branches): array
+    {
+        return [
+            'id' => $teacher->id,
+            'name' => $teacher->name,
+            'first_name' => $teacher->first_name,
+            'last_name' => $teacher->last_name,
+            'email' => $teacher->email,
+            'phone' => $teacher->phone,
+            'profile_picture' => $teacher->currentAvatar?->object_key,
+            'branches' => $teacher->memberships
+                ->map(fn(TeacherSchoolBranch $membership) => ['id' => $membership->school_branch_id, 'name' => $branches[$membership->school_branch_id]])
+                ->values(),
+            // What the school's branches recorded, to start from in the new branch.
+            'levels' => $teacher->levels->unique('id')->sortBy('level')->map->only(['id', 'name'])->values(),
+            'qualifications' => $teacher->qualifications->unique('id')
+                ->map(fn($item) => ['id' => $item->id, 'name' => $item->name, 'abbreviation' => $item->abbreviation, 'field_of_study' => $item->pivot->field_of_study])
+                ->values(),
+        ];
     }
 
     private function teacherInBranch(object $currentSchool, string $teacherId): Teacher

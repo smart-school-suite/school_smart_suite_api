@@ -22,6 +22,19 @@ class TeacherBranchController extends Controller
         return ApiResponseService::success('Assignable Teachers Fetched Successfully', $teachers, null, 200);
     }
 
+    /** Whether the person being registered already has a teacher account. */
+    public function lookup(Request $request)
+    {
+        $data = $request->validate([
+            'email' => 'required|email|max:100',
+            'phone' => 'sometimes|nullable|string|max:20',
+            'name' => 'sometimes|nullable|string|max:50',
+        ]);
+        $result = $this->branches->lookup($request->attributes->get('currentSchool'), $data['email'], $data['phone'] ?? null, $data['name'] ?? null);
+
+        return ApiResponseService::success('Teacher Looked Up Successfully', $result, null, 200);
+    }
+
     public function assignExisting(AssignExistingTeacherRequest $request)
     {
         $teacher = $this->branches->addExisting($request->attributes->get('currentSchool'), $request->validated(), $request->user());
