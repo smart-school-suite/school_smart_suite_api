@@ -9,6 +9,10 @@ school or of different ones.
 | `teacher_school_branches` | Where they work: one row per teacher and branch, with `status`, `joined_at`, `left_at` and `history` |
 | `teacher_levels`, `teacher_qualifications`, `teacher_specialty_preferences`, `teacher_course_preferences` | What a branch records about them, by `teacher_id` and `school_branch_id` |
 
+`TeacherSchoolBranchSeeder` moved each teacher's branch, status and start date here. The migration
+runs it before dropping the old columns and stops, with nothing dropped, if a teacher was not copied.
+It also runs on every deploy, where it logs whether every teacher has a branch.
+
 ## Reading teachers
 
 - `Teacher::inBranch($branchId, 'active')` gives a branch's teachers. They carry `school_branch_id`

@@ -48,6 +48,41 @@ class TeacherBranchMigrationTest extends TestCase
         $this->migration()->up();
     }
 
+    public function test_nothing_is_dropped_when_a_teacher_cannot_be_moved(): void
+    {
+        $this->migration()->down();
+        foreach (['t1' => 'b1', 't2' => null] as $id => $branch) {
+            DB::table('teachers')->insert([
+                'id' => $id, 'school_branch_id' => $branch, 'name' => $id, 'first_name' => 'T', 'last_name' => $id,
+                'username' => $id, 'email' => "$id@example.test", 'password' => 'x', 'gender_id' => 'g',
+            ]);
+        }
+
+        try {
+            $this->migration()->up();
+            $this->fail('The migration should have stopped.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('t2', $e->getMessage());
+        }
+        $this->assertSame(['t1' => 'b1', 't2' => null], DB::table('teachers')->pluck('school_branch_id', 'id')->all());
+
+        // Once the teacher has a branch, running it again finishes the move.
+        DB::table('teachers')->where('id', 't2')->update(['school_branch_id' => 'b2']);
+        $this->migration()->up();
+        $this->assertSame(['t1' => 'b1', 't2' => 'b2'], DB::table('teacher_school_branches')->pluck('school_branch_id', 'teacher_id')->all());
+    }
+
+    public function test_the_seeder_can_run_on_every_deploy(): void
+    {
+        $this->ensureTeachers(['t1', 't2'], 'b1');
+        $before = DB::table('teacher_school_branches')->orderBy('id')->get()->all();
+
+        $this->seed(\Database\Seeders\TeacherSchoolBranchSeeder::class);
+        $this->seed(\Database\Seeders\TeacherSchoolBranchSeeder::class);
+
+        $this->assertEquals($before, DB::table('teacher_school_branches')->orderBy('id')->get()->all());
+    }
+
     public function test_a_teacher_has_one_membership_per_branch(): void
     {
         $this->ensureTeachers(['t1'], 'b1');

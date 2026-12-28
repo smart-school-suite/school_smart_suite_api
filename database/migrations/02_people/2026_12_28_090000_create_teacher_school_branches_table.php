@@ -1,10 +1,10 @@
 <?php
 
+use Database\Seeders\TeacherSchoolBranchSeeder;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 /**
  * Teachers can work in several school branches.
@@ -44,16 +44,8 @@ return new class extends Migration
         }
 
         if (Schema::hasColumn('teachers', 'school_branch_id')) {
-            $this->copyTeachers();
-
-            $missing = DB::table('teachers')
-                ->whereNotExists(fn($query) => $query->from('teacher_school_branches')
-                    ->whereColumn('teacher_school_branches.teacher_id', 'teachers.id')
-                    ->whereColumn('teacher_school_branches.school_branch_id', 'teachers.school_branch_id'))
-                ->count();
-            if ($missing > 0) {
-                throw new RuntimeException("{$missing} teacher(s) were not copied to teacher_school_branches; teachers was left unchanged.");
-            }
+            // Copies every teacher, and throws before anything is dropped if one is missing.
+            (new TeacherSchoolBranchSeeder())->run();
 
             if (collect(Schema::getForeignKeys('teachers'))->contains(fn(array $key) => $key['columns'] === ['school_branch_id'])) {
                 Schema::table('teachers', function (Blueprint $table) {
@@ -112,22 +104,5 @@ return new class extends Migration
         }
 
         Schema::dropIfExists('teacher_school_branches');
-    }
-
-    private function copyTeachers(): void
-    {
-        DB::table('teachers')
-            ->select(['id', 'school_branch_id', 'status', 'created_at', 'updated_at'])
-            ->chunkById(500, function ($teachers) {
-                DB::table('teacher_school_branches')->insertOrIgnore($teachers->map(fn($teacher) => [
-                    'id' => (string) Str::uuid(),
-                    'teacher_id' => $teacher->id,
-                    'school_branch_id' => $teacher->school_branch_id,
-                    'status' => $teacher->status,
-                    'joined_at' => $teacher->created_at,
-                    'created_at' => $teacher->created_at,
-                    'updated_at' => $teacher->updated_at,
-                ])->all());
-            });
     }
 };
