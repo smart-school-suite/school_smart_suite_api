@@ -2,6 +2,7 @@
 
 namespace App\Notifications\Announcement\Student;
 
+use App\Services\RichText\RichTextSanitizer;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -34,7 +35,7 @@ class StudentAnnouncementNotification extends Notification
             ->greeting("Hello {$notifiable->name},")
             ->line('You have received a new announcement that concerns you.')
             ->line($this->announcement->title)
-            ->line($this->announcement->content)
+            ->line($this->plainContent())
             ->action('View Announcement', url("/announcements/{$this->announcement->id}"))
             ->line('Please log in to your account for more details.');
     }
@@ -44,8 +45,15 @@ class StudentAnnouncementNotification extends Notification
         return [
             'type' => 'announcement',
             'title' => $this->announcement->title,
-            'body' => $this->announcement->content,
+            'body' => $this->plainContent(),
             'id' => $this->announcement->id
         ];
+    }
+
+    /** The content is rich text (HTML); notifications show its text. */
+    private function plainContent(): string
+    {
+        $text = RichTextSanitizer::plainText($this->announcement->content);
+        return mb_strlen($text) > 300 ? rtrim(mb_substr($text, 0, 299)) . '…' : $text;
     }
 }
