@@ -123,4 +123,26 @@ class StudentSchoolEventsTest extends TestCase
         $this->getJson('/api/v1/school-event/student/events/ev-not-invited')->assertNotFound();
         $this->getJson('/api/v1/school-event/student/events/no-such-event')->assertNotFound();
     }
+
+    public function test_the_admin_details_count_who_was_invited_per_group(): void
+    {
+        DB::table('event_invitee')->insert([
+            ['id' => Str::uuid(), 'event_id' => 'ev-soon', 'actorable_id' => 'tea-1', 'actorable_type' => (new \App\Models\Teacher())->getMorphClass(), 'school_branch_id' => 'branch-1'],
+            ['id' => Str::uuid(), 'event_id' => 'ev-soon', 'actorable_id' => 'adm-1', 'actorable_type' => (new \App\Models\Schooladmin())->getMorphClass(), 'school_branch_id' => 'branch-1'],
+        ]);
+        DB::table('school_events')->where('id', 'ev-soon')->update(['audience' => json_encode(['school_wide' => true])]);
+
+        $event = $this->signIn('schooladmin', 'adm-1')
+            ->getJson('/api/v1/school-event/details/ev-soon')
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame(['admins' => 1, 'teachers' => 1, 'students' => 2], $event['invitee_breakdown']);
+        $this->assertSame(4, $event['invitee_count']);
+        $this->assertTrue($event['school_wide']);
+
+        $other = $this->getJson('/api/v1/school-event/details/ev-not-invited')->assertOk()->json('data');
+        $this->assertSame(['admins' => 0, 'teachers' => 0, 'students' => 0], $other['invitee_breakdown']);
+        $this->assertFalse($other['school_wide']);
+    }
 }
