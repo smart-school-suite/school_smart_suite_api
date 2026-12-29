@@ -25,7 +25,7 @@ class RegistrationFeePaymentReceived extends StudentNotification
         return "We received your registration fee payment of **{$this->amount}**{$for}{$ref}. Your registration is confirmed.";
     }
 
-    public function ids(): array { return ['registration_fee_id' => $this->registrationFeeId]; }
+    public function ids(): array { return ['registration_fee_id' => $this->registrationFeeId, 'transaction_reference' => $this->reference]; }
 
     public function route(): ?string { return '/setting/finances/RegistrationFee'; }
 }
