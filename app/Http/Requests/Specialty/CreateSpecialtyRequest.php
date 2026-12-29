@@ -31,6 +31,8 @@ class CreateSpecialtyRequest extends FormRequest
             'school_fee' => 'sometimes|nullable|decimal:0, 2',
             'level_id' => 'required|string|exists:levels,id',
             'description' => 'sometimes|nullable|string',
+            // A graduation class: its students graduate at the end of the year instead of being promoted.
+            'graduation_level' => 'sometimes|boolean',
         ];
     }
 }
