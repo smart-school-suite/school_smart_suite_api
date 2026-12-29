@@ -50,10 +50,12 @@ Built from the same array as the in-app row:
     "notification_id": "9b2f6c1e-…",          // = notifications.id = Ably "id"
     "type": "exam_results_available",
     "category": "exams",
-    "exam_id": "…"                             // only keys ending in _id, plus "route"
+    "exam_id": "…"                             // only keys ending in _id, plus "route" and "transaction_reference"
   },
   "android": { "priority": "high", "ttl": "86400s",
-               "notification": { "channel_id": "sss-general", "tag": "<notification_id>" } },
+               "notification": { "channel_id": "sss-general", "tag": "<notification_id>",
+                                 "sound": "default", "notification_priority": "PRIORITY_HIGH",
+                                 "default_vibrate_timings": true, "visibility": "PRIVATE" } },
   "apns": { "headers": { "apns-priority": "10", "apns-collapse-id": "<notification_id>" },
             "payload": { "aps": { "sound": "default" } } }
 }
@@ -210,6 +212,20 @@ The service account needs permission to send FCM messages: the *Firebase Cloud M
    - the seeders add the "Notification Settings" category and the `notification.push_enabled` branch setting, and `SyncSchoolBranchSettingSeeder` gives every branch the default, on.
 3. The new image's queue worker listens on `push,default`, and the scheduler runs `notifications:push-sweep` every 5 minutes and `notifications:send-due` every minute. A migration adds `notified_at` to the two result publication tables.
 
+## Checking push in production: `php artisan push:diagnose`
+
+Run it on the server (`docker compose exec <app container> php artisan push:diagnose`). It checks each step a push needs, in order, and says what to fix:
+
+1. `FCM_ENABLED` is true. While it is false nothing is ever queued, and phones only get notifications while the app is open, over Ably.
+2. `FIREBASE_CREDENTIALS` parses as a service account. Only its project and e-mail domain are printed, never the key.
+3. `FCM_PROJECT_ID` matches the account, and the account is from the apps' project, `smartschoolsuite-60e0b`.
+4. FCM accepts the credentials. This is a validate-only request to a made-up token, so nothing is sent.
+5. Jobs on the `push` queue are being taken by a worker, and no push job has failed for good.
+6. How many student devices are registered.
+7. What FCM answered for the last 7 days of pushes, by status and error code.
+
+To look at one student, add `--student=<id, e-mail or matricule>`. It lists their devices (token shortened to its last 6 characters), app version, last use and recent deliveries. Add `--send` to push a test straight to FCM, bypassing the queue, and print FCM's answer for each device.
+
 ## Testing push on staging
 
 1. Install a development or ad hoc build of the student app that registers its token (connect the adapter shown above), and sign in on a real device. iOS simulators don't receive pushes.
@@ -223,6 +239,7 @@ The service account needs permission to send FCM messages: the *Firebase Cloud M
    | Code | Meaning |
    |---|---|
    | `CONFIGURATION` | `FIREBASE_CREDENTIALS` is missing, unreadable, or for another project |
+   | `SENDER_ID_MISMATCH` | The token is from another Firebase project than the credentials. For every device at once, the credentials are wrong; the device is kept, and dropped only after `max_device_failures` |
    | `THIRD_PARTY_AUTH_ERROR` | On iOS, the APNs key is missing in Firebase |
    | `PERMISSION_DENIED` / `AUTHENTICATION_ERROR` | The service account lacks the role, or the FCM API is disabled |
    | `UNREGISTERED` | The app was uninstalled or its token is stale; the device row was removed |

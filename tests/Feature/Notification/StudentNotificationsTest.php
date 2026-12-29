@@ -97,6 +97,8 @@ class StudentNotificationsTest extends TestCase
 
         $push = $this->push->sent[0]['message'];
         $this->assertSame('Tuition payment received', $push->title);
+        // The phone opens the receipt from the push too.
+        $this->assertSame($reference, $push->data['transaction_reference']);
         $this->assertStringNotContainsString('**', $push->body);
         $this->assertSame('fees', $push->data['category']);
         $this->assertArrayNotHasKey('body', $push->data, 'amounts stay out of the push data');

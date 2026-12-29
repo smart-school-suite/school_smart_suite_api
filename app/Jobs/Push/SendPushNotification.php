@@ -42,6 +42,9 @@ class SendPushNotification implements ShouldQueue
     /** Failures caused by our side (credentials, permissions), not by the device. */
     private const NOT_THE_DEVICE = ['CONFIGURATION', 'AUTHENTICATION_ERROR', 'THIRD_PARTY_AUTH_ERROR', 'PERMISSION_DENIED', 'UNAUTHENTICATED'];
 
+    /** Failures worth an error in the log: they stop every push, not one device's. */
+    private const OUR_CONFIGURATION = [...self::NOT_THE_DEVICE, 'SENDER_ID_MISMATCH'];
+
     public int $timeout = 60;
 
     public function __construct(
@@ -103,8 +106,8 @@ class SendPushNotification implements ShouldQueue
             if ($result->status === PushResult::RETRYABLE) {
                 $retry[] = $result->errorCode;
             }
-            if ($result->status === PushResult::FAILED && $result->errorCode === 'CONFIGURATION') {
-                Log::error('Push notifications are misconfigured: ' . $result->errorMessage);
+            if ($result->status === PushResult::FAILED && in_array($result->errorCode, self::OUR_CONFIGURATION, true)) {
+                Log::error('Push notifications are misconfigured (' . $result->errorCode . '): ' . $result->errorMessage . ' Run "php artisan push:diagnose".');
             }
         }
 
