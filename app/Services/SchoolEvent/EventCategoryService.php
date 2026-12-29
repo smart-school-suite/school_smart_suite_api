@@ -4,7 +4,9 @@ namespace App\Services\SchoolEvent;
 
 use App\Exceptions\AppException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use App\Models\SchoolEvent\SchoolEvent;
 use App\Models\SchoolEvent\SchoolEventCategory;
+use Illuminate\Support\Carbon;
 class EventCategoryService
 {
     public function createEventCategory($currentSchool, $data, $authAdmin)
@@ -211,6 +213,51 @@ class EventCategoryService
             );
         }
 
-        return $eventCategory;
+        return $eventCategory->toArray() + ['overview' => $this->overview($eventCategory)];
+    }
+
+    public const EVENT_STATES = ['draft', 'scheduled', 'active', 'expired'];
+
+    /**
+     * How the category is used: its events per state, what is on now and
+     * coming up, the next event and the latest ones.
+     */
+    private function overview(SchoolEventCategory $category): array
+    {
+        $now = Carbon::now();
+        $events = SchoolEvent::where('school_branch_id', $category->school_branch_id)
+            ->where('event_category_id', $category->id);
+
+        $counts = (clone $events)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $byState = collect(self::EVENT_STATES)->mapWithKeys(fn ($state) => [$state => (int) ($counts[$state] ?? 0)])->all();
+
+        // Published events (live or scheduled) that have not ended yet.
+        $published = (clone $events)->whereIn('status', ['scheduled', 'active']);
+        $next = (clone $published)->where('start_date', '>', $now)->orderBy('start_date')->first();
+
+        return [
+            'event_count' => array_sum($byState),
+            'by_state' => $byState,
+            'happening_now' => (clone $published)->where('start_date', '<=', $now)->where('end_date', '>=', $now)->count(),
+            'upcoming' => (clone $published)->where('start_date', '>', $now)->count(),
+            'next_event' => $next ? $this->eventSummary($next) : null,
+            'latest' => (clone $events)->orderByDesc('updated_at')->limit(5)->get()
+                ->map(fn (SchoolEvent $event) => $this->eventSummary($event))
+                ->all(),
+            'last_used_at' => (clone $events)->max('created_at'),
+        ];
+    }
+
+    private function eventSummary(SchoolEvent $event): array
+    {
+        return [
+            'id' => $event->id,
+            'title' => $event->title,
+            'status' => $event->status,
+            'location' => $event->location,
+            'start_date' => $event->start_date?->toIso8601String(),
+            'end_date' => $event->end_date?->toIso8601String(),
+            'updated_at' => $event->updated_at?->toIso8601String(),
+        ];
     }
 }
