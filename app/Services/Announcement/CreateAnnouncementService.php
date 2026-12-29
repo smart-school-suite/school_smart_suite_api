@@ -6,19 +6,20 @@ use App\Exceptions\AppException;
 use App\Jobs\NotificationJobs\SendAdminAnnouncementScheduleReminderNotiJob;
 use App\Jobs\NotificationJobs\SendAdminScheduledAnnouncementNotiJob;
 use App\Models\Announcement;
-use App\Models\Announcement\AnnouncementRecipient;
 use App\Models\AnnouncementTag;
 use App\Models\AnnouncementAuthor;
+use App\Services\Announcement\Concerns\HandlesAnnouncementAudience;
 use App\Services\Audience\AudienceResolverService;
 use App\Services\Audience\ResolvedAudienceService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 
 class CreateAnnouncementService
 {
+    use HandlesAnnouncementAudience;
+
     public function __construct(private AudienceResolverService $audienceResolver) {}
 
     public function createAnnouncement(object $currentSchool, array $authenticatedUser, array $data)
@@ -26,32 +27,8 @@ class CreateAnnouncementService
         $isDraft = ($data['status'] ?? null) === 'draft';
         $tags = $this->getTags($data);
 
-        $audience = null;
-        if (!$isDraft) {
-            $audience = $this->audienceResolver->resolve($currentSchool, $data);
-
-            if ($audience->hasMissing()) {
-                throw new AppException(
-                    "Some Recipients Not Found",
-                    404,
-                    "Some Recipients Not Found",
-                    "One or more selected recipients were not found for this school branch: "
-                        . collect($audience->missing())->map(fn($ids, $type) => count($ids) . " " . $type)->implode(', ')
-                        . ".",
-                    null
-                );
-            }
-
-            if ($audience->isEmpty()) {
-                throw new AppException(
-                    "No Recipients Found",
-                    400,
-                    "No Recipients Found",
-                    "No valid recipients were found for the selected audience configuration. Please check your selections.",
-                    null
-                );
-            }
-        }
+        // A draft has no recipients yet: they are worked out when it is published.
+        $audience = $isDraft ? null : $this->resolveRecipients($this->audienceResolver, $currentSchool, $data);
 
         return $this->createAnnouncementContent($currentSchool, $authenticatedUser, $data, $tags, $audience);
     }
@@ -82,7 +59,6 @@ class CreateAnnouncementService
     {
         return DB::transaction(function () use ($currentSchool, $authenticatedUser, $data, $tags, $audience) {
             $isDraft = ($data['status'] ?? null) === 'draft';
-            $isSchoolWide = filter_var($data['school_wide'] ?? false, FILTER_VALIDATE_BOOLEAN);
             $hasPublishedAt = !empty($data['published_at']);
             $intendedScheduled = ($data['status'] ?? null) === 'scheduled' || ($hasPublishedAt && Carbon::parse($data['published_at'])->isFuture());
 
@@ -134,25 +110,21 @@ class CreateAnnouncementService
             $expiresAt = $isDraft ? null : $publishedAt->copy()->addDays(7);
 
             $announcement = Announcement::create([
-                'title' => $data['title'],
-                'content' => $data['content'],
+                'title' => $data['title'] ?? null,
+                'content' => $data['content'] ?? null,
                 'status' => $status,
                 'published_at' => $publishedAt,
                 'expires_at' => $expiresAt,
                 'category_id' => $data['category_id'] ?? null,
                 'label_id' => $data['label_id'] ?? null,
                 'notification_sent_at' => null,
-                'audience' => json_encode($isSchoolWide ? ['school_wide' => true] : [
-                    'admin_audience' => $data['admin_audience'] ?? [],
-                    'student_audience' => $data['student_audience'] ?? [],
-                    'teacher_audience' => $data['teacher_audience'] ?? [],
-                ]),
+                'audience' => $this->audienceJson($data),
                 'tags' => json_encode($tags->toArray()),
                 'school_branch_id' => $currentSchool->id,
             ]);
 
             if ($audience && !$audience->isEmpty()) {
-                $this->seedAudienceTable($currentSchool, $announcement->id, $audience);
+                $this->storeRecipients($currentSchool, $announcement->id, $audience);
             }
 
             AnnouncementAuthor::create([
@@ -174,25 +146,4 @@ class CreateAnnouncementService
             return $announcement;
         });
     }
-
-    private function seedAudienceTable(object $currentSchool, string $announcementId, ResolvedAudienceService $audience): void
-    {
-        $now = Carbon::now();
-
-        $audience->recipients()->chunk(1000)->each(function ($chunk) use ($currentSchool, $announcementId, $now) {
-            AnnouncementRecipient::insert(
-                $chunk->map(fn($recipient) => [
-                    "id" => Str::uuid()->toString(),
-                    "announcement_id" => $announcementId,
-                    "school_branch_id" => $currentSchool->id,
-                    "recipient_id" => $recipient['id'],
-                    "recipient_type" => $recipient['type'],
-                    "seen_at" => null,
-                    "created_at" => $now,
-                    "updated_at" => $now,
-                ])->values()->all()
-            );
-        });
-    }
-
 }
