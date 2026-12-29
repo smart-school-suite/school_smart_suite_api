@@ -41,6 +41,8 @@ class PromotionRunService
             'level_name'         => $level?->name,
             'specialty'          => $specialty?->specialty_name,
             'department'         => $department?->department_name,
+            // A graduation class: its students graduate instead of moving up a level.
+            'graduation_class'   => (bool) $specialty?->graduation_level,
             'status'             => $r->status,
             'current_stage'      => $r->current_stage,
             'total_students'     => $r->total_students,
