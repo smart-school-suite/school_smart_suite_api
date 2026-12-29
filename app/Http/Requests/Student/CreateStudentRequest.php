@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Student;
 
+use App\Support\Student\DateOfBirth;
+
 use Illuminate\Foundation\Http\FormRequest;
 
 class CreateStudentRequest extends FormRequest
@@ -31,6 +33,12 @@ class CreateStudentRequest extends FormRequest
             'student_source_id' => 'sometimes|nullable|string|exists:student_sources,id',
             'matricule' => 'sometimes|nullable|string|max:50',
             'gender_id' => 'required|string|exists:genders,id',
+            'DOB' => DateOfBirth::rules(),
         ];
+    }
+
+    public function messages(): array
+    {
+        return DateOfBirth::messages();
     }
 }
