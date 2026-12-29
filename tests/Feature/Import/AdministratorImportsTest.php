@@ -68,8 +68,9 @@ class AdministratorImportsTest extends TestCase
         $teacher = Teacher::create([
             'name' => $name, 'first_name' => explode(' ', $name)[0], 'last_name' => explode(' ', $name)[1] ?? 'X',
             'email' => $email, 'username' => strtolower(str_replace(' ', '', $name)), 'password' => 'x',
-            'gender_id' => 'g-m', 'school_branch_id' => 'branch-1',
+            'gender_id' => 'g-m',
         ]);
+        $this->addTeacherToBranch($teacher->id, 'branch-1');
         $teacher->levels()->sync(collect($levels)->mapWithKeys(fn($id) => [$id => ['school_branch_id' => 'branch-1']])->all());
 
         return $teacher;

@@ -85,12 +85,12 @@ class AdminActivityWiringTest extends TestCase
 
     public function test_teachers_and_admins(): void
     {
-        DB::table('teachers')->insert(['id' => 't-1', 'name' => 'Tabi Grace', 'first_name' => 'Tabi', 'last_name' => 'Grace', 'email' => 't@example.com', 'password' => 'x', 'username' => 't', 'gender_id' => 'g', 'school_branch_id' => 'branch-1']);
+        $this->seedTeacher(['id' => 't-1', 'name' => 'Tabi Grace', 'first_name' => 'Tabi', 'last_name' => 'Grace', 'email' => 't@example.com', 'password' => 'x', 'username' => 't', 'gender_id' => 'g', 'school_branch_id' => 'branch-1']);
         app(TeacherService::class)->deactivateTeacher('t-1', $this->school, $this->actor);
         app(SchoolAdminService::class)->bulkActivateSchoolAdmin([], $this->school, $this->actor);
         app(SchoolAdminService::class)->bulkDeactivateSchoolAdmin([['school_admin_id' => 'super']], $this->school, $this->actor);
 
-        $this->assertSame('Fon Nathalie deactivated the teacher **Tabi Grace**. They can no longer sign in until they are activated again.', $this->bodyFor('teacher_deactivated'));
+        $this->assertSame('Fon Nathalie deactivated the teacher **Tabi Grace**. They can no longer use this branch in the teacher app until they are activated again.', $this->bodyFor('teacher_deactivated'));
         $this->assertSame(0, DB::table('notifications')->where('type', 'school_admin_activated')->count(), 'Nothing happened, nothing is sent.');
         $this->assertSame(['actor'], DB::table('notifications')->where('type', 'school_admin_deactivated')->pluck('notifiable_id')->all(), 'A deactivated admin can no longer sign in, so is not notified.');
     }

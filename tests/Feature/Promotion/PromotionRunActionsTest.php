@@ -154,4 +154,24 @@ class PromotionRunActionsTest extends TestCase
         $this->assertFalse($details['available_actions']['trigger']['allowed']);
         $this->getJson('/api/v1/promotion-run/run-other-branch')->assertNotFound();
     }
+
+    public function test_the_details_say_whether_the_run_is_for_a_graduation_class(): void
+    {
+        \Illuminate\Support\Facades\Schema::disableForeignKeyConstraints();
+        DB::table('specialties')->insert([
+            ['id' => 'sp-final', 'specialty_name' => 'Software Engineering', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'branch-1', 'department_id' => 'd', 'level_id' => 'l', 'graduation_level' => true],
+            ['id' => 'sp-mid', 'specialty_name' => 'Networking', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'branch-1', 'department_id' => 'd', 'level_id' => 'l', 'graduation_level' => false],
+        ]);
+        DB::table('school_academic_years')->insert([
+            ['id' => 'sy-pending', 'start_date' => '2025-09-01', 'end_date' => '2026-07-31', 'specialty_id' => 'sp-final', 'system_academic_year_id' => 'sys', 'school_branch_id' => 'branch-1'],
+            ['id' => 'sy-failed', 'start_date' => '2025-09-01', 'end_date' => '2026-07-31', 'specialty_id' => 'sp-mid', 'system_academic_year_id' => 'sys', 'school_branch_id' => 'branch-1'],
+        ]);
+        \Illuminate\Support\Facades\Schema::enableForeignKeyConstraints();
+
+        $this->assertTrue($this->getJson('/api/v1/promotion-run/run-pending')->assertOk()->json('data.graduation_class'));
+        $this->assertFalse($this->getJson('/api/v1/promotion-run/run-failed')->assertOk()->json('data.graduation_class'));
+        $runs = collect($this->getJson('/api/v1/promotion-run')->assertOk()->json('data'))->keyBy('id');
+        $this->assertTrue($runs['run-pending']['graduation_class']);
+        $this->assertFalse($runs['run-cancelled']['graduation_class'], 'A run whose year is gone is not a graduation class.');
+    }
 }

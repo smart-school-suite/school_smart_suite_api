@@ -17,7 +17,7 @@ class SemesterTeachersTest extends TestCase
 
     private function teacher(string $id, string $name): void
     {
-        DB::table('teachers')->insert([
+        $this->seedTeacher([
             'id' => $id, 'name' => $name, 'first_name' => $name, 'last_name' => 'T', 'password' => 'x',
             'username' => strtolower($name), 'email' => "{$id}@example.test", 'gender_id' => 'g', 'school_branch_id' => 'b',
         ]);

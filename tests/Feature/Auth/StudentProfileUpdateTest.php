@@ -125,4 +125,16 @@ class StudentProfileUpdateTest extends TestCase
     {
         $this->patchJson(self::URL, ['username' => 'someone'])->assertUnauthorized();
     }
+
+    public function test_a_student_cannot_change_their_date_of_birth(): void
+    {
+        DB::table('students')->where('id', 'stu-1')->update(['DOB' => '2008-05-14']);
+        $this->signIn('student', 'stu-1');
+
+        $this->patchJson(self::URL, ['DOB' => '2001-01-01'])->assertStatus(422)->assertJsonValidationErrors('DOB');
+        // Nor through the admin route: managing students needs a school admin.
+        $this->putJson('/api/v1/student/stu-1', ['DOB' => '2001-01-01'])->assertUnauthorized();
+
+        $this->assertSame('2008-05-14', substr((string) Student::find('stu-1')->DOB, 0, 10));
+    }
 }

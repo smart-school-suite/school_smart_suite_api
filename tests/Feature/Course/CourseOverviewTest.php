@@ -29,7 +29,7 @@ class CourseOverviewTest extends TestCase
             ['id' => 'idle', 'course_code' => 'SWE299', 'course_title' => 'Seminar', 'credit' => 1, 'status' => 'active', 'semester_id' => 'sem-1', 'school_branch_id' => 'branch-1'],
         ]);
         foreach ([['tea-1', 'Ada', 'Lovelace'], ['tea-2', 'Alan', 'Turing'], ['tea-3', 'Grace', 'Hopper']] as [$id, $first, $last]) {
-            DB::table('teachers')->insert(['id' => $id, 'name' => "$first $last", 'first_name' => $first, 'last_name' => $last, 'password' => 'x', 'username' => $id, 'email' => "$id@example.test", 'gender_id' => 'g', 'school_branch_id' => 'branch-1']);
+            $this->seedTeacher(['id' => $id, 'name' => "$first $last", 'first_name' => $first, 'last_name' => $last, 'password' => 'x', 'username' => $id, 'email' => "$id@example.test", 'gender_id' => 'g', 'school_branch_id' => 'branch-1']);
         }
         foreach (['tea-2', 'tea-1'] as $teacher) {
             DB::table('teacher_course_preferences')->insert(['id' => Str::uuid(), 'teacher_id' => $teacher, 'course_id' => 'algo', 'school_branch_id' => 'branch-1']);

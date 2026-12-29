@@ -116,6 +116,8 @@ class SpecialtyService
         $specialty->school_fee = $tuitionFee ?? 0;
         $specialty->description = $data["description"] ?? null;
         $specialty->level_id = $levelId;
+        // Only the level the admin chose: specialties created for the other levels are not graduation classes.
+        $specialty->graduation_level = $levelId === ($data["level_id"] ?? null) && filter_var($data["graduation_level"] ?? false, FILTER_VALIDATE_BOOLEAN);
         $specialty->status = "active";
         $specialty->save();
 
@@ -169,6 +171,10 @@ class SpecialtyService
             }
 
             $filteredData = array_filter($data);
+            // false is a real answer here ("not a graduation class"), so it is not filtered out.
+            if (array_key_exists('graduation_level', $data)) {
+                $filteredData['graduation_level'] = filter_var($data['graduation_level'], FILTER_VALIDATE_BOOLEAN);
+            }
             if (empty($filteredData)) {
                 throw new AppException(
                     "No valid data was provided for the update.",

@@ -47,6 +47,10 @@ Route::middleware(['auth:sanctum', IdentifyTenant::class])->group(function () {
         Route::get('/me', [GetAuthTeacherController::class, 'getAuthTeacher'])
             ->name('teacher.me');
 
+        // The branches the teacher works in; X-School-Branch chooses one of them.
+        Route::get('/branches', [GetAuthTeacherController::class, 'getBranches'])
+            ->name('teacher.branches');
+
         // The teacher's account activation, shown in the app's settings.
         Route::get('/subscription', [TeacherSubscriptionController::class, 'show'])
             ->name('teacher.subscription');

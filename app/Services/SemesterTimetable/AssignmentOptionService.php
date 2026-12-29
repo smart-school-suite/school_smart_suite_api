@@ -53,7 +53,8 @@ class AssignmentOptionService
             ->concat(
                 $this->commitments->jointCourseSlots($branchId, sharedWithSemesterId: $semester->id, day: $day, teacherIds: $teacherIds, hallIds: $hallIds)
                     ->reject(fn(array $slot) => $slot['shared_with_semester'])
-            );
+            )
+            ->concat($this->commitments->teacherLessonsElsewhere($branchId, $teacherIds, [$semester->id], $day));
         $classBusy = $this->commitments->jointCourseSlots($branchId, sharedWithSemesterId: $semester->id, day: $day, onlySharedWithSemester: true);
 
         // Lighter teachers and halls first, so the first option of a course spreads the load.
@@ -175,9 +176,9 @@ class AssignmentOptionService
         return TeacherCoursePreference::where('school_branch_id', $branchId)
             ->whereIn('course_id', $courseIds->diff($jointIds)->values())
             ->whereIn('teacher_id', $specialtyTeacherIds)
-            ->with(['course', 'teacher'])
+            ->with(['course', 'teacher' => fn($query) => $query->inBranch($branchId, 'active')])
             ->get()
-            ->filter(fn($row) => $row->course && $row->teacher && $row->teacher->status === 'active')
+            ->filter(fn($row) => $row->course && $row->teacher)
             ->unique(fn($row) => "{$row->course_id}:{$row->teacher_id}")
             ->values();
     }

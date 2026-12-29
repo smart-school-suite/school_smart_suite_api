@@ -51,7 +51,7 @@ class TeacherRegistrationStatsJob implements ShouldQueue
         $year = now()->year;
         $month = now()->month;
 
-        $teacher = Teacher::where("school_branch_id", $this->schoolBranchId)->find($this->teacherId);
+        $teacher = Teacher::inBranch($this->schoolBranchId)->find($this->teacherId);
 
         if (!$teacher) {
             Log::warning("Teacher with ID '{$this->teacherId}' not found in school branch '{$this->schoolBranchId}'. Skipping teacher registration stats job.");

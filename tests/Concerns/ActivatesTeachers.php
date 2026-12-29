@@ -15,15 +15,15 @@ trait ActivatesTeachers
     /** Activate the given teachers, or every teacher in the database without an activation. */
     protected function activateTeachers(?array $ids = null): void
     {
-        $teachers = DB::table('teachers')
-            ->when($ids !== null, fn ($query) => $query->whereIn('id', $ids))
-            ->whereNotIn('id', DB::table('activation_code_usages')
+        $teachers = DB::table('teacher_school_branches')
+            ->when($ids !== null, fn ($query) => $query->whereIn('teacher_id', $ids))
+            ->whereNotIn('teacher_id', DB::table('activation_code_usages')
                 ->where('actorable_type', \App\Models\Teacher::class)
                 ->select('actorable_id'))
-            ->get(['id', 'school_branch_id']);
+            ->get(['teacher_id', 'school_branch_id']);
 
         foreach ($teachers as $teacher) {
-            $this->activateTeacher($teacher->id, $teacher->school_branch_id);
+            $this->activateTeacher($teacher->teacher_id, $teacher->school_branch_id);
         }
     }
 

@@ -108,7 +108,7 @@ class ImportLookups
             return null;
         }
 
-        $teachers = $this->remember('teachers', fn() => Teacher::where('school_branch_id', $this->schoolBranchId)
+        $teachers = $this->remember('teachers', fn() => Teacher::inBranch($this->schoolBranchId)
             ->get(['id', 'name', 'email', 'school_branch_id']));
         $key = self::key($value);
         $field = str_contains($key, '@') ? 'email' : 'name';

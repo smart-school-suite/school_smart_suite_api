@@ -142,4 +142,51 @@ class SpecialtyLevelAutoCreateTest extends TestCase
 
         $this->assertSame(1, Specialty::count());
     }
+
+    public function test_only_the_chosen_level_becomes_the_graduation_class(): void
+    {
+        $specialty = $this->create(['level_id' => 'lvl-3', 'graduation_level' => true]);
+
+        $this->assertTrue($specialty->fresh()->graduation_level);
+        $this->assertSame(
+            ['lvl-1' => false, 'lvl-2' => false, 'lvl-3' => true],
+            Specialty::orderBy('level_id')->pluck('graduation_level', 'level_id')->all(),
+            'Specialties created for the other levels are not graduation classes.'
+        );
+    }
+
+    public function test_a_specialty_is_not_a_graduation_class_unless_chosen(): void
+    {
+        $this->assertFalse($this->create(['level_id' => 'lvl-1'])->fresh()->graduation_level);
+    }
+
+    public function test_updating_can_turn_the_graduation_class_on_and_off(): void
+    {
+        $specialty = $this->create(['level_id' => 'lvl-3']);
+        $service = app(SpecialtyService::class);
+        $admin = (object) ['id' => 'admin'];
+
+        $service->updateSpecialty(['graduation_level' => true], $this->school, $specialty->id, $admin);
+        $this->assertTrue($specialty->fresh()->graduation_level);
+
+        // false is kept, not filtered out as "nothing sent".
+        $service->updateSpecialty(['graduation_level' => false], $this->school, $specialty->id, $admin);
+        $this->assertFalse($specialty->fresh()->graduation_level);
+
+        $service->updateSpecialty(['specialty_name' => 'Software Eng.'], $this->school, $specialty->id, $admin);
+        $this->assertFalse($specialty->fresh()->graduation_level, 'Leaving it out changes nothing.');
+    }
+
+    public function test_the_specialty_list_says_which_specialties_are_graduation_classes(): void
+    {
+        \Illuminate\Support\Facades\Schema::disableForeignKeyConstraints();
+        DB::table('departments')->insert(['id' => 'dep', 'department_name' => 'Computer Science', 'school_branch_id' => 'branch-1']);
+        \Illuminate\Support\Facades\Schema::enableForeignKeyConstraints();
+        $this->create(['level_id' => 'lvl-3', 'graduation_level' => true]);
+
+        $rows = collect(\App\Http\Resources\SpecialtyResource::collection(Specialty::with(['level', 'department'])->get())->resolve())
+            ->mapWithKeys(fn(array $row) => [$row['level_id'] => $row['graduation_level']]);
+
+        $this->assertSame(['lvl-1' => false, 'lvl-2' => false, 'lvl-3' => true], $rows->sortKeys()->all(), 'A real boolean, so the table can filter on it.');
+    }
 }

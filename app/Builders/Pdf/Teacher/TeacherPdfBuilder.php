@@ -9,36 +9,21 @@ class TeacherPdfBuilder extends BasePdfBuilder
 {
     public function getData(): array
     {
-        $query = Teacher::query()
-            ->select([
-                'id',
-                'school_branch_id',
-                'email',
-                'name',
-                'phone_one',
-                'phone_two',
-                'first_name',
-                'last_name',
-                'address',
-                'gender'
+        $branchId = $this->context['school_branch_id'] ?? null;
+
+        $teachers = ($branchId ? Teacher::inBranch($branchId) : Teacher::query())
+            ->with('gender')
+            ->get()
+            ->map(fn($teacher) => [
+                'id'              => $teacher->id,
+                'name'            => $teacher->name,
+                'first_name'      => $teacher->first_name,
+                'last_name'       => $teacher->last_name,
+                'email'           => $teacher->email,
+                'phone_one'       => $teacher->phone,
+                'gender'          => $teacher->gender?->name,
+                'address'         => $teacher->address,
             ]);
-
-        if (!empty($this->context['school_branch_id'])) {
-            $query->where('school_branch_id', $this->context['school_branch_id']);
-        }
-
-        $teachers = $query->get();
-
-        $teachers = $teachers->map(fn($teacher) => [
-            'id'              => $teacher->id,
-            'name'            => $teacher->name,
-            'first_name'      => $teacher->first_name,
-            'last_name'       => $teacher->last_name,
-            'email'           => $teacher->email,
-            'phone_one'       => $teacher->phone_one,
-            'gender'          => $teacher->gender,
-            'address'             => $teacher->address,
-        ]);
 
         $columns = $this->options['columns'] ?? [
             'name',

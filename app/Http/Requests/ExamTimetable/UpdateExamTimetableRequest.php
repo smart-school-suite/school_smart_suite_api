@@ -23,7 +23,7 @@ class UpdateExamTimetableRequest extends FormRequest
             'entries.*.entry_id'> 'required|exists:exam_timetable_slots,id',
             'entries.*.course_id' => 'required|exists:courses,id',
             'entries.*.exam_id' => 'required|exists:exams,id',
-            'entries.*.student_batch_id' => 'required|exists:student_batch,id',
+            'entries.*.student_batch_id' => 'required|exists:student_batches,id',
             'entries.*.specialty_id' => 'required|exists:specialties,id',
             'entries.*.start_time' => 'required|date_format:H:i',
             'entries.*.level_id' => 'required|exists:education_levels,id',

@@ -121,6 +121,35 @@ class PromotionRunLogTest extends TestCase
         $this->assertSame([3, 3, 3, 'completed'], [$run->total_students, $run->processed_students, $run->review_count, $run->status]);
     }
 
+    public function test_a_graduation_class_needs_no_next_level_and_hands_its_students_to_graduation(): void
+    {
+        // No level system and no next-level specialty: neither is needed to graduate.
+        DB::table('specialties')->where('id', 'swe-1')->update(['graduation_level' => true]);
+        $this->students(2);
+
+        $log = $this->runJob();
+
+        $this->assertSame('completed', $log['status']);
+        $this->assertSame('Graduation run completed', $log['title']);
+        $this->assertSame(0, $log['counts']['graduated'], 'No promotion settings are configured, so both students need review.');
+        $this->assertSame('2 of 2 students evaluated: 0 graduated, 0 retained, 2 need review.', $log['summary']);
+        $this->assertSame(
+            [null, null],
+            DB::table('student_promotion_records')->orderBy('student_id')->pluck('to_specialty_id')->all(),
+            'Graduates move to no other specialty.'
+        );
+        Bus::assertDispatched(\App\Jobs\Promotion\StudentGraduationJob::class);
+    }
+
+    public function test_passing_students_of_a_graduation_class_are_counted_as_graduates(): void
+    {
+        $log = new PromotionRunLogBuilder();
+        $built = $log->student('stu-1', 'Student 1', 'graduated', [])->build('completed', 'Graduation run completed', ['total' => 1, 'processed' => 1, 'promoted' => 0, 'graduated' => 1, 'retained' => 0, 'needs_review' => 0]);
+
+        $this->assertSame('1 of 1 students evaluated: 1 graduated, 0 retained, 0 need review.', $built['summary']);
+        $this->assertSame([], $built['students'], 'Graduates without problems add nothing to read.');
+    }
+
     public function test_the_builder_keeps_each_students_own_problems_and_hides_clean_promotions(): void
     {
         $rule = fn(string $name, bool $passed, string $message, bool $review = false) =>

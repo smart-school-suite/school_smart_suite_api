@@ -76,6 +76,6 @@ class CreateInstructorAvailabilityJob implements ShouldQueue
             ->pluck('teacher_id')
             ->unique();
 
-        return Teacher::whereIn('id', $teacherIds)->get();
+        return Teacher::inBranch($this->schoolBranchId)->whereIn('id', $teacherIds)->get();
     }
 }

@@ -30,7 +30,7 @@ class TeacherPreferedTeachingTimeService
                         ->first();
                 }
                 if ($teacher == null) {
-                    $teacher = Teacher::where("school_branch_id", $currentSchool->id)->find($availability['teacher_id']);
+                    $teacher = Teacher::inBranch($currentSchool->id)->find($availability['teacher_id']);
                 }
                 if ($instructorAvailability == null) {
                     $instructorAvailability =  InstructorAvailability::where("school_branch_id", $currentSchool)

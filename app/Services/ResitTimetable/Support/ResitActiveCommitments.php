@@ -33,6 +33,8 @@ class ResitActiveCommitments
         $personToInvigilator = $invigilators->mapWithKeys(fn(ResitInvigilator $invigilator) => [
             ActiveExamSessions::personKey($invigilator->actorable_type, $invigilator->actorable_id) => $invigilator->id,
         ]);
+        // Teachers also invigilate in the other branches they work in.
+        $others = $others->concat($this->sessions->elsewhere($schoolBranchId, $personToInvigilator->keys()->all(), $startDate, $endDate));
         $hallIds = array_flip($hallIds);
         $ourStudents = array_flip(array_map('strval', $studentIds));
 
@@ -75,9 +77,14 @@ class ResitActiveCommitments
         ];
     }
 
-    /** @return Collection active sessions of other timetables, for the activation check */
-    public function otherSessions(string $schoolBranchId, string $resitExamId, string $startDate, string $endDate): Collection
+    /**
+     * @param array<int, string> $people person keys of this resit exam's invigilators
+     * @return Collection active sessions of other timetables, for the activation check
+     */
+    public function otherSessions(string $schoolBranchId, string $resitExamId, string $startDate, string $endDate, array $people = []): Collection
     {
-        return $this->sessions->all($schoolBranchId, $startDate, $endDate, null, $resitExamId, withStudents: true);
+        return $this->sessions->all($schoolBranchId, $startDate, $endDate, null, $resitExamId, withStudents: true)
+            ->concat($this->sessions->elsewhere($schoolBranchId, $people, $startDate, $endDate))
+            ->values();
     }
 }

@@ -7,9 +7,13 @@ use App\Models\SchoolEvent\SchoolEventCategory;
 use App\Models\SchoolEvent\SchoolEventInvitee;
 use App\Models\SchoolEvent\SchoolEventLike;
 use App\Models\SchoolEvent\SchoolEvent;
+use App\Models\Schooladmin;
+use App\Models\Student;
+use App\Models\Teacher;
 use App\Services\Asset\SchoolEventImageService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -347,6 +351,10 @@ class EventService
             );
         }
 
+        // Who was invited, per group, for the details drawer.
+        $schoolEvent->setAttribute('school_wide', (bool) ($schoolEvent->audience['school_wide'] ?? false));
+        $schoolEvent->setAttribute('invitee_breakdown', $this->inviteeBreakdown($schoolEvent->id));
+
         return $schoolEvent;
     }
 
@@ -499,6 +507,26 @@ class EventService
             "likes_count" => $event->likes_count ?? 0,
             "is_liked" => (bool) ($event->is_liked ?? false),
         ];
+    }
+
+    /** Invitee counts per group: ['admins' => n, 'teachers' => n, 'students' => n]. */
+    private function inviteeBreakdown(string $eventId): array
+    {
+        $groups = [Schooladmin::class => 'admins', Teacher::class => 'teachers', Student::class => 'students'];
+        $counts = array_fill_keys(array_values($groups), 0);
+
+        SchoolEventInvitee::where('event_id', $eventId)
+            ->selectRaw('actorable_type, count(*) as total')
+            ->groupBy('actorable_type')
+            ->pluck('total', 'actorable_type')
+            ->each(function ($total, $type) use (&$counts, $groups) {
+                $model = Relation::getMorphedModel($type) ?? $type;
+                if (isset($groups[$model])) {
+                    $counts[$groups[$model]] += (int) $total;
+                }
+            });
+
+        return $counts;
     }
 
     private function eventQuery(object $currentSchool, ?array $authUser = null): Builder

@@ -12,7 +12,7 @@ use App\Models\Promotion\PromotionRun;
  * The stored log (PromotionRunLog.rule_logs, version 2):
  *   status   completed | failed | cancelled
  *   title, summary
- *   counts   { total, processed, promoted, retained, needs_review }
+ *   counts   { total, processed, promoted, graduated (graduation classes only), retained, needs_review }
  *   issues   [{ severity: error | warning, title, message, details }]
  *   students [{ student_id, name, outcome, problems: [{ rule, message, needs_review }] }]
  *
@@ -78,8 +78,8 @@ class PromotionRunLogBuilder
             'finished_at' => now()->toIso8601String(),
             'counts' => $counts,
             'issues' => $this->issues,
-            // Promoted students without problems add nothing to read.
-            'students' => array_values(array_filter($students, fn($s) => $s['outcome'] !== 'promoted' || $s['problems'])),
+            // Promoted or graduated students without problems add nothing to read.
+            'students' => array_values(array_filter($students, fn($s) => !in_array($s['outcome'], ['promoted', 'graduated'], true) || $s['problems'])),
         ];
     }
 
@@ -134,10 +134,11 @@ class PromotionRunLogBuilder
                 : "The run could not start because of {$errors} problems.",
             'cancelled' => sprintf('The run was cancelled after %d of %d students were evaluated.', $counts['processed'] ?? 0, $counts['total'] ?? 0),
             default => sprintf(
-                '%d of %d students evaluated: %d promoted, %d retained, %d need review.',
+                '%d of %d students evaluated: %d %s, %d retained, %d need review.',
                 $counts['processed'] ?? 0,
                 $counts['total'] ?? 0,
-                $counts['promoted'] ?? 0,
+                array_key_exists('graduated', $counts) ? $counts['graduated'] : ($counts['promoted'] ?? 0),
+                array_key_exists('graduated', $counts) ? 'graduated' : 'promoted',
                 $counts['retained'] ?? 0,
                 $counts['needs_review'] ?? 0,
             ),

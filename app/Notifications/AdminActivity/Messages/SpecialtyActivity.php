@@ -53,7 +53,7 @@ class SpecialtyActivity extends ResourceActivity
 
     protected static function fieldLabels(): array
     {
-        return ['specialty_name' => 'name', 'school_fee' => 'tuition fee', 'registration_fee' => 'registration fee', 'level_id' => 'level', 'department_id' => 'department'];
+        return ['specialty_name' => 'name', 'school_fee' => 'tuition fee', 'registration_fee' => 'registration fee', 'level_id' => 'level', 'department_id' => 'department', 'graduation_level' => 'graduation class'];
     }
 
     protected static function consequence(string $action, bool $many): ?string

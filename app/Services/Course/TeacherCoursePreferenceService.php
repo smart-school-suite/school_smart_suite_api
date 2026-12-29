@@ -59,8 +59,8 @@ class TeacherCoursePreferenceService
                 );
             }
 
-            $teacher = Teacher::where('id', $teacherId)
-                ->where('school_branch_id', $schoolBranchId)
+            $teacher = Teacher::inBranch($schoolBranchId)
+                ->where('id', $teacherId)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -203,8 +203,8 @@ class TeacherCoursePreferenceService
                 );
             }
 
-            $teacher = Teacher::where('id', $teacherId)
-                ->where('school_branch_id', $schoolBranchId)
+            $teacher = Teacher::inBranch($schoolBranchId)
+                ->where('id', $teacherId)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -290,8 +290,8 @@ class TeacherCoursePreferenceService
                 ->where('school_branch_id', $schoolBranchId)
                 ->firstOrFail();
 
-            $newTeacher = Teacher::where('id', $newTeacherId)
-                ->where('school_branch_id', $schoolBranchId)
+            $newTeacher = Teacher::inBranch($schoolBranchId)
+                ->where('id', $newTeacherId)
                 ->lockForUpdate()
                 ->firstOrFail();
 

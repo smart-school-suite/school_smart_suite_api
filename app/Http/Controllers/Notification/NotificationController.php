@@ -52,6 +52,17 @@ class NotificationController extends Controller
         return ApiResponseService::success("All Notifications Marked As Read Successfully", ['updated' => $updated], null, 200);
     }
 
+    /** POST notifications/mark-read { ids: [...] }: the notifications the user has seen. */
+    public function markManyAsRead(Request $request)
+    {
+        $validated = $request->validate([
+            'ids' => 'required|array|min:1|max:100',
+            'ids.*' => 'required|string|max:64',
+        ]);
+        $result = $this->notificationService->markManyAsRead($this->authenticatedUser(), $validated['ids']);
+        return ApiResponseService::success("Notifications Marked As Read Successfully", $result, null, 200);
+    }
+
     public function markNotificationAsRead(Request $request, $notificationId)
     {
         $notification = $this->notificationService->markAsRead($this->authenticatedUser(), $notificationId);
