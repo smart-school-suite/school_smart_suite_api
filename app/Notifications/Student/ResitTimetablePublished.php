@@ -32,5 +32,5 @@ class ResitTimetablePublished extends StudentNotification
 
     public function ids(): array { return ['resit_exam_id' => $this->resitExamId]; }
 
-    public function route(): ?string { return '/Resit'; }
+    public function route(): ?string { return "/exam/resit-timetable/{$this->resitExamId}"; }
 }

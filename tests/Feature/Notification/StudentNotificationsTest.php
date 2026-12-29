@@ -91,6 +91,8 @@ class StudentNotificationsTest extends TestCase
             'body' => "We received your payment of **XAF 50,000** (ref. {$reference}) towards your tuition. Remaining balance: **XAF 100,000**.",
             'route' => '/setting/finances/Transaction',
             'tuition_id' => 'fee-1',
+            // The app opens this payment's receipt with it.
+            'transaction_reference' => $reference,
         ], $inbox[0]);
 
         $push = $this->push->sent[0]['message'];

@@ -30,7 +30,7 @@ class TuitionFeePaymentReceived extends StudentNotification
             : "We received your payment of **{$this->amount}**{$ref} towards your tuition. Remaining balance: **{$this->balance}**.";
     }
 
-    public function ids(): array { return ['tuition_id' => $this->tuitionId]; }
+    public function ids(): array { return ['tuition_id' => $this->tuitionId, 'transaction_reference' => $this->reference]; }
 
     public function route(): ?string { return '/setting/finances/Transaction'; }
 }

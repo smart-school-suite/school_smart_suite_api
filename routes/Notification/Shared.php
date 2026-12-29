@@ -16,6 +16,8 @@ Route::get('/notifications/feed', [NotificationController::class, 'feed'])->name
 Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('notification.unreadCount');
 Route::post('/notification/read', [NotificationController::class, 'readAllNofications'])->name('notification.readAll');
 Route::post('/notifications/read', [NotificationController::class, 'readAllNofications'])->name('notification.readAllPlural');
+// The ones the user has seen (the app marks them as they scroll into view).
+Route::post('/notifications/mark-read', [NotificationController::class, 'markManyAsRead'])->name('notification.readMany');
 Route::post('/notification/{notificationId}/read', [NotificationController::class, 'markNotificationAsRead'])->name('notification.read');
 Route::delete('/notifications', [NotificationController::class, 'deleteAllNotifications'])->name('notification.deleteAll');
 Route::delete('/notification/{notificationId}', [NotificationController::class, 'deleteNotification'])->name('notification.delete');

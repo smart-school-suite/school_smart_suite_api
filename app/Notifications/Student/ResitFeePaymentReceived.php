@@ -24,7 +24,7 @@ class ResitFeePaymentReceived extends StudentNotification
         return "We received **{$this->amount}** for your resit in **{$this->course}**{$ref}. You are registered for this resit.";
     }
 
-    public function ids(): array { return ['student_resit_id' => $this->studentResitId]; }
+    public function ids(): array { return ['student_resit_id' => $this->studentResitId, 'transaction_reference' => $this->reference]; }
 
     public function route(): ?string { return '/Resit'; }
 }
