@@ -21,6 +21,12 @@ Route::get('/student/semesters', [SchoolSemesterController::class, 'getStudentSe
 Route::get('/teacher/semesters', [TeacherAppController::class, 'semesters'])
 ->name('school-semesters.teacher');
 
+Route::get('/teacher/semesters/{schoolSemesterId}/preferred-times', [TeacherAppController::class, 'preferredTimes'])
+->name('school-semesters.teacher.preferred-times');
+
+Route::put('/teacher/semesters/{schoolSemesterId}/preferred-times', [TeacherAppController::class, 'savePreferredTimes'])
+->name('school-semesters.teacher.preferred-times.save');
+
 Route::get('/active', [SchoolSemesterController::class, 'getActiveSchoolSemesters'])
 ->name('school-semesters.active');
 

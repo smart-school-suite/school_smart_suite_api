@@ -63,7 +63,8 @@ class TeacherAppTest extends TestCase
         $this->course('ledger', 'ACC101', 'Ledgers', 3, ['acc']);
 
         foreach (['tea-1' => 'Ada', 'tea-2' => 'Fon'] as $id => $name) {
-            DB::table('teachers')->insert(['id' => $id, 'name' => $name, 'first_name' => $name, 'last_name' => 'L', 'password' => 'x', 'username' => $id, 'email' => "$id@example.test", 'gender_id' => 'female', 'school_branch_id' => 'branch-1']);
+            DB::table('teachers')->insert(['id' => $id, 'name' => $name, 'first_name' => $name, 'last_name' => 'L', 'password' => 'x', 'username' => $id, 'email' => "$id@example.test", 'gender_id' => 'female']);
+            DB::table('teacher_school_branches')->insert(['id' => "m-$id", 'teacher_id' => $id, 'school_branch_id' => 'branch-1', 'status' => 'active', 'joined_at' => '2026-01-01']);
         }
         DB::table('teacher_course_preferences')->insert(['id' => 'tcp-1', 'teacher_id' => 'tea-1', 'course_id' => 'data', 'school_branch_id' => 'branch-1']);
 
@@ -182,23 +183,23 @@ class TeacherAppTest extends TestCase
         }
     }
 
-    public function test_semesters_group_the_teachers_classes(): void
+    public function test_semesters_are_one_row_per_class_with_what_the_teacher_gives_it(): void
     {
-        $semesters = $this->dataFor('school-semester/teacher/semesters');
+        $rows = $this->dataFor('school-semester/teacher/semesters');
 
-        $this->assertSame(['first semester'], array_column($semesters, 'semester_name'));
-        $first = $semesters[0];
-        $this->assertSame(['2026/2027', 'ongoing', true, 2, 7, 2], [$first['school_year'], $first['status'], $first['is_current'], $first['courses_count'], $first['total_credits'], $first['weekly_lessons']]);
-        $this->assertSame(self::BRANCH, $first['school_branch']);
         // Accounting is not one of the teacher's classes.
-        $this->assertSame([['swe', 2], ['cs', 1]], array_map(fn ($c) => [$c['specialty_id'], $c['courses_count']], $first['classes']));
+        $this->assertSame(['ss-swe', 'ss-cs'], array_column($rows, 'id'));
+        $this->assertSame(
+            ['first semester', '2026/2027', 'Software Engineering', 'Level 100', '2026-10-05', 'ongoing', true],
+            [$rows[0]['semester_name'], $rows[0]['school_year'], $rows[0]['specialty_name'], $rows[0]['level_name'], $rows[0]['start_date'], $rows[0]['status'], $rows[0]['timetable_published']],
+        );
+        $this->assertSame([['SWE101', 'SWE103'], ['SWE103']], array_map(fn ($r) => array_column($r['courses'], 'course_code'), $rows));
+        $this->assertSame(self::BRANCH, $rows[0]['school_branch']);
 
         // Being put in a specialty brings its other semesters.
         DB::table('teacher_specialty_preferences')->insert(['id' => 'tsp', 'teacher_id' => 'tea-1', 'specialty_id' => 'swe', 'school_branch_id' => 'branch-1']);
-        $semesters = $this->dataFor('school-semester/teacher/semesters');
-        $this->assertSame(['first semester', 'second semester'], array_column($semesters, 'semester_name'));
-        $this->assertSame([true, false], array_column($semesters, 'is_current'));
-        $this->assertSame(['upcoming', 0], [$semesters[1]['status'], $semesters[1]['courses_count']]);
+        $second = collect($this->dataFor('school-semester/teacher/semesters'))->firstWhere('id', 'ss-swe-2');
+        $this->assertSame(['upcoming', 0], [$second['status'], $second['courses_count']]);
     }
 
     public function test_courses_are_those_assigned_and_those_on_the_timetable(): void

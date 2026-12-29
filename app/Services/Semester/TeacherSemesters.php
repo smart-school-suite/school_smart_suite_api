@@ -8,7 +8,9 @@ use App\Models\SchoolSemester;
 use App\Models\Teacher;
 use App\Services\Teacher\TeacherLessons;
 use App\Support\Teacher\BranchTag;
+use App\Support\Teacher\TeacherBranchContext;
 use Carbon\Carbon;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 /**
@@ -25,7 +27,51 @@ class TeacherSemesters
     public function __construct(private TeacherLessons $lessons) {}
 
     /**
-     * Newest school year first, then by semester order. Each item:
+     * One row per class and semester, in every school branch the teacher can
+     * use now, the branch they are in first. Each row:
+     * [
+     *   'id' => school semester id,
+     *   'semester_name', 'semester_count', 'school_year',
+     *   'specialty_id', 'specialty_name', 'level_name', 'level_number',
+     *   'start_date', 'end_date', 'status' => 'upcoming' | 'ongoing' | 'finished' | null,
+     *   'timetable_published', 'courses_count',
+     *   'courses' => [['id', 'course_code', 'course_title']] the teacher gives the class,
+     *   'school_branch',
+     * ]
+     */
+    public function classes(Teacher $teacher): array
+    {
+        return $this->branches($teacher)->flatMap(function (Teacher $inBranch) {
+            $lessons = $this->lessons->forTeacher($inBranch);
+
+            return collect($this->build($inBranch, $lessons, $this->lessons->courses($inBranch, $lessons)))
+                ->flatMap(fn (array $semester) => array_map(fn (array $class) => [
+                    'id' => $class['school_semester_id'],
+                    ...Arr::only($semester, ['semester_name', 'semester_count', 'school_year']),
+                    ...Arr::except($class, 'school_semester_id'),
+                    'school_branch' => $semester['school_branch'],
+                ], $semester['classes']));
+        })->values()->all();
+    }
+
+    /**
+     * The teacher as they are in each branch where they are active and
+     * activated, the one they are in first.
+     *
+     * @return Collection<int, Teacher>
+     */
+    public function branches(Teacher $teacher): Collection
+    {
+        return TeacherBranchContext::memberships($teacher)
+            ->filter(fn ($membership) => $membership->status !== 'inactive' && $membership->activated)
+            ->sortBy(fn ($membership) => $membership->school_branch_id === $teacher->school_branch_id ? 0 : 1)
+            ->map(fn ($membership) => (clone $teacher)->enterBranch($membership))
+            ->values();
+    }
+
+    /**
+     * The semesters of the branch the teacher is in, newest school year
+     * first, then by semester order. Each item:
      * [
      *   'id', 'semester_id', 'semester_name', 'semester_count', 'school_year',
      *   'start_date', 'end_date' (first class to start, last to end),
@@ -35,17 +81,10 @@ class TeacherSemesters
      *   'courses_count', 'total_credits' (the teacher's own courses),
      *   'weekly_lessons',
      *   'classes' => [['school_semester_id', 'specialty_id', 'specialty_name', 'level_name', 'level_number',
-     *                  'start_date', 'end_date', 'status', 'timetable_published', 'courses_count']],
+     *                  'start_date', 'end_date', 'status', 'timetable_published', 'courses_count', 'courses']],
      *   'school_branch',
      * ]
      */
-    public function forTeacher(Teacher $teacher): array
-    {
-        $lessons = $this->lessons->forTeacher($teacher);
-
-        return $this->build($teacher, $lessons, $this->lessons->courses($teacher, $lessons));
-    }
-
     public function build(Teacher $teacher, Collection $lessons, Collection $courses): array
     {
         $branch = BranchTag::for($teacher->school_branch_id);
@@ -95,6 +134,7 @@ class TeacherSemesters
 
         $classes = $group->map(function (SchoolSemester $s) use ($semesterCourses) {
             $specialty = $s->schoolYear?->specialty;
+            $given = $semesterCourses->filter(fn (Courses $c) => $c->specialties->contains('id', $specialty?->id));
 
             return [
                 'school_semester_id' => $s->id,
@@ -103,7 +143,8 @@ class TeacherSemesters
                 'end_date' => self::day($s->end_date)?->toDateString(),
                 'status' => self::status($s->start_date, $s->end_date),
                 'timetable_published' => (bool) $s->timetable_published,
-                'courses_count' => $semesterCourses->filter(fn (Courses $c) => $c->specialties->contains('id', $specialty?->id))->count(),
+                'courses_count' => $given->count(),
+                'courses' => $given->map(fn (Courses $c) => $c->only(['id', 'course_code', 'course_title']))->values()->all(),
             ];
         })
             // The classes the teacher has courses with first.

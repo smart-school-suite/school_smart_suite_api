@@ -4,21 +4,23 @@ namespace App\Http\Controllers\Teacher;
 
 use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Teacher\SavePreferredTimesRequest;
 use App\Models\Teacher;
 use App\Services\Announcement\AnnouncementService;
 use App\Services\ApiResponseService;
 use App\Services\Course\TeacherCourses;
 use App\Services\Exam\TeacherExams;
 use App\Services\SchoolEvent\EventService;
-use App\Services\Semester\TeacherSemesters;
 use App\Services\SemesterTimetable\TeacherTimetable;
+use App\Services\Teacher\TeacherPreferredTimes;
 use App\Support\Teacher\BranchTag;
 use Illuminate\Http\Request;
 
 /**
  * What the teacher app shows the signed-in teacher. Always about them: no
  * endpoint here takes a teacher id. Every item says which school branch it
- * comes from ('school_branch').
+ * comes from ('school_branch'). Semesters and preferred times cover all the
+ * teacher's branches; the rest is about the branch they are in.
  */
 class TeacherAppController extends Controller
 {
@@ -29,9 +31,21 @@ class TeacherAppController extends Controller
     }
 
     /** GET school-semester/teacher/semesters */
-    public function semesters(Request $request, TeacherSemesters $semesters)
+    public function semesters(Request $request, TeacherPreferredTimes $preferred)
     {
-        return $this->ok('Teacher Semesters Fetched Successfully', $semesters->forTeacher($this->teacher($request)));
+        return $this->ok('Teacher Semesters Fetched Successfully', $preferred->semesters($this->teacher($request)));
+    }
+
+    /** GET school-semester/teacher/semesters/{schoolSemesterId}/preferred-times */
+    public function preferredTimes(Request $request, TeacherPreferredTimes $preferred, string $schoolSemesterId)
+    {
+        return $this->ok('Preferred Times Fetched Successfully', $preferred->show($this->teacher($request), $schoolSemesterId));
+    }
+
+    /** PUT school-semester/teacher/semesters/{schoolSemesterId}/preferred-times */
+    public function savePreferredTimes(SavePreferredTimesRequest $request, TeacherPreferredTimes $preferred, string $schoolSemesterId)
+    {
+        return $this->ok('Preferred Times Saved Successfully', $preferred->save($this->teacher($request), $schoolSemesterId, $request->validated('times')));
     }
 
     /** GET course/teacher/courses */
