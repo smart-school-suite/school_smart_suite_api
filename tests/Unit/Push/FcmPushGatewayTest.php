@@ -72,6 +72,9 @@ class FcmPushGatewayTest extends TestCase
         $this->assertSame('9b2f…-uuid', $payload['data']['notification_id']);
         $this->assertSame('sss-general', $payload['android']['notification']['channel_id']);
         $this->assertSame('3600s', $payload['android']['ttl']);
+        $this->assertSame('high', $payload['android']['priority']);
+        $this->assertSame('default', $payload['android']['notification']['sound']);
+        $this->assertSame('PRIORITY_HIGH', $payload['android']['notification']['notification_priority']);
         $this->assertSame('default', $payload['apns']['payload']['aps']['sound']);
         foreach ($payload['data'] as $value) {
             $this->assertIsString($value, 'FCM data values must be strings');
@@ -92,12 +95,15 @@ class FcmPushGatewayTest extends TestCase
         $this->assertSame(PushResult::FAILED, $this->gateway($badMessage)->send('t', 'android', $this->message())->status);
     }
 
-    public function test_a_token_from_another_firebase_project_is_invalid_but_bad_credentials_are_our_problem(): void
+    public function test_a_token_from_another_firebase_project_fails_without_being_dropped_and_bad_credentials_are_our_problem(): void
     {
         $mismatch = (new AuthenticationError('x'))->withErrors($this->fcmError('SENDER_ID_MISMATCH', 'SenderId mismatch'));
         $auth = (new AuthenticationError('x'))->withErrors($this->fcmError('THIRD_PARTY_AUTH_ERROR', 'auth'));
 
-        $this->assertSame(PushResult::INVALID_TOKEN, $this->gateway($mismatch)->send('t', 'ios', $this->message())->status);
+        // Wrong FIREBASE_CREDENTIALS look like this for every device: a
+        // failure (counted, so a really stale token still goes), not a delete.
+        $result = $this->gateway($mismatch)->send('t', 'ios', $this->message());
+        $this->assertSame([PushResult::FAILED, 'SENDER_ID_MISMATCH'], [$result->status, $result->errorCode]);
         $result = $this->gateway($auth)->send('t', 'ios', $this->message());
         $this->assertSame([PushResult::FAILED, 'THIRD_PARTY_AUTH_ERROR'], [$result->status, $result->errorCode]);
     }
