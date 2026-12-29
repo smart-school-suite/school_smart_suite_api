@@ -21,7 +21,7 @@ class AddGraduationDateRequest extends FormRequest
            'graduation_dates' => 'required|array',
             'graduation_dates.*.level_id' => 'required|string|exists:education_levels,id',
             'graduation_dates.*.specialty_id' => 'required|string|exists:specialty,id',
-            'graduation_dates.*.student_batch_id' => 'required|string|exists:student_batch,id',
+            'graduation_dates.*.student_batch_id' => 'required|string|exists:student_batches,id',
             'graduation_dates.*.graduation_date' => 'required|date'
         ];
     }

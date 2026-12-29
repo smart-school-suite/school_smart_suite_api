@@ -67,16 +67,30 @@ class StudentAndAcademicImportsTest extends TestCase
 
     public function test_student_batch_import(): void
     {
-        DB::table('student_batches')->insert(['id' => 'b-0', 'name' => '2024/2025', 'description' => 'x', 'school_branch_id' => 'branch-1']);
+        DB::table('student_batches')->insert(['id' => 'b-0', 'name' => 'Pioneers', 'description' => 'x', 'school_branch_id' => 'branch-1']);
 
-        $job = $this->import('/api/v1/student-batch/import', "name,description\n2025/2026,New intake\n2024/2025,Old\n2026/2027,\n", $this->same(['name', 'description']));
+        $csv = "name,description\n"
+            . "Trailblazers,New intake\n"          // 2: created
+            . "pioneers,Old\n"                     // 3: already exists (any case)
+            . "Achievers,\n"                       // 4: no description
+            . "Batch of 2027,Numbers\n"            // 5: numbers are refused
+            . "Class #1,Symbols\n"                 // 6: so are symbols (and the number)
+            . "Cohort+,Symbols\n"                  // 7: symbols alone
+            . "Ab,Too short\n"                     // 8
+            . "Classe d'Excellence-Élite,Accents\n"; // 9: letters, apostrophes, hyphens, accents
+
+        $job = $this->import('/api/v1/student-batch/import', $csv, $this->same(['name', 'description']));
 
         $this->assertSame('Student Batch', $job->category->name);
-        $this->assertSame(1, $job->successful_items);
+        $this->assertSame(2, $job->successful_items);
         $this->assertEqualsCanonicalizing([
             'Row 3: A student batch with this name already exists at this school.',
             'Row 4: The description field is required.',
+            'Rows 5–6: The batch name cannot contain numbers.',
+            'Row 7: The batch name can only contain letters, spaces, apostrophes and hyphens.',
+            'Row 8: The batch name field must be at least 3 characters.',
         ], $this->summaries($job));
+        $this->assertTrue(DB::table('student_batches')->where('name', "Classe d'Excellence-Élite")->exists());
     }
 
     public function test_guardian_import(): void

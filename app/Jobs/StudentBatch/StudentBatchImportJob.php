@@ -4,13 +4,15 @@ namespace App\Jobs\StudentBatch;
 
 use App\Jobs\Import\BaseImportJob;
 use App\Models\Studentbatch;
+use App\Rules\LetterName;
 use App\Services\Import\ImportRowException;
 use App\Services\Import\ImportType;
 use App\Services\StudentBatch\StudentBatchService;
 
 /**
  * Creates student batches from a spreadsheet through StudentBatchService,
- * like the "Add batch" form. A name already used at the school is reported.
+ * like the "Add batch" form, with the same name rule: letters only (LetterName),
+ * 3 to 100 characters. A name already used at the school is reported.
  */
 class StudentBatchImportJob extends BaseImportJob
 {
@@ -27,7 +29,7 @@ class StudentBatchImportJob extends BaseImportJob
     protected function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:150'],
+            'name' => ['required', 'string', 'min:3', 'max:100', new LetterName()],
             'description' => ['required', 'string', 'max:1000'],
         ];
     }
@@ -39,7 +41,9 @@ class StudentBatchImportJob extends BaseImportJob
 
     protected function normalize(array $row): array
     {
-        return ['name' => $row['name'] ?? null, 'description' => $row['description'] ?? null];
+        $name = $row['name'] ?? null;
+
+        return ['name' => is_string($name) ? trim($name) : $name, 'description' => $row['description'] ?? null];
     }
 
     protected function duplicateKey(array $row): ?string
