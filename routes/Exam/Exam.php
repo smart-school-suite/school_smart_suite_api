@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Teacher\TeacherAppController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Exam\ExamController;
 
@@ -57,6 +58,7 @@ Route::post('/bulk-add-grading-configs', [ExamController::class, 'bulkAddExamGra
 Route::get('/student/{studentId}/exams-all', [ExamController::class, 'getAllExamsByStudentId'])->name("get.all.exams.by.studentId");
 Route::get('/student/{studentId}/exam/{examId}/form-b', [\App\Http\Controllers\Exam\StudentExamTimetableController::class, 'formB'])->name('exam.student.form-b');
 Route::get('/student/{studentId}/semester/{semesterId}', [ExamController::class, "getAllExamsByStudentIdSemesterId"])->name("get.exams.by.studentId.semesteId");
+Route::get('/teacher/exams', [TeacherAppController::class, 'exams'])->name('exam.teacher.exams');
 Route::get('/{examId}/grade-scale', [ExamController::class, 'getExamGradeScale'])->name('get.exams.grade-scale')
     ->whereUuid('examId');
 Route::get('/upcoming/student', [ExamController::class, 'getStudentUpcomingExams'])->name('get.student.upcoming.exams');
