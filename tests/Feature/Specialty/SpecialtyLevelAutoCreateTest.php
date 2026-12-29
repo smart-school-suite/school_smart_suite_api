@@ -176,4 +176,17 @@ class SpecialtyLevelAutoCreateTest extends TestCase
         $service->updateSpecialty(['specialty_name' => 'Software Eng.'], $this->school, $specialty->id, $admin);
         $this->assertFalse($specialty->fresh()->graduation_level, 'Leaving it out changes nothing.');
     }
+
+    public function test_the_specialty_list_says_which_specialties_are_graduation_classes(): void
+    {
+        \Illuminate\Support\Facades\Schema::disableForeignKeyConstraints();
+        DB::table('departments')->insert(['id' => 'dep', 'department_name' => 'Computer Science', 'school_branch_id' => 'branch-1']);
+        \Illuminate\Support\Facades\Schema::enableForeignKeyConstraints();
+        $this->create(['level_id' => 'lvl-3', 'graduation_level' => true]);
+
+        $rows = collect(\App\Http\Resources\SpecialtyResource::collection(Specialty::with(['level', 'department'])->get())->resolve())
+            ->mapWithKeys(fn(array $row) => [$row['level_id'] => $row['graduation_level']]);
+
+        $this->assertSame(['lvl-1' => false, 'lvl-2' => false, 'lvl-3' => true], $rows->sortKeys()->all(), 'A real boolean, so the table can filter on it.');
+    }
 }
