@@ -65,6 +65,7 @@ class StudentCreationTest extends TestCase
             'student_batch_id' => 'batch-1',
             'relationship_id' => 'rel-1',
             'gender_id' => 'gender-1',
+            'DOB' => '2008-05-14',
         ]);
     }
 
@@ -142,5 +143,41 @@ class StudentCreationTest extends TestCase
         $this->assertSame('Level 100', $details['specialty']['level']['name']);
         $this->assertSame('schools/branch-1/students/a.jpg', $details['current_avatar']['object_key']);
         $this->assertSame('UB26S001', $details['matricule']);
+    }
+
+    public function test_a_date_of_birth_is_required_and_must_be_in_the_past(): void
+    {
+        $this->register(['DOB' => null])->assertStatus(422)->assertJsonValidationErrors(['DOB' => 'Date of birth is required.']);
+        $this->register(['DOB' => now()->addDay()->toDateString()])->assertStatus(422)->assertJsonValidationErrors(['DOB' => 'Date of birth must be in the past.']);
+        $this->register(['DOB' => '1899-12-31'])->assertStatus(422)->assertJsonValidationErrors('DOB');
+        $this->register(['DOB' => 'not a date'])->assertStatus(422)->assertJsonValidationErrors('DOB');
+        $this->assertSame(0, DB::table('students')->count());
+
+        $this->register()->assertCreated();
+        $this->assertSame('2008-05-14', substr((string) DB::table('students')->value('DOB'), 0, 10));
+    }
+
+    public function test_an_admin_can_correct_the_date_of_birth_but_not_clear_it(): void
+    {
+        $this->register()->assertCreated();
+        $id = DB::table('students')->value('id');
+
+        $this->putJson("/api/v1/student/{$id}", ['DOB' => '2007-11-02'])->assertOk();
+        $this->assertSame('2007-11-02', substr((string) DB::table('students')->where('id', $id)->value('DOB'), 0, 10));
+
+        $this->putJson("/api/v1/student/{$id}", ['DOB' => null])->assertStatus(422)->assertJsonValidationErrors('DOB');
+        $this->putJson("/api/v1/student/{$id}", ['DOB' => now()->addYear()->toDateString()])->assertStatus(422);
+        $this->assertSame('2007-11-02', substr((string) DB::table('students')->where('id', $id)->value('DOB'), 0, 10));
+    }
+
+    public function test_an_update_saves_only_the_fields_it_validates(): void
+    {
+        $this->register()->assertCreated();
+        $id = DB::table('students')->value('id');
+
+        $this->putJson("/api/v1/student/{$id}", ['first_name' => 'Janet', 'status' => 'inactive', 'sub_status' => 'subscribed'])->assertOk();
+
+        $student = DB::table('students')->where('id', $id)->first();
+        $this->assertSame(['Janet', 'active', 'pending'], [$student->first_name, $student->status, $student->sub_status]);
     }
 }

@@ -113,17 +113,17 @@ class StudentAndAcademicImportsTest extends TestCase
             'student_batch_id' => 'b-1', 'relationship_id' => 'r-1', 'student_source_id' => 'src-1', 'gender_id' => 'g-m',
         ]);
 
-        $header = "email,first_name,last_name,gender,phone,specialty,level,batch,guardian,relationship,student_source,fee_payment_format\n";
+        $header = "email,first_name,last_name,gender,phone,specialty,level,batch,guardian,relationship,student_source,fee_payment_format,date_of_birth\n";
         $csv = $header
-            . "ada@example.com,Ada,Lovelace,F,690000001,Software Engineering,Level One,2025/2026,Paul Biya,father,social media,one time\n" // 2
-            . "alan@example.com,Alan,Turing,Male,,Networking,,2025/2026,677 123 456,Father,Social Media,\n"                              // 3: guardian by phone
-            . "taken@example.com,New,Name,Male,,Networking,,2025/2026,Paul Biya,Father,Social Media,\n"                                // 4
-            . "x@example.com,No,Batch,Male,,Networking,,2030/2031,Paul Biya,Father,Social Media,\n"                                   // 5
-            . "y@example.com,No,Guardian,Male,,Networking,,2025/2026,Nobody,Father,Social Media,\n"                                   // 6
-            . "z@example.com,Bad,Relation,Male,,Networking,,2025/2026,Paul Biya,Cousin,Social Media,\n";                              // 7
+            . "ada@example.com,Ada,Lovelace,F,690000001,Software Engineering,Level One,2025/2026,Paul Biya,father,social media,one time,2008-05-14\n" // 2
+            . "alan@example.com,Alan,Turing,Male,,Networking,,2025/2026,677 123 456,Father,Social Media,,2008-05-14\n"                              // 3: guardian by phone
+            . "taken@example.com,New,Name,Male,,Networking,,2025/2026,Paul Biya,Father,Social Media,,2008-05-14\n"                                // 4
+            . "x@example.com,No,Batch,Male,,Networking,,2030/2031,Paul Biya,Father,Social Media,,2008-05-14\n"                                   // 5
+            . "y@example.com,No,Guardian,Male,,Networking,,2025/2026,Nobody,Father,Social Media,,2008-05-14\n"                                   // 6
+            . "z@example.com,Bad,Relation,Male,,Networking,,2025/2026,Paul Biya,Cousin,Social Media,,2008-05-14\n";                              // 7
 
         $job = $this->import('/api/v1/student/import', $csv, $this->same([
-            'email', 'first_name', 'last_name', 'gender', 'phone', 'specialty', 'level', 'batch', 'guardian', 'relationship', 'student_source', 'fee_payment_format',
+            'email', 'first_name', 'last_name', 'gender', 'phone', 'specialty', 'level', 'batch', 'guardian', 'relationship', 'student_source', 'fee_payment_format', 'date_of_birth',
         ]));
 
         $ada = Student::where('email', 'ada@example.com')->firstOrFail();
@@ -151,15 +151,15 @@ class StudentAndAcademicImportsTest extends TestCase
         ]);
 
         // No student_source column at all: it is optional.
-        $csv = "email,first_name,last_name,gender,specialty,batch,guardian,relationship,matricule\n"
-            . "ada@example.com,Ada,Lovelace,F,Networking,2025/2026,Paul Biya,Father, ub26s001 \n"   // 2: trimmed, upper-cased
-            . "alan@example.com,Alan,Turing,M,Networking,2025/2026,Paul Biya,Father,\n"             // 3: no matricule
-            . "bob@example.com,Bob,Marley,M,Networking,2025/2026,Paul Biya,Father,ub25s001\n"       // 4: taken at the school
-            . "eve@example.com,Eve,Online,F,Networking,2025/2026,Paul Biya,Father,UB26S001\n"       // 5: taken by row 2
-            . "sam@example.com,Sam,Smith,M,Networking,2025/2026,Paul Biya,Father,UB 26#1\n";        // 6: invalid characters
+        $csv = "email,first_name,last_name,gender,specialty,batch,guardian,relationship,matricule,date_of_birth\n"
+            . "ada@example.com,Ada,Lovelace,F,Networking,2025/2026,Paul Biya,Father, ub26s001 ,2008-05-14\n"   // 2: trimmed, upper-cased
+            . "alan@example.com,Alan,Turing,M,Networking,2025/2026,Paul Biya,Father,,2008-05-14\n"             // 3: no matricule
+            . "bob@example.com,Bob,Marley,M,Networking,2025/2026,Paul Biya,Father,ub25s001,2008-05-14\n"       // 4: taken at the school
+            . "eve@example.com,Eve,Online,F,Networking,2025/2026,Paul Biya,Father,UB26S001,2008-05-14\n"       // 5: taken by row 2
+            . "sam@example.com,Sam,Smith,M,Networking,2025/2026,Paul Biya,Father,UB 26#1,2008-05-14\n";        // 6: invalid characters
 
         $job = $this->import('/api/v1/student/import', $csv, $this->same([
-            'email', 'first_name', 'last_name', 'gender', 'specialty', 'batch', 'guardian', 'relationship', 'matricule',
+            'email', 'first_name', 'last_name', 'gender', 'specialty', 'batch', 'guardian', 'relationship', 'matricule', 'date_of_birth',
         ]));
 
         $this->assertSame('UB26S001', Student::where('email', 'ada@example.com')->value('matricule'));
@@ -169,6 +169,34 @@ class StudentAndAcademicImportsTest extends TestCase
         $this->assertEqualsCanonicalizing([
             'Rows 4–5: Another student at this school already has this matricule.',
             'Row 6: Matricule may only use letters, numbers, /, - and _.',
+        ], $this->summaries($job));
+    }
+
+    public function test_student_import_requires_a_date_of_birth_in_the_past(): void
+    {
+        Event::fake([StudentRegistered::class]);
+        DB::table('student_batches')->insert(['id' => 'b-1', 'name' => '2025/2026', 'description' => 'x', 'school_branch_id' => 'branch-1']);
+        DB::table('parents')->insert(['id' => 'p-1', 'name' => 'Paul Biya', 'phone' => '677123456', 'address' => 'Yaounde', 'school_branch_id' => 'branch-1']);
+        DB::table('stu_par_relationships')->insert(['id' => 'r-1', 'name' => 'Father']);
+
+        $csv = "email,first_name,last_name,gender,specialty,batch,guardian,relationship,date_of_birth\n"
+            . "ada@example.com,Ada,Lovelace,F,Networking,2025/2026,Paul Biya,Father,14/05/2008\n"     // 2
+            . "alan@example.com,Alan,Turing,M,Networking,2025/2026,Paul Biya,Father,39582\n"          // 3: an Excel date
+            . "bob@example.com,Bob,Marley,M,Networking,2025/2026,Paul Biya,Father,\n"                 // 4: missing
+            . "eve@example.com,Eve,Online,F,Networking,2025/2026,Paul Biya,Father,2099-01-01\n"       // 5: in the future
+            . "sam@example.com,Sam,Smith,M,Networking,2025/2026,Paul Biya,Father,someday\n";          // 6: not a date
+
+        $job = $this->import('/api/v1/student/import', $csv, $this->same([
+            'email', 'first_name', 'last_name', 'gender', 'specialty', 'batch', 'guardian', 'relationship', 'date_of_birth',
+        ]));
+
+        $this->assertSame('2008-05-14', substr((string) Student::where('email', 'ada@example.com')->value('DOB'), 0, 10));
+        $this->assertSame('2008-05-14', substr((string) Student::where('email', 'alan@example.com')->value('DOB'), 0, 10));
+        $this->assertSame(2, $job->successful_items);
+        $this->assertEqualsCanonicalizing([
+            'Row 4: Date of birth is required.',
+            'Row 5: Date of birth must be in the past.',
+            'Row 6: Not a date. Write it as YYYY-MM-DD, for example 2027-01-31.',
         ], $this->summaries($job));
     }
 

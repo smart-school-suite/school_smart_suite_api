@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Student;
 
+use App\Support\Student\DateOfBirth;
+
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateStudentRequest extends FormRequest
@@ -34,7 +36,14 @@ class UpdateStudentRequest extends FormRequest
             'relationship_id' => 'sometimes|nullable|string|exists:stu_par_relationships,id',
             'student_source_id' => 'sometimes|nullable|string|exists:student_sources,id',
             'gender_id' => 'sometimes|nullable|string|exists:genders,id',
-            'matricule' => 'sometimes|nullable|string|max:50'
+            'matricule' => 'sometimes|nullable|string|max:50',
+            // Required once a student has one: it can be corrected, not cleared.
+            'DOB' => ['sometimes', ...DateOfBirth::rules()],
         ];
+    }
+
+    public function messages(): array
+    {
+        return DateOfBirth::messages();
     }
 }
