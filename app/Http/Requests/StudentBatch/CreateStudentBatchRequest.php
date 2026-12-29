@@ -4,6 +4,7 @@ namespace App\Http\Requests\StudentBatch;
 
 use Illuminate\Foundation\Http\FormRequest;
 use App\Http\Requests\Concerns\SanitizesRichText;
+use App\Rules\LetterName;
 
 class CreateStudentBatchRequest extends FormRequest
 {
@@ -23,8 +24,13 @@ class CreateStudentBatchRequest extends FormRequest
     public function rules()
     {
         return [
-            'name' => 'required|string',
+            'name' => ['required', 'string', 'min:3', 'max:100', new LetterName()],
             'description' => 'required|string'
         ];
+    }
+
+    public function attributes(): array
+    {
+        return ['name' => 'batch name'];
     }
 }
