@@ -19,6 +19,7 @@ use App\Models\Student;
 use App\Models\SemesterTimetable\SemesterTimetableVersion;
 use App\Schedular\SemesterTimetable\Solution\Support\Text;
 use App\Schedular\SemesterTimetable\Solution\Support\Time;
+use App\Services\Notification\TeacherNotifier;
 use App\Services\SemesterTimetable\Support\ActiveCommitments;
 use App\Services\SemesterTimetable\TimetableGenerationDispatcher;
 use Carbon\Carbon;
@@ -269,6 +270,9 @@ class JointCourseTimetableService
                 throw new JointCourseSlotConflict($conflicts);
             }
 
+            $notifier = app(TeacherNotifier::class);
+            $lessonsBefore = $notifier->jointLessonsNow($jointCourse->id);
+
             JointCourseSlot::where('school_branch_id', $currentSchool->id)
                 ->where('semester_joint_course_id', $jointCourse->id)
                 ->delete();
@@ -284,6 +288,8 @@ class JointCourseTimetableService
                     'end_time' => $slot['end_time'],
                 ]);
             }
+
+            $notifier->jointLessonsChanged($jointCourse, $lessonsBefore);
 
             return $warnings;
         });

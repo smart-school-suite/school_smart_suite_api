@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use App\Models\Teacher;
 use App\Models\Teacher\TeacherSpecialty;
+use App\Services\Notification\TeacherNotifier;
 
 class TeacherCoursePreferenceService
 {
@@ -111,6 +112,7 @@ class TeacherCoursePreferenceService
             })->toArray();
 
             TeacherCoursePreference::insert($insertData);
+            app(TeacherNotifier::class)->coursesAssigned($teacherId, $schoolBranchId, $requestedCourseIds);
 
             return [
                 'teacher_id'       => $teacherId,
@@ -229,6 +231,7 @@ class TeacherCoursePreferenceService
                 ->where('teacher_id', $teacherId)
                 ->whereIn('course_id', $assignedCourseIds)
                 ->delete();
+            app(TeacherNotifier::class)->coursesRemoved($teacherId, $schoolBranchId, $assignedCourseIds);
 
             $courseNames = Courses::whereIn('id', $assignedCourseIds)
                 ->pluck('course_title', 'id')
@@ -356,9 +359,10 @@ class TeacherCoursePreferenceService
             }
 
             // One teacher per course: the new teacher replaces every existing assignment.
-            TeacherCoursePreference::where('school_branch_id', $schoolBranchId)
-                ->where('course_id', $courseId)
-                ->delete();
+            $replaced = TeacherCoursePreference::where('school_branch_id', $schoolBranchId)->where('course_id', $courseId);
+            $replacedTeacherIds = (clone $replaced)->pluck('teacher_id')->unique()->reject(fn ($id) => $id === $newTeacherId);
+            $alreadyTeaches = (clone $replaced)->where('teacher_id', $newTeacherId)->exists();
+            $replaced->delete();
 
 
             TeacherCoursePreference::create([
@@ -367,6 +371,13 @@ class TeacherCoursePreferenceService
                 'teacher_id' => $newTeacherId,
                 'school_branch_id' => $schoolBranchId,
             ]);
+
+            $notifier = app(TeacherNotifier::class);
+            $replacedTeacherIds->each(fn ($id) => $notifier->coursesRemoved($id, $schoolBranchId, [$courseId]));
+            if (!$alreadyTeaches) {
+                $notifier->coursesAssigned($newTeacherId, $schoolBranchId, [$courseId]);
+            }
+
             return [
                 'course_id' => $courseId,
                 'old_teacher_id' => $oldTeacherIdToUse,

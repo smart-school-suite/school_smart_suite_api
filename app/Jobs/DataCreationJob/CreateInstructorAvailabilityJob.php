@@ -6,11 +6,11 @@ use App\Models\InstructorAvailability;
 use App\Models\SchoolSemester;
 use App\Models\Teacher;
 use App\Models\Teacher\TeacherSpecialty;
-use App\Notifications\TeacherNewSemesterAvailable;
+use App\Services\Notification\TeacherNotifier;
+use App\Services\SemesterTimetable\TimetableGenerationDispatcher;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Notification;
 
 /**
  * Opens an availability record for every teacher who teaches the
@@ -32,7 +32,7 @@ class CreateInstructorAvailabilityJob implements ShouldQueue
     public function handle(): void
     {
         $schoolSemester = SchoolSemester::where('school_branch_id', $this->schoolBranchId)
-            ->with(['schoolYear.specialty.level', 'schoolYear.systemAcademicYear', 'semester'])
+            ->with('schoolYear.specialty')
             ->find($this->schoolSemesterId);
 
         if (!$schoolSemester) {
@@ -61,12 +61,11 @@ class CreateInstructorAvailabilityJob implements ShouldQueue
             ]);
         }
 
-        Notification::send($teachers, new TeacherNewSemesterAvailable([
-            'schoolYear' => $schoolSemester->schoolYear?->systemAcademicYear?->name,
-            'semester' => $schoolSemester->semester?->name,
-            'specialty' => $specialty->specialty_name,
-            'level' => $specialty->level?->name,
-        ]));
+        app(TeacherNotifier::class)->semesterOpened(
+            $schoolSemester,
+            $teachers->pluck('id'),
+            askForTimes: !app(TimetableGenerationDispatcher::class)->ignoresTeacherPreference((object) ['id' => $this->schoolBranchId]),
+        );
     }
 
     private function getTeachers(string $specialtyId)

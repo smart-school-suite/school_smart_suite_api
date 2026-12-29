@@ -4,6 +4,7 @@ namespace Tests\Feature\Notification\Push;
 
 use App\Models\PushDelivery;
 use App\Models\Student;
+use App\Models\Teacher;
 use App\Services\Push\PushResult;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -77,5 +78,16 @@ class DiagnosePushTest extends TestCase
         $this->artisan('push:diagnose', ['--student' => 'stu-2'])
             ->expectsOutputToContain('No device registered for this student')
             ->assertFailed();
+    }
+
+    public function test_a_teachers_devices_and_a_test_push(): void
+    {
+        $this->device(Teacher::inBranch('branch-1')->find('tea-1'), str_repeat('t', 30) . 'TEACH1', 'android', 'install-1');
+
+        $this->artisan('push:diagnose', ['--teacher' => 'ada@example.test', '--send' => true])
+            ->expectsOutputToContain('1 teacher device(s) registered')
+            ->expectsOutputToContain('token …TEACH1')
+            ->expectsOutputToContain('accepted by FCM')
+            ->assertSuccessful();
     }
 }

@@ -130,6 +130,12 @@ class ActivateExamTimetableTest extends TestCase
         // The version with slots is the active one; there is no separate active record.
         $this->assertSame($version->id, $this->activation->activeFor($this->school, 'exam-a')['active_version']['id']);
         $this->assertSame([$version->id], ExamTimetableVersion::where('exam_id', 'exam-a')->active()->pluck('id')->all());
+
+        // Whoever invigilates is told.
+        $told = DB::table('notifications')->pluck('data', 'notifiable_id')->map(fn ($data) => json_decode($data)->type);
+        $invigilating = ExamInvigilator::whereIn('id', ExamSessionInvigilator::pluck('invigilator_id'))->pluck('actorable_id');
+        $this->assertEqualsCanonicalizing($invigilating->all(), $told->keys()->all());
+        $this->assertSame(['exam_timetable_published'], $told->unique()->values()->all());
     }
 
     public function test_activating_another_version_replaces_the_first(): void

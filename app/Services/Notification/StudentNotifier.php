@@ -240,7 +240,7 @@ class StudentNotifier
             $this->send(
                 ExamCandidate::where('exam_id', $exam->id)->pluck('student_id'),
                 $exam->school_branch_id,
-                new ExamTimetablePublished((string) $exam->id, $this->examName($exam->examType), Formats::date($exam->start_date), $updated),
+                new ExamTimetablePublished((string) $exam->id, Formats::examName($exam->examType), Formats::date($exam->start_date), $updated),
             );
         });
     }
@@ -255,7 +255,7 @@ class StudentNotifier
             $this->send(
                 ResitCandidates::where('resit_exam_id', $exam->id)->pluck('student_id'),
                 $exam->school_branch_id,
-                new ResitTimetablePublished((string) $exam->id, $this->examName($exam->examType, 'resit'), Formats::date($exam->start_date), $updated),
+                new ResitTimetablePublished((string) $exam->id, Formats::examName($exam->examType, 'resit'), Formats::date($exam->start_date), $updated),
             );
         });
     }
@@ -283,7 +283,7 @@ class StudentNotifier
             if (! $exam) {
                 return;
             }
-            $name = $this->examName($exam->examType);
+            $name = Formats::examName($exam->examType);
             $resits = Studentresit::where('exam_id', $exam->id)
                 ->selectRaw('student_id, COUNT(*) as total')
                 ->groupBy('student_id')
@@ -312,7 +312,7 @@ class StudentNotifier
             $this->send(
                 ResitCandidates::where('resit_exam_id', $exam->id)->pluck('student_id'),
                 $exam->school_branch_id,
-                new ResitResultsPublished((string) $exam->id, $this->examName($exam->examType, 'resit')),
+                new ResitResultsPublished((string) $exam->id, Formats::examName($exam->examType, 'resit')),
             );
         });
     }
@@ -351,7 +351,7 @@ class StudentNotifier
                 new AnnouncementPublished(
                     (string) $announcement->id,
                     trim((string) $announcement->title) ?: 'New announcement',
-                    $this->excerpt($announcement->content),
+                    Formats::excerpt($announcement->content),
                 ),
             );
         });
@@ -430,23 +430,6 @@ class StudentNotifier
             ->when($branchId, fn ($q) => $q->where('school_branch_id', $branchId))
             ->where('dropout_status', false)
             ->get();
-    }
-
-    private function examName(mixed $examType, string $kind = 'exam'): string
-    {
-        $name = trim((string) ($examType?->exam_name ?? ''));
-        if ($name === '') {
-            return $kind === 'resit' ? 'Resit exams' : 'Exams';
-        }
-        return $kind === 'resit' && stripos($name, 'resit') === false ? "{$name} resit" : $name;
-    }
-
-    /** Plain text start of rich text, for a notification body. */
-    private function excerpt(?string $html, int $length = 160): string
-    {
-        $text = html_entity_decode(strip_tags(preg_replace('/<(br|\/p|\/li|\/h[1-6])\b[^>]*>/i', ' ', (string) $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $text = trim(preg_replace('/\s+/u', ' ', $text));
-        return mb_strlen($text) > $length ? rtrim(mb_substr($text, 0, $length - 1)) . '…' : $text;
     }
 
     private function reversed(?string $studentId, ?string $branchId, string $kind, string $label, mixed $amount, ?string $reference): void

@@ -231,6 +231,7 @@ class ResitTimetableTest extends TestCase
         $this->assertSame(0, ResitSessionInvigilator::whereNull('resit_session_hall_id')->count());
         $this->assertSame('spec-1', Resitexamtimetable::first()->specialty_id);
         $this->assertSame($version->id, $this->resitActivation->activeFor($this->school, 'resit-1')['active_version']['id']);
+        $this->assertGreaterThan(0, DB::table('notifications')->where('notifiable_type', (new Teacher())->getMorphClass())->where('data', 'like', '%resit_timetable_published%')->count(), 'invigilators are told');
     }
 
     public function test_active_exams_make_halls_invigilators_and_candidates_busy_for_resits(): void

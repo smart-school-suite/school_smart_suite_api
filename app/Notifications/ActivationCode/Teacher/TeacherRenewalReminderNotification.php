@@ -42,6 +42,7 @@ class TeacherRenewalReminderNotification extends Notification implements ShouldQ
     public function toArray(object $notifiable): array
     {
         return [
+            'type' => 'subscription_renewal_reminder',
             'title' => 'Subscription Renewal Reminder',
             'body'  => "Your school's subscription expires in {$this->daysRemaining} days (on {$this->expiryDate}). Please contact your school administrator to renew it.",
         ];
@@ -53,5 +54,11 @@ class TeacherRenewalReminderNotification extends Notification implements ShouldQ
             'title' => 'Subscription Renewal Reminder',
             'body'  => "Your school's subscription expires in {$this->daysRemaining} days (on {$this->expiryDate}). Please contact your school administrator to renew it.",
         ]);
+    }
+
+    /** The same type on Ably as in the in-app list (Laravel would send the class name). */
+    public function broadcastType(): string
+    {
+        return 'subscription_renewal_reminder';
     }
 }

@@ -320,4 +320,23 @@ class StudentAndAcademicImportsTest extends TestCase
             'Row 8: Resit result must be no resit, resit, high resit potential or low resit potential.',
         ], $this->summaries($job));
     }
+
+    public function test_importing_teacher_courses_and_specialties_tells_each_teacher_once(): void
+    {
+        $this->seedTeacher(['id' => 'tea-1', 'name' => 'Ada L', 'first_name' => 'Ada', 'last_name' => 'L', 'password' => 'x', 'username' => 'ada', 'email' => 'ada@example.test', 'gender_id' => 'g-f', 'school_branch_id' => 'branch-1']);
+        foreach (['SWE101' => 'Programming', 'SWE102' => 'Databases'] as $code => $title) {
+            DB::table('courses')->insert(['id' => $code, 'course_code' => $code, 'course_title' => $title, 'credit' => 3, 'status' => 'active', 'school_branch_id' => 'branch-1', 'semester_id' => 'sem-1']);
+            DB::table('course_specialties')->insert(['id' => $code, 'course_id' => $code, 'specialty_id' => 'swe-1', 'school_branch_id' => 'branch-1']);
+        }
+
+        DB::table('teacher_levels')->insert(['id' => 'tl-1', 'teacher_id' => 'tea-1', 'level_id' => DB::table('specialties')->where('id', 'swe-1')->value('level_id'), 'school_branch_id' => 'branch-1']);
+
+        $this->import('/api/v1/teacher-specialty/import', "teacher,specialty,level\nAda L,Software Engineering,Level One\n", $this->same(['teacher', 'specialty', 'level']));
+        $this->import('/api/v1/teacher-course/import', "teacher,course\nAda L,SWE101\nAda L,SWE102\nAda L,NOPE\n", $this->same(['teacher', 'course']));
+
+        $sent = DB::table('notifications')->where('notifiable_id', 'tea-1')->pluck('data')->map(fn ($data) => json_decode($data, true))->pluck('body', 'type');
+        $this->assertCount(2, $sent);
+        $this->assertStringContainsString('**Software Engineering', $sent['specialty_assigned']);
+        $this->assertSame('You now teach **Databases (SWE102)** and **Programming (SWE101)**.', $sent['course_assigned']);
+    }
 }
