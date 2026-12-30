@@ -44,6 +44,8 @@ class AppServiceProvider extends ServiceProvider
             ? class_basename($request->user()) . ':' . $request->user()->getKey()
             : $request->ip();
         RateLimiter::for('push-devices', fn (Request $request) => Limit::perMinute(30)->by($perUser($request)));
+        RateLimiter::for('course-material-uploads', fn (Request $request) => Limit::perMinute(40)->by($perUser($request)));
+        RateLimiter::for('course-material-downloads', fn (Request $request) => Limit::perMinute(60)->by($perUser($request)));
         RateLimiter::for('test-notifications', fn (Request $request) => Limit::perMinute(5)->by($perUser($request)));
 
         // App admin sign-in, code and password reset routes: stops guessing a

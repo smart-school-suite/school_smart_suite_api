@@ -14,6 +14,7 @@ use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use App\Models\Student;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 // use App\Events\Analytics\OperationalAnalyticsEvent;
 // use App\Constant\Analytics\Operational\OperationalAnalyticsEvent as OperationalEvent;
@@ -689,6 +690,12 @@ class CourseService
     /**
      * The active courses of a branch that are taught in a specialty.
      */
+    /** The courses the student takes: the active ones of their class (a specialty is already per level). */
+    public function coursesOfStudent(Student $student): Builder
+    {
+        return $this->activeCoursesForSpecialty((object) ['id' => $student->school_branch_id], (string) $student->specialty_id);
+    }
+
     private function activeCoursesForSpecialty(object $currentSchool, string $specialtyId)
     {
         return Courses::where('school_branch_id', $currentSchool->id)

@@ -6,6 +6,7 @@ use App\Models\ExamTimetable\ExamTimetableSlot;
 use App\Models\Resitexamtimetable;
 use App\Models\Teacher;
 use App\Services\SemesterTimetable\Support\ActiveCommitments;
+use Illuminate\Support\Facades\DB;
 
 /**
  * What keeps each kind of record from being deleted. Each check refuses
@@ -62,6 +63,8 @@ class DeletionChecks
             'exam timetable slot' => DeletionGuard::countWhere('exam_timetable_slots', 'course_id', $id),
             'resit timetable slot' => DeletionGuard::countWhere('resit_exam_timetable_slots', 'course_id', $id),
             'class timetable slot' => DeletionGuard::countWhere('timetable_slots', 'course_id', $id),
+            // Until their files are gone too: deleting the course would forget where they are.
+            'learning material' => DB::table('course_materials')->where('course_id', $id)->whereNull('file_deleted_at')->count(),
         ], 'Deactivate it instead to stop using it.');
     }
 

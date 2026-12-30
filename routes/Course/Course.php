@@ -2,6 +2,8 @@
 
 
 use App\Http\Controllers\Course\CourseController;
+use App\Http\Controllers\CourseMaterial\StudentMaterialController;
+use App\Http\Controllers\CourseMaterial\TeacherMaterialController;
 use App\Http\Controllers\Teacher\TeacherAppController;
 use Illuminate\Support\Facades\Route;
 
@@ -51,6 +53,25 @@ Route::post('/bulk-activate', [CourseController::class, 'bulkActivateCourse'])
 
 Route::post('/bulk-deactivate', [CourseController::class, 'bulkDeactivateCourse'])
     ->name('courses.bulk-deactivate');
+
+// Learning materials. Before /student/{studentId}, which would take /student/materials.
+Route::controller(StudentMaterialController::class)->prefix('/student/materials')->name('course.student.materials.')->group(function () {
+    Route::get('/', 'index')->name('index');
+    Route::get('/{materialId}', 'show')->name('show');
+    Route::post('/{materialId}/download', 'download')->middleware('throttle:course-material-downloads')->name('download');
+});
+Route::controller(TeacherMaterialController::class)->prefix('/teacher')->name('course.teacher.materials.')->group(function () {
+    Route::get('/materials', 'index')->name('index');
+    Route::get('/materials/{materialId}', 'show')->name('show');
+    Route::patch('/materials/{materialId}', 'update')->name('update');
+    Route::delete('/materials/{materialId}', 'destroy')->name('destroy');
+    Route::post('/materials/{materialId}/download', 'download')->middleware('throttle:course-material-downloads')->name('download');
+    Route::middleware('throttle:course-material-uploads')->group(function () {
+        Route::post('/courses/{courseId}/material-uploads', 'startUpload')->name('uploads.start');
+        Route::post('/material-uploads/{uploadId}/complete', 'completeUpload')->name('uploads.complete');
+        Route::delete('/material-uploads/{uploadId}', 'cancelUpload')->name('uploads.cancel');
+    });
+});
 
 Route::get('/student/{studentId}', [CourseController::class, "getAllCoursesByStudentId"])->name("get.courses.by.studentId");
 Route::get('/semester/{semesterId}/student/{studentId}', [CourseController::class, "getCoursesByStudentIdSemesterId"])->name("get.courses.by.semester.student");

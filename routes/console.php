@@ -95,6 +95,13 @@ Schedule::command('notifications:send-due')
     ->withoutOverlapping(10)
     ->onOneServer();
 
+// Course materials: files of unfinished uploads and of deleted materials.
+Schedule::command('course-materials:clean')
+    ->hourly()
+    ->withoutOverlapping(60)
+    ->runInBackground()
+    ->onOneServer();
+
 Schedule::command('model:prune', ['--model' => [\App\Models\PushDelivery::class]])
     ->dailyAt('03:15')
     ->timezone('Africa/Douala')
