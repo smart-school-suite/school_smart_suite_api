@@ -8,7 +8,7 @@ use App\Services\Notification\AdminActivityNotifier;
 use App\Notifications\AdminActivity\AdminActivity;
 use App\Models\Specialty;
 use App\Models\Teacher;
-use App\Notifications\SpecialtyAssignedToTeacher;
+use App\Services\Notification\TeacherNotifier;
 use Exception;
 use Illuminate\Support\Facades\DB;
 use Carbon\Carbon;
@@ -174,30 +174,16 @@ class TeacherService
     public function addSpecailtyPreference(array $preferenceData, object $currentSchool)
     {
         $result = [];
-        $teacher = null;
-        $specialties = [];
-        $specialty = null;
         foreach ($preferenceData as $preference) {
-            if ($specialty == null) {
-                $specialtyDetails = Specialty::where("school_branch_id", $currentSchool->id)
-                    ->with('level')
-                    ->find($preference['specialty_id']);
-                $specialty = $specialtyDetails;
-            }
-            if ($teacher == null) {
-                $teacherDetails = Teacher::inBranch($currentSchool->id)
-                    ->find($preference['teacher_id']);
-                $teacher = $teacherDetails;
-            }
-            $createdEntry = TeacherSpecialty::create([
+            $result[] = TeacherSpecialty::create([
                 'specialty_id' => $preference["specialty_id"],
                 'teacher_id' =>  $preference['teacher_id'],
                 "school_branch_id" => $currentSchool->id
             ]);
-            $result[] = $createdEntry;
-            $specialties[] = "{$specialty->specialty_name}, {$specialty->level->name}";
         }
-        $teacher->notify(new SpecialtyAssignedToTeacher($specialties));
+        foreach (collect($result)->groupBy('teacher_id') as $teacherId => $added) {
+            app(TeacherNotifier::class)->specialtiesAssigned((string) $teacherId, $currentSchool->id, $added->pluck('specialty_id'), email: true);
+        }
         return $result;
     }
     public function deactivateTeacher(string $teacherId, object $currentSchool, object $authAdmin)

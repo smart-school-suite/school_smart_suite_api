@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Things that are published at a time (now or later): exam and resit
- * results, announcements, school events. Each is announced to its students
- * once, when its time comes.
+ * results, announcements, school events. Each is announced once, when its time
+ * comes: results to students, announcements and events to teachers too.
  *
  * An item is claimed by setting its "notified" column where it is still
  * empty, so two runs (or a run and an immediate publish) never both send.
@@ -20,7 +20,7 @@ class DueStudentNotifications
 {
     public const WINDOW_HOURS = 48;
 
-    public function __construct(private StudentNotifier $notifier) {}
+    public function __construct(private StudentNotifier $notifier, private TeacherNotifier $teachers) {}
 
     /** @return array<string, int> what was announced, by kind */
     public function run(): array
@@ -50,6 +50,7 @@ class DueStudentNotifications
         return $this->sweep('announcements', 'notification_sent_at', [], function ($row) {
             if ($announcement = Announcement::find($row->id)) {
                 $this->notifier->announcementPublished($announcement);
+                $this->teachers->announcementPublished($announcement);
             }
         }, published: true);
     }
@@ -59,6 +60,7 @@ class DueStudentNotifications
         return $this->sweep('school_events', 'notification_sent_at', [], function ($row) {
             if ($event = SchoolEvent::find($row->id)) {
                 $this->notifier->schoolEventPublished($event);
+                $this->teachers->schoolEventPublished($event);
             }
         }, published: true);
     }

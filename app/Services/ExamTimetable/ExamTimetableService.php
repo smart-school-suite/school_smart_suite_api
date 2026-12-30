@@ -3,6 +3,7 @@
 namespace App\Services\ExamTimetable;
 
 use App\Services\Notification\StudentNotifier;
+use App\Services\Notification\TeacherNotifier;
 use App\Exceptions\AppException;
 use App\Jobs\NotificationJobs\SendAdminExamTimetableAvailableNotificationJob;
 use Illuminate\Support\Facades\DB;
@@ -388,6 +389,11 @@ class ExamTimetableService
 
             $updatedTimetables = collect();
             $specialtyIds = [];
+            $teachers = app(TeacherNotifier::class);
+            $papersBefore = Examtimetable::where('school_branch_id', $currentSchool->id)
+                ->whereIn('id', array_filter(array_column($examTimetableEntries, 'entry_id')))
+                ->pluck('exam_id')->filter()->unique()
+                ->mapWithKeys(fn ($examId) => [$examId => $teachers->papersNow((string) $examId)]);
             DB::transaction(function () use ($examTimetableEntries, $currentSchool, &$updatedTimetables, $specialtyIds) {
                 foreach ($examTimetableEntries as $entryData) {
                     $entryId = $entryData['entry_id'] ?? null;
@@ -423,6 +429,7 @@ class ExamTimetableService
             });
             $updatedTimetables->pluck('exam_id')->filter()->unique()
                 ->each(fn ($examId) => app(StudentNotifier::class)->examTimetablePublished((string) $examId, updated: true));
+            $papersBefore->each(fn ($papers, $examId) => $teachers->papersPublished((string) $examId, $papers, updated: true));
 
             AdminActionEvent::dispatch(
                 [

@@ -6,7 +6,7 @@ use App\Models\Schoolbranches;
 use Carbon\Carbon;
 use Throwable;
 
-/** How amounts and dates read in student notifications. */
+/** How amounts and dates read in student and teacher notifications. */
 final class Formats
 {
     /** @var array<string, string> branch id => currency code */
@@ -46,6 +46,24 @@ final class Formats
             self::$currencies[$branchId] = is_string($currency) && $currency !== 'N/A' ? $currency : '';
         }
         return self::$currencies[$branchId];
+    }
+
+    /** An exam type's name; "First Semester Exam resit" for its resits. */
+    public static function examName(?object $examType, string $kind = 'exam'): string
+    {
+        $name = trim((string) ($examType?->exam_name ?? ''));
+        if ($name === '') {
+            return $kind === 'resit' ? 'Resit exams' : 'Exams';
+        }
+        return $kind === 'resit' && stripos($name, 'resit') === false ? "{$name} resit" : $name;
+    }
+
+    /** Plain text start of rich text, for a notification body. */
+    public static function excerpt(?string $html, int $length = 160): string
+    {
+        $text = html_entity_decode(strip_tags(preg_replace('/<(br|\/p|\/li|\/h[1-6])\b[^>]*>/i', ' ', (string) $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = trim(preg_replace('/\s+/u', ' ', $text));
+        return mb_strlen($text) > $length ? rtrim(mb_substr($text, 0, $length - 1)) . '…' : $text;
     }
 
     /** For tests. */

@@ -4,6 +4,7 @@ namespace App\Console\Commands\Notification;
 
 use App\Models\PushDelivery;
 use App\Models\Student;
+use App\Models\Teacher;
 use App\Models\UserDevices;
 use App\Services\Push\FcmPushGateway;
 use App\Services\Push\FirebaseCredentials;
@@ -21,8 +22,8 @@ use Throwable;
 /**
  * Says why phones do (not) get push notifications, step by step, the way
  * a push travels: switched on -> credentials -> FCM accepts them -> a queue
- * worker sends the jobs -> the student has a registered device -> what FCM
- * answered for recent pushes. With --student it looks at one student; with
+ * worker sends the jobs -> the person has a registered device -> what FCM
+ * answered for recent pushes. With --student or --teacher it looks at one person; with
  * --send it pushes a test straight to their devices and prints FCM's answer.
  *
  * Never prints a token or a credential: tokens are shortened to their last
@@ -30,14 +31,16 @@ use Throwable;
  *
  *   php artisan push:diagnose
  *   php artisan push:diagnose --student=jane@example.com --send
+ *   php artisan push:diagnose --teacher=ada@example.com --send
  */
 class DiagnosePushNotifications extends Command
 {
     protected $signature = 'push:diagnose
         {--student= : A student id, e-mail or matricule: show their devices and recent pushes}
-        {--send : With --student, push a test notification to their devices now (bypasses the queue) and show what FCM answered}';
+        {--teacher= : A teacher id or e-mail: the same for a teacher}
+        {--send : With --student or --teacher, push a test notification to their devices now (bypasses the queue) and show what FCM answered}';
 
-    protected $description = 'Check every step push notifications need, and optionally send a test push to a student';
+    protected $description = 'Check every step push notifications need, and optionally send a test push to a student or teacher';
 
     private bool $healthy = true;
 
@@ -76,11 +79,16 @@ class DiagnosePushNotifications extends Command
         $this->deliveries();
 
         if ($this->option('student')) {
-            return $this->student((string) $this->option('student'), $gateway);
+            $key = (string) $this->option('student');
+            return $this->person('student', $key, Student::where('id', $key)->orWhere('email', $key)->orWhere('matricule', $key)->first(), $gateway);
+        }
+        if ($this->option('teacher')) {
+            $key = (string) $this->option('teacher');
+            return $this->person('teacher', $key, Teacher::where('id', $key)->orWhere('email', $key)->first(), $gateway);
         }
 
         $this->newLine();
-        $this->line($this->healthy ? '<info>No problem found on the server.</info> If a phone still gets nothing, run with --student=… --send.' : '<error>Fix the steps marked ✗ above.</error>');
+        $this->line($this->healthy ? '<info>No problem found on the server.</info> If a phone still gets nothing, run with --student=… --send (or --teacher=…).' : '<error>Fix the steps marked ✗ above.</error>');
         return $this->healthy ? self::SUCCESS : self::FAILURE;
     }
 
@@ -115,14 +123,20 @@ class DiagnosePushNotifications extends Command
 
     private function devices(): void
     {
-        $students = UserDevices::where('devicesable_type', (new Student())->getMorphClass());
-        $total = (clone $students)->count();
-        $byPlatform = (clone $students)->select('platform', DB::raw('count(*) as n'))->groupBy('platform')->pluck('n', 'platform')->all();
-        $recent = (clone $students)->where('last_used_at', '>=', now()->subDays(7))->count();
+        $this->devicesOf('student', Student::class);
+        $this->devicesOf('teacher', Teacher::class);
+    }
+
+    private function devicesOf(string $role, string $model): void
+    {
+        $devices = UserDevices::where('devicesable_type', (new $model())->getMorphClass());
+        $total = (clone $devices)->count();
+        $byPlatform = (clone $devices)->select('platform', DB::raw('count(*) as n'))->groupBy('platform')->pluck('n', 'platform')->all();
+        $recent = (clone $devices)->where('last_used_at', '>=', now()->subDays(7))->count();
         $this->check(
             $total > 0,
-            "{$total} student device(s) registered (" . $this->pairs($byPlatform) . "), {$recent} seen in the last 7 days",
-            'No student device is registered: the apps never sent a token (POST student/devices). Open the installed app signed in, allow notifications, and check again.',
+            "{$total} {$role} device(s) registered (" . $this->pairs($byPlatform) . "), {$recent} seen in the last 7 days",
+            "No {$role} device is registered: the apps never sent a token (POST {$role}/devices). Open the installed app signed in, allow notifications, and check again.",
         );
     }
 
@@ -146,19 +160,18 @@ class DiagnosePushNotifications extends Command
         $this->check($broken === 0 || $sent > 0, 'FCM accepted pushes recently', 'Recent pushes failed with credential or project errors (see the codes above).');
     }
 
-    private function student(string $key, PushGateway $gateway): int
+    private function person(string $role, string $key, Student|Teacher|null $person, PushGateway $gateway): int
     {
-        $student = Student::where('id', $key)->orWhere('email', $key)->orWhere('matricule', $key)->first();
         $this->newLine();
-        if (! $student) {
-            $this->error("No student matches {$key}.");
+        if (! $person) {
+            $this->error("No {$role} matches {$key}.");
             return self::FAILURE;
         }
-        $this->line("<options=bold>Student {$student->id}</>");
+        $this->line("<options=bold>" . ucfirst($role) . " {$person->id}</>");
 
-        $devices = UserDevices::where('devicesable_type', $student->getMorphClass())->where('devicesable_id', (string) $student->id)->orderByDesc('last_used_at')->get();
+        $devices = UserDevices::where('devicesable_type', $person->getMorphClass())->where('devicesable_id', (string) $person->id)->orderByDesc('last_used_at')->get();
         if ($devices->isEmpty()) {
-            $this->bad('No device registered for this student. In the installed app: sign in, allow notifications, then open Settings > Notifications (it re-sends the token).');
+            $this->bad("No device registered for this {$role}. In the installed app: sign in, allow notifications, then open Settings > Notifications (it re-sends the token).");
             return self::FAILURE;
         }
         foreach ($devices as $device) {
@@ -174,7 +187,7 @@ class DiagnosePushNotifications extends Command
             ));
         }
 
-        $this->check(app(NotificationPreferenceService::class)->allowsPush($student, 'account'), 'The student has push turned on', 'The student turned push off in Settings > Notifications.');
+        $this->check(app(NotificationPreferenceService::class)->allowsPush($person, 'account'), "The {$role} has push turned on", "The {$role} turned push off in Settings > Notifications.");
 
         $recent = PushDelivery::whereIn('user_device_id', $devices->pluck('id'))->latest()->limit(5)->get();
         foreach ($recent as $delivery) {
@@ -206,7 +219,7 @@ class DiagnosePushNotifications extends Command
             $this->line(sprintf('  %s %s …%s: %s', $ok ? '<info>✓</info>' : '<error>✗</error>', $device->platform, substr((string) $device->device_token, -6), $ok ? 'accepted by FCM' : "{$result->errorCode} {$result->errorMessage}"));
         }
         $this->line($delivered
-            ? '  FCM accepted it. If the phone shows nothing: notifications are blocked for SSS Student in Android settings, or battery optimisation stops it (see the app docs).'
+            ? '  FCM accepted it. If the phone shows nothing: notifications are blocked for the SSS app in Android settings, or battery optimisation stops it (see the app docs).'
             : '  FCM did not accept it for any device: see the codes above.');
 
         return $delivered ? self::SUCCESS : self::FAILURE;

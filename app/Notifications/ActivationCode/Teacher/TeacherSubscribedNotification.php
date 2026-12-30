@@ -47,6 +47,7 @@ class TeacherSubscribedNotification extends Notification implements ShouldQueue
     public function toArray(object $notifiable): array
     {
         return [
+            'type' => 'subscription_activated',
             'title' => 'Subscription Activated',
             'body'  => "Your school subscription is active until {$this->subscriptionExpiry}. You can now access all teacher features.",
         ];
@@ -58,5 +59,11 @@ class TeacherSubscribedNotification extends Notification implements ShouldQueue
             'title' => 'Subscription Activated',
             'body'  => "Your school subscription is active until {$this->subscriptionExpiry}. You can now access all teacher features.",
         ]);
+    }
+
+    /** The same type on Ably as in the in-app list (Laravel would send the class name). */
+    public function broadcastType(): string
+    {
+        return 'subscription_activated';
     }
 }

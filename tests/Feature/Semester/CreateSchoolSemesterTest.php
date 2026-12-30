@@ -5,7 +5,7 @@ namespace Tests\Feature\Semester;
 use App\Exceptions\AppException;
 use App\Models\InstructorAvailability;
 use App\Models\SchoolSemester;
-use App\Notifications\TeacherNewSemesterAvailable;
+use App\Notifications\Teacher\TeacherNotification;
 use App\Services\Semester\SchoolSemesterService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;

@@ -164,6 +164,7 @@ class TeacherAcrossBranchesTest extends TestCase
         // Back to back is no conflict.
         $this->activate([['teacher_id' => 't', 'day' => 'monday', 'start_time' => '07:00', 'end_time' => '09:00']]);
         $this->assertSame(1, DB::table('timetable_slots')->where('school_branch_id', 'here')->count());
+        $this->assertSame('timetable_available', json_decode(DB::table('notifications')->where('notifiable_id', 't')->sole()->data)->type, 'the refused activation told nobody');
     }
 
     public function test_two_branches_cannot_activate_the_same_hours(): void

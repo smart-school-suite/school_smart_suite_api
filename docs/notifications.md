@@ -100,7 +100,42 @@ Rules:
 
 Every type is mapped to a push category in `config/push.php` (a test checks this).
 
-### Published at a time
+## Teacher notifications
+
+Teachers are told about everything that concerns them, in the app, live over Ably and as a push. All of these go through `App\Services\Notification\TeacherNotifier`, which writes the texts and sends them as `App\Notifications\Teacher\TeacherNotification`: the same `{type, title, body, route?, ...ids}` as students get.
+
+Rules:
+
+- **Only after commit, and never in the way**, like student notifications. A problem is logged as `Teacher notification not sent`.
+- **Only active teachers of the branch.** Joining, leaving, being transferred, deactivated or activated is told whatever the teacher's status is.
+- **Which school.** A teacher can work in several branches. Every notification carries `school_branch_id`, and the text ends with the branch's name for teachers who work in more than one.
+- **Only what changed for them.** When a class, exam or resit timetable is replaced, `TeacherDuties` compares each teacher's lessons or papers before and after, and only teachers whose own part changed are told, including those who have nothing left.
+- **One message for several courses.** Courses assigned together, or by one import, are listed in one notification.
+- **Email** only for a request for preferred teaching times, a specialty preference added by the school, and subscriptions, as before.
+
+| When | Type | Who | Opens |
+|---|---|---|---|
+| Courses assigned (one, several, by import, or by changing a course's teacher) | `course_assigned` | the teacher | Courses |
+| Courses taken away (removed, or given to another teacher) | `course_removed` | the teacher who had them | Courses |
+| Course deactivated / active again | `course_deactivated` / `course_activated` | its teachers | Courses |
+| Added to / removed from a specialty | `specialty_assigned` / `specialty_removed` | the teacher | Courses |
+| Class timetable activated | `timetable_available` | teachers with lessons in it | Schedule |
+| Class timetable replaced, a lesson deleted, or a joint course moved | `timetable_updated` | teachers whose lessons changed | Schedule |
+| Exam timetable activated / changed | `exam_timetable_published` / `exam_timetable_updated` | invigilators and teachers of its courses | the exam timetable |
+| Resit timetable activated / changed | `resit_timetable_published` / `resit_timetable_updated` | the same, for resits | the resit timetable |
+| Semester created, school uses preferred times | `availability_request` | the specialty's teachers | Preferred teaching times |
+| Semester created, school does not | `new_semester_available` | the specialty's teachers | Semester |
+| Semester dates changed | `semester_updated` | the specialty's teachers and those with lessons | Semester |
+| Added to / removed from / transferred between branches | `branch_joined` / `branch_left` / `branch_transferred` | the teacher | Settings |
+| Account deactivated / activated in a branch | `account_deactivated` / `account_activated` | the teacher | Settings |
+| Announcement published | `announcement` | its teacher recipients | Notifications |
+| School event published / deleted before it took place | `school_events` / `school_event_cancelled` | its teacher invitees | the event / Notifications |
+| Elections | as for students | participants | Notifications |
+| Subscription activated / ending soon | `subscription_activated` / `subscription_renewal_reminder` | the teacher | Settings |
+
+Not sent: exam results (the teacher app has no results screen), and being listed as a possible invigilator (teachers are told once the timetable gives them papers).
+
+## Published at a time
 
 Results, announcements and events can be published now or scheduled. The scheduler runs `notifications:send-due` every minute (`DueStudentNotifications`): it announces each item whose `published_at` has come, once, by setting `exam_result_publications.notified_at`, `resit_result_publications.notified_at`, or `notification_sent_at` on announcements and events. Results published "now" are announced straight away by the same code. Only items published in the last 48 hours are considered, so older items are never announced after a deploy.
 
@@ -221,10 +256,10 @@ Run it on the server (`docker compose exec <app container> php artisan push:diag
 3. `FCM_PROJECT_ID` matches the account, and the account is from the apps' project, `smartschoolsuite-60e0b`.
 4. FCM accepts the credentials. This is a validate-only request to a made-up token, so nothing is sent.
 5. Jobs on the `push` queue are being taken by a worker, and no push job has failed for good.
-6. How many student devices are registered.
+6. How many student and teacher devices are registered.
 7. What FCM answered for the last 7 days of pushes, by status and error code.
 
-To look at one student, add `--student=<id, e-mail or matricule>`. It lists their devices (token shortened to its last 6 characters), app version, last use and recent deliveries. Add `--send` to push a test straight to FCM, bypassing the queue, and print FCM's answer for each device.
+To look at one person, add `--student=<id, e-mail or matricule>` or `--teacher=<id or e-mail>`. It lists their devices (token shortened to its last 6 characters), app version, last use and recent deliveries. Add `--send` to push a test straight to FCM, bypassing the queue, and print FCM's answer for each device.
 
 ## Testing push on staging
 

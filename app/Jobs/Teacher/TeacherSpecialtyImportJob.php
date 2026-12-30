@@ -7,6 +7,7 @@ use App\Models\Teacher;
 use App\Models\Teacher\TeacherSpecialty;
 use App\Services\Import\ImportRowException;
 use App\Services\Import\ImportType;
+use App\Services\Notification\TeacherNotifier;
 
 /**
  * Assigns teachers to specialties from a spreadsheet: one row is a teacher
@@ -19,6 +20,9 @@ use App\Services\Import\ImportType;
  */
 class TeacherSpecialtyImportJob extends BaseImportJob
 {
+    /** @var array<string, array<int, string>> teacher id => what they were given, told in one notification each */
+    private array $assigned = [];
+
     public static function importType(): ImportType
     {
         return ImportType::TEACHER_SPECIALTY;
@@ -102,6 +106,15 @@ class TeacherSpecialtyImportJob extends BaseImportJob
 
         $teacher->specialties()->attach($row['specialty_id'], ['school_branch_id' => $this->schoolBranchId]);
 
+        $this->assigned[$row['teacher_id']][] = $row['specialty_id'];
+
         return self::OUTCOME_CREATED;
+    }
+
+    protected function afterImport(): void
+    {
+        foreach ($this->assigned as $teacherId => $ids) {
+            app(TeacherNotifier::class)->specialtiesAssigned((string) $teacherId, $this->schoolBranchId, $ids);
+        }
     }
 }

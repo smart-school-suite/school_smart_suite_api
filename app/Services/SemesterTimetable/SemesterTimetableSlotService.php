@@ -9,6 +9,7 @@ use App\Models\SemesterTimetable\SemesterTimetableSlot;
 use App\Models\SemesterTimetable\SemesterTimetableVersion;
 use App\Schedular\SemesterTimetable\DTO\GridSlotDTO;
 use App\Schedular\SemesterTimetable\Solution\Support\Time;
+use App\Services\Notification\TeacherNotifier;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -20,6 +21,7 @@ use Illuminate\Support\Facades\DB;
  * free periods have nothing to delete. When the version is the active one
  * its lesson is removed from the published timetable too, and its students
  * get a push (one for several deletes in a row, see PushSemesterTimetableUpdated).
+ * Its teacher is told which lesson was removed.
  */
 class SemesterTimetableSlotService
 {
@@ -55,6 +57,9 @@ class SemesterTimetableSlotService
             // The lesson was on the timetable students use: tell them by push.
             if ($published->isNotEmpty() && $version->school_semester_id) {
                 PushSemesterTimetableUpdated::soon((string) $version->school_semester_id);
+                foreach ($published->pluck('teacher_id')->filter()->unique() as $teacherId) {
+                    app(TeacherNotifier::class)->lessonRemoved((string) $version->school_semester_id, $teacherId, $slot['course_id'], $day, "{$slot['start_time']} – {$slot['end_time']}");
+                }
             }
 
             // Saved last: if it fails, the published lesson is restored by the rollback.

@@ -6,6 +6,7 @@ use App\Models\Teacher;
 use App\Models\Specialty;
 use App\Models\Teacher\TeacherSpecialty;
 use App\Exceptions\AppException; // Assuming this is your custom Exception namespace
+use App\Services\Notification\TeacherNotifier;
 use Illuminate\Support\Facades\DB;
 use Exception;
 
@@ -91,7 +92,8 @@ class TeacherSpecialtyService
                 }
             }
 
-            $specialty->teachers()->syncWithoutDetaching($syncData);
+            $added = $specialty->teachers()->syncWithoutDetaching($syncData)['attached'];
+            app(TeacherNotifier::class)->specialtiesAssigned($added, $schoolBranchId, $specialty->id);
 
             DB::commit();
 
@@ -121,10 +123,16 @@ class TeacherSpecialtyService
 
             $specialty = Specialty::where('school_branch_id', $schoolBranchId)->findOrFail($specialtyId);
 
+            $removed = TeacherSpecialty::where('school_branch_id', $schoolBranchId)
+                ->where('specialty_id', $specialty->id)
+                ->whereIn('teacher_id', $teacherIds)
+                ->pluck('teacher_id');
+
             // Detach targets specifically linked with the current school branch constraint
             $specialty->teachers()
                 ->wherePivot('school_branch_id', $schoolBranchId)
                 ->detach($teacherIds);
+            app(TeacherNotifier::class)->specialtyRemoved($removed, $schoolBranchId, $specialty->id);
 
             DB::commit();
 

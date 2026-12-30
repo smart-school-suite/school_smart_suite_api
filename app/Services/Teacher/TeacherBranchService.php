@@ -15,6 +15,7 @@ use App\Models\TeacherCoursePreference;
 use App\Notifications\AdminActivity\AdminActivity;
 use App\Notifications\AdminActivity\Messages\TeacherActivity;
 use App\Services\Notification\AdminActivityNotifier;
+use App\Services\Notification\TeacherNotifier;
 use App\Support\Deletion\DeletionChecks;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -203,6 +204,7 @@ class TeacherBranchService
                 $teacher,
                 $this->schoolBranches($currentSchool)->keys()->all()
             )]);
+            app(TeacherNotifier::class)->joinedBranch($teacher->id, $currentSchool->id);
 
             return $teacher;
         });
@@ -272,6 +274,7 @@ class TeacherBranchService
             Teacher::whereKey($teacherId)->lockForUpdate()->first();
             $teacher = $this->teacherInBranch($currentSchool, $teacherId);
             $this->end($teacher, $currentSchool->id, 'removed');
+            app(TeacherNotifier::class)->leftBranch($teacher->id, $currentSchool->id);
 
             return $teacher;
         });
@@ -301,6 +304,7 @@ class TeacherBranchService
 
             $this->end($teacher, $currentSchool->id, 'transferred', $target);
             $this->join($teacher, $target, $details);
+            app(TeacherNotifier::class)->transferred($teacher->id, $currentSchool->id, $target->id);
 
             return $teacher;
         });
@@ -322,6 +326,9 @@ class TeacherBranchService
         TeacherSchoolBranch::where('teacher_id', $teacher->id)
             ->where('school_branch_id', $currentSchool->id)
             ->update(['status' => $status]);
+        if ($teacher->status !== $status) {
+            app(TeacherNotifier::class)->branchStatusChanged($teacher->id, $currentSchool->id, active: $status === 'active');
+        }
 
         return $this->teacherInBranch($currentSchool, $teacherId);
     }

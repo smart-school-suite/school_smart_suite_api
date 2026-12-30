@@ -2,6 +2,7 @@
 
 namespace App\Services\SchoolEvent;
 
+use App\Services\Notification\TeacherNotifier;
 use App\Exceptions\AppException;
 use App\Models\SchoolEvent\SchoolEventCategory;
 use App\Models\SchoolEvent\SchoolEventInvitee;
@@ -327,6 +328,7 @@ class EventService
         }
 
         DB::transaction(function () use ($currentSchool, $schoolEvent) {
+            app(TeacherNotifier::class)->schoolEventCancelled($schoolEvent);
             $this->imageService->removeAllImages($schoolEvent, $currentSchool->id);
             $schoolEvent->delete();
         });
