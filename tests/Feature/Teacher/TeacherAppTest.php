@@ -183,6 +183,49 @@ class TeacherAppTest extends TestCase
         }
     }
 
+    public function test_the_schedule_has_every_school_and_semester_with_what_to_filter_by(): void
+    {
+        // The same class last year, with a lesson at the same time in another hall.
+        DB::table('system_academic_years')->insert(['id' => 'sys-25', 'name' => '2025/2026', 'year_start' => 2025, 'year_end' => 2026]);
+        DB::table('school_academic_years')->insert(['id' => 'sy-old', 'start_date' => '2025-09-01', 'end_date' => '2026-07-31', 'specialty_id' => 'swe', 'system_academic_year_id' => 'sys-25', 'school_branch_id' => 'branch-1']);
+        $this->semester('ss-old', 'old', 'first', '2025-10-06', '2026-01-30');
+        $this->lesson('l-old', 'ss-old', 'data', 'tea-1', 'tuesday', '08:00:00', '10:00:00', 'hall-2');
+        // A second school, and one where their activation has not started.
+        foreach (['branch-2' => 'City Campus', 'branch-3' => 'Closed Campus'] as $id => $name) {
+            DB::table('school_branches')->insert(['id' => $id, 'school_id' => 'school-1', 'name' => $name, 'abbreviation' => strtoupper($id)]);
+            DB::table('teacher_school_branches')->insert(['id' => "m-$id", 'teacher_id' => 'tea-1', 'school_branch_id' => $id, 'status' => 'active', 'joined_at' => '2026-02-01']);
+            DB::table('specialties')->insert(['id' => "nur-$id", 'specialty_name' => 'Nursing', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => $id, 'department_id' => 'computing', 'level_id' => 'lvl-1']);
+            DB::table('school_academic_years')->insert(['id' => "sy-$id", 'start_date' => '2026-09-01', 'end_date' => '2027-07-31', 'specialty_id' => "nur-$id", 'system_academic_year_id' => 'sys-26', 'school_branch_id' => $id]);
+            DB::table('school_semesters')->insert(['id' => "ss-$id", 'semester_id' => 'first', 'school_year_id' => "sy-$id", 'school_branch_id' => $id, 'start_date' => '2026-10-19', 'end_date' => '2027-02-12', 'timetable_published' => true]);
+            DB::table('courses')->insert(['id' => "bio-$id", 'course_code' => 'NUR101', 'course_title' => 'Biology', 'credit' => 3, 'semester_id' => 'first', 'school_branch_id' => $id, 'status' => 'active']);
+            DB::table('timetable_versions')->insert(['id' => "v-$id", 'version_number' => 1, 'label' => 'Version 1', 'scheduler_status' => 'optimal', 'school_branch_id' => $id, 'school_semester_id' => "ss-$id", 'created_at' => now(), 'updated_at' => now()]);
+            DB::table('timetable_slots')->insert(['id' => "l-$id", 'version_id' => "v-$id", 'school_branch_id' => $id, 'day_of_week' => 'monday', 'start_time' => '07:00:00', 'end_time' => '07:30:00', 'break' => false, 'course_id' => "bio-$id", 'teacher_id' => 'tea-1']);
+        }
+        $this->activateTeacher('tea-1', 'branch-2');
+        $this->paper('exam-swe', 'data', '2026-11-23');
+
+        $data = $this->dataFor('semester-timetable/teacher/schedule');
+
+        $classes = collect($data['classes'])->keyBy('id');
+        $this->assertEqualsCanonicalizing(['ss-swe', 'ss-cs', 'ss-old', 'ss-branch-2'], $classes->keys()->all());
+        // The same semester has the same key in every class and school, but not in another year.
+        $this->assertSame($classes['ss-swe']['semester_key'], $classes['ss-branch-2']['semester_key']);
+        $this->assertNotSame($classes['ss-swe']['semester_key'], $classes['ss-old']['semester_key']);
+        $this->assertSame(['finished', '2025/2026', 'Software Engineering'], [$classes['ss-old']['status'], $classes['ss-old']['school_year'], $classes['ss-old']['specialty_name']]);
+        $this->assertSame('City Campus', $classes['ss-branch-2']['school_branch']['name']);
+
+        $days = collect($data['timetable'])->keyBy('day');
+        $this->assertSame(['l-branch-2', 'SWE103'], [$days['monday']['slots'][0]['id'], $days['monday']['slots'][1]['course_code']]);
+        $this->assertSame('City Campus', $days['monday']['slots'][0]['school_branch']['name']);
+        // This year's lesson and last year's are two, each in its own hall.
+        $tuesday = collect($days['tuesday']['slots'])->keyBy('id');
+        $this->assertSame(['Hall One', 'Hall Two'], [$tuesday['l-data']['hall_name'], $tuesday['l-old']['hall_name']]);
+        $this->assertSame([$classes['ss-old']['semester_key'], ['2026-01-30']], [$tuesday['l-old']['semester_key'], array_column($tuesday['l-old']['classes'], 'ends_on')]);
+
+        $this->assertSame([$classes['ss-swe']['semester_key'], 'first semester'], [$data['papers'][0]['semester_key'], $data['papers'][0]['semester_name']]);
+        $this->assertSame('swe', $data['exam_periods'][0]['specialty_id']);
+    }
+
     public function test_semesters_are_one_row_per_class_with_what_the_teacher_gives_it(): void
     {
         $rows = $this->dataFor('school-semester/teacher/semesters');
@@ -334,7 +377,7 @@ class TeacherAppTest extends TestCase
         $this->activateStudents();
         Sanctum::actingAs(Student::find('stu-1'));
 
-        foreach (['semester-timetable/teacher/current', 'school-semester/teacher/semesters', 'course/teacher/courses', 'exam/teacher/exams', 'announcement/teacher/announcements', 'school-event/teacher/event-upcoming'] as $path) {
+        foreach (['semester-timetable/teacher/current', 'semester-timetable/teacher/schedule', 'school-semester/teacher/semesters', 'course/teacher/courses', 'exam/teacher/exams', 'announcement/teacher/announcements', 'school-event/teacher/event-upcoming'] as $path) {
             $this->getJson("/api/v1/$path")->assertForbidden();
         }
     }

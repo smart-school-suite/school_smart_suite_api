@@ -20,4 +20,5 @@ Route::get('/version/{versionId}/activation-check', [SemesterTimetableController
 Route::get('/school-semester/{schoolSemesterId}/active-timetable', [SemesterTimetableController::class, 'getActiveTimetable'])->name('semesterTimetable.active.get');
 Route::get('/student/{studentId}/current', [SemesterTimetableController::class, 'getStudentTimetable'])->name('semesterTimetable.student.current');
 Route::get('/teacher/current', [TeacherAppController::class, 'timetable'])->name('semesterTimetable.teacher.current');
+Route::get('/teacher/schedule', [TeacherAppController::class, 'schedule'])->name('semesterTimetable.teacher.schedule');
 Route::post('/test/test/preference-engine', [SemesterTimetableController::class, 'generateTimetableWithPreference'])->name('semesterTimetable.test.preference');

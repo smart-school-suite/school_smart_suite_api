@@ -30,6 +30,12 @@ class TeacherAppController extends Controller
         return $this->ok('Teacher Timetable Fetched Successfully', $timetable->current($this->teacher($request)));
     }
 
+    /** GET semester-timetable/teacher/schedule */
+    public function schedule(Request $request, TeacherTimetable $timetable)
+    {
+        return $this->ok('Teacher Schedule Fetched Successfully', $timetable->schedule($this->teacher($request)));
+    }
+
     /** GET school-semester/teacher/semesters */
     public function semesters(Request $request, TeacherPreferredTimes $preferred)
     {

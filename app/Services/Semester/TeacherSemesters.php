@@ -90,7 +90,7 @@ class TeacherSemesters
         $branch = BranchTag::for($teacher->school_branch_id);
 
         $items = $this->semesters($teacher, $lessons, $courses)
-            ->groupBy(fn (SchoolSemester $s) => ($s->schoolYear?->system_academic_year_id ?? $s->school_year_id) . '|' . $s->semester_id)
+            ->groupBy(fn (SchoolSemester $s) => TeacherLessons::semesterKey($s->schoolYear, $s->semester_id))
             ->map(fn (Collection $group, string $key) => $this->item($key, $group, $lessons, $courses, $branch))
             ->sortBy([
                 fn ($a, $b) => strcmp($b['school_year'] ?? '', $a['school_year'] ?? ''),

@@ -8,6 +8,7 @@ use App\Services\Exam\TeacherExams;
 use App\Services\Semester\TeacherSemesters;
 use App\Services\Teacher\TeacherLessons;
 use App\Support\Teacher\BranchTag;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 
 /**
@@ -60,6 +61,55 @@ class TeacherTimetable
                 : null,
             ...$duties,
             'school_branch' => $branch,
+        ];
+    }
+
+    /**
+     * Everything the teacher app's Schedule can show, so that it can switch
+     * between schools, classes and semesters by itself: every school branch
+     * the teacher can use now, the one they are in first, and every semester,
+     * finished ones too.
+     *
+     * [
+     *   'classes' => one row per class and semester: ['id' => school semester id, 'semester_key',
+     *       'semester_name', 'semester_count', 'school_year', 'specialty_id', 'specialty_name', 'level_name',
+     *       'level_number', 'start_date', 'end_date', 'status', 'timetable_published', 'school_branch'],
+     *   'timetable' => [['day', 'slots']], slots as current() gives them,
+     *   'papers', 'exam_periods' => see TeacherExams::duties,
+     * ]
+     */
+    public function schedule(Teacher $teacher): array
+    {
+        $branches = $this->semesters->branches($teacher)->map(function (Teacher $inBranch) {
+            $lessons = $this->lessons->forTeacher($inBranch);
+            $semesters = collect($this->semesters->build($inBranch, $lessons, $this->lessons->courses($inBranch, $lessons)));
+
+            return [
+                'classes' => $semesters->flatMap(fn (array $semester) => array_map(fn (array $class) => [
+                    'id' => $class['school_semester_id'],
+                    'semester_key' => $semester['id'],
+                    ...Arr::only($semester, ['semester_name', 'semester_count', 'school_year']),
+                    ...Arr::except($class, ['school_semester_id', 'courses', 'courses_count']),
+                    'school_branch' => $semester['school_branch'],
+                ], $semester['classes'])),
+                'days' => $this->days($lessons, $semesters, BranchTag::for($inBranch->school_branch_id)),
+                ...$this->exams->duties($inBranch),
+            ];
+        });
+        $all = fn (string $key) => $branches->flatMap(fn (array $branch) => $branch[$key])->values();
+
+        return [
+            'classes' => $all('classes')->all(),
+            'timetable' => $all('days')
+                ->groupBy('day')
+                ->map(fn (Collection $days, string $day) => [
+                    'day' => $day,
+                    'slots' => $days->flatMap(fn (array $d) => $d['slots'])->sortBy('start_time')->values()->all(),
+                ])
+                ->values()
+                ->all(),
+            'papers' => $all('papers')->sortBy(fn (array $p) => $p['date'] . ' ' . $p['start_time'])->values()->all(),
+            'exam_periods' => $all('exam_periods')->all(),
         ];
     }
 
