@@ -3,49 +3,86 @@
 namespace App\Services\Course;
 
 use App\Models\Courses;
+use App\Models\Student;
 use App\Models\Teacher;
+use App\Services\Semester\TeacherSemesters;
 use App\Services\Teacher\TeacherLessons;
 use App\Support\Teacher\BranchTag;
 use Illuminate\Support\Collection;
 
-/** The courses a teacher teaches, for the teacher app's Courses tab. */
+/**
+ * The courses a teacher teaches, for the teacher app's Courses tab: in every
+ * school branch they can use now, the one they are in first.
+ */
 class TeacherCourses
 {
-    public function __construct(private TeacherLessons $lessons) {}
+    public function __construct(
+        private TeacherLessons $lessons,
+        private TeacherSemesters $semesters,
+    ) {}
 
     /**
      * In semester order: [['semesterId', 'semester', 'courses' => [[
      *   'id', 'course_code', 'course_title', 'credit', 'description', 'status',
      *   'types', 'joint_course_status', 'weekly_lessons',
-     *   'classes' => [['specialty_id', 'specialty_name', 'level_name', 'level_number', 'department_name']],
+     *   'students_count' => the current students of its classes,
+     *   'classes' => [['specialty_id', 'specialty_name', 'level_name', 'level_number', 'department_name', 'students_count']],
      *   'school_branch',
      * ]]]]
      */
     public function forTeacher(Teacher $teacher): array
     {
-        $lessons = $this->lessons->forTeacher($teacher);
-        $perWeek = $lessons->countBy('course_id');
-        $branch = BranchTag::for($teacher->school_branch_id);
-
-        return $this->lessons->courses($teacher, $lessons)
-            ->sortBy(fn (Courses $course) => $course->semester?->count ?? PHP_INT_MAX)
-            ->groupBy(fn (Courses $course) => (string) $course->semester_id)
-            ->map(fn (Collection $courses) => [
-                'semesterId' => $courses->first()->semester_id,
-                'semester' => $courses->first()->semester?->name,
-                'courses' => $courses->sortBy('course_code')->map(fn (Courses $course) => [
-                    ...$course->only(['id', 'course_code', 'course_title', 'credit', 'description', 'status']),
-                    'types' => $course->types->map(fn ($type) => $type->only(['id', 'name', 'key', 'description']))->values()->all(),
-                    'joint_course_status' => $course->specialties->count() > 1,
-                    'weekly_lessons' => $perWeek->get($course->id, 0),
-                    'classes' => $course->specialties->map(fn ($specialty) => [
-                        ...TeacherLessons::classOf($specialty),
-                        'department_name' => $specialty->department?->department_name,
-                    ])->values()->all(),
-                    'school_branch' => $branch,
-                ])->values()->all(),
+        return $this->semesters->branches($teacher)
+            ->flatMap(fn (Teacher $inBranch) => $this->inBranch($inBranch))
+            ->sortBy('semester_count')
+            ->groupBy('semester_id')
+            ->map(fn (Collection $rows) => [
+                'semesterId' => $rows->first()['semester_id'] ?: null,
+                'semester' => $rows->first()['semester'],
+                'courses' => $rows->pluck('course')->all(),
             ])
             ->values()
             ->all();
+    }
+
+    /** The courses of the branch the teacher is in, by code, each with its semester. */
+    private function inBranch(Teacher $teacher): Collection
+    {
+        $lessons = $this->lessons->forTeacher($teacher);
+        $perWeek = $lessons->countBy('course_id');
+        $branch = BranchTag::for($teacher->school_branch_id);
+        $courses = $this->lessons->courses($teacher, $lessons);
+        $students = $this->students($teacher->school_branch_id, $courses);
+
+        return $courses->sortBy('course_code')->map(fn (Courses $course) => [
+            'semester_id' => (string) $course->semester_id,
+            'semester' => $course->semester?->name,
+            'semester_count' => $course->semester?->count ?? PHP_INT_MAX,
+            'course' => [
+                ...$course->only(['id', 'course_code', 'course_title', 'credit', 'description', 'status']),
+                'types' => $course->types->map(fn ($type) => $type->only(['id', 'name', 'key', 'description']))->values()->all(),
+                'joint_course_status' => $course->specialties->count() > 1,
+                'weekly_lessons' => $perWeek->get($course->id, 0),
+                'students_count' => $course->specialties->unique('id')->sum(fn ($specialty) => $students[$specialty->id] ?? 0),
+                'classes' => $course->specialties->map(fn ($specialty) => [
+                    ...TeacherLessons::classOf($specialty),
+                    'department_name' => $specialty->department?->department_name,
+                    'students_count' => (int) ($students[$specialty->id] ?? 0),
+                ])->values()->all(),
+                'school_branch' => $branch,
+            ],
+        ])->values();
+    }
+
+    /** How many students each of the courses' classes has, without those who dropped out: [specialty id => count]. */
+    private function students(string $schoolBranchId, Collection $courses): Collection
+    {
+        return Student::where('school_branch_id', $schoolBranchId)
+            ->whereIn('specialty_id', $courses->flatMap(fn (Courses $course) => $course->specialties->pluck('id'))->unique())
+            ->where('dropout_status', false)
+            ->selectRaw('specialty_id, COUNT(*) as total')
+            ->groupBy('specialty_id')
+            ->pluck('total', 'specialty_id')
+            ->map(fn ($total) => (int) $total);
     }
 }
