@@ -33,7 +33,7 @@ repository. The API also provides sign-in for students and teachers.
 14. [License and support](#license-and-support)
 
 Further reading in [`docs/`](docs):
-[deployment](docs/deployment.md) · [development workflow](docs/development-workflow.md) · [secrets and configuration](docs/secrets.md)
+[deployment](docs/deployment.md) · [development workflow](docs/development-workflow.md) · [secrets and configuration](docs/secrets.md) · [course materials](docs/course-materials.md)
 
 ---
 
@@ -303,7 +303,7 @@ repository is public.
 | Queue, cache and sessions | `QUEUE_CONNECTION`, `CACHE_STORE`, `SESSION_DRIVER`, `REDIS_*` | `.env.example` uses the `database` drivers |
 | Mail | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`, `RESEND_API_KEY` | `MAIL_MAILER=resend` uses the Resend API |
 | Broadcasting | `BROADCAST_CONNECTION`, `ABLY_KEY` | `ably` broadcasts through Ably; `log` (the `.env.example` value) writes events to the log |
-| File storage | `FILESYSTEM_DISK`, `AWS_*`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT`, `R2_URL` | |
+| File storage | `FILESYSTEM_DISK`, `AWS_*`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT`, `R2_URL`, `COURSE_MATERIAL_MAX_MB` | |
 | Monitoring | `SENTRY_LARAVEL_DSN`, `SENTRY_TRACES_SAMPLE_RATE`, `LOG_CHANNEL`, `LOG_LEVEL` | |
 | Branding | `SSS_EMAIL_LOGO_URL`, `SSS_SUPPORT_EMAIL` | Used by email templates ([`config/sss.php`](config/sss.php)) |
 | Container | `RUN_MIGRATIONS`, `ENABLE_SCHEDULER`, `ENABLE_QUEUE_WORKER` | Read by [`docker/entrypoint.sh`](docker/entrypoint.sh) |
