@@ -61,6 +61,12 @@ class MaterialAccess
     {
         $courseIds = $courseId ? [$this->taughtCourse($teacher, $courseId)->id] : $this->taughtCourses($teacher)->pluck('id');
 
+        return self::seenByTeacher($teacher, $courseIds);
+    }
+
+    /** Of courses already known to be theirs: their own materials, and what colleagues have published. */
+    public static function seenByTeacher(Teacher $teacher, iterable $courseIds): Builder
+    {
         return CourseMaterial::whereIn('course_id', $courseIds)
             ->where(fn (Builder $query) => $query->where('teacher_id', $teacher->id)->orWhere('status', CourseMaterial::PUBLISHED));
     }

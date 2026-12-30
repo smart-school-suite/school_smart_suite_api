@@ -19,6 +19,8 @@ Teachers share documents with the classes of the courses they teach; students of
 - The branch always comes from the account and the course. Ids of another branch, course or teacher answer 404, as if they did not exist.
 - Losing a course means losing its materials, on both sides. The files stay for the course's other teachers and students.
 
+`GET course/teacher/courses` says for each course what has been added: `materials: {count, hidden_count, last_added_at}`, as that teacher sees it.
+
 ## Uploading
 
 ```

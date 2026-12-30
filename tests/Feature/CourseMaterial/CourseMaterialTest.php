@@ -386,6 +386,25 @@ class CourseMaterialTest extends TestCase
         $this->assertDatabaseHas('course_materials', ['id' => $id, 'title' => 'Week one', 'deleted_at' => null]);
     }
 
+    public function test_the_teachers_courses_say_what_has_been_added(): void
+    {
+        $materials = fn (string $who) => collect($this->as($who, 'GET', 'teacher/courses')->assertOk()->json('data'))
+            ->flatMap(fn ($group) => $group['courses'])->pluck('materials', 'id')->all();
+        $none = ['count' => 0, 'hidden_count' => 0, 'last_added_at' => null];
+        $this->assertEquals(['net' => $none, 'data' => $none], $materials('ada'));
+
+        $this->material('ada', 'net');
+        $this->travel(1)->days();
+        $this->material('ada', 'net', ['publish' => false]);
+        $last = now()->toIso8601String();
+        $deleted = $this->material('ada', 'data');
+        $this->as('ada', 'DELETE', "teacher/materials/$deleted")->assertOk();
+        $this->assertEquals(['net' => ['count' => 2, 'hidden_count' => 1, 'last_added_at' => $last], 'data' => $none], $materials('ada'));
+        // A colleague doesn't learn of the hidden one.
+        $this->assertSame([1, 0], [$materials('fon')['net']['count'], $materials('fon')['net']['hidden_count']]);
+        $this->assertEquals(['nursing' => $none], $materials('bih'));
+    }
+
     public function test_drafts_are_the_uploaders_until_published(): void
     {
         $id = $this->material('ada', 'net', ['publish' => false]);
