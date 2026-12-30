@@ -196,6 +196,8 @@ class TeacherExams
             'is_my_course' => $courses->contains('id', $slot->course_id),
             'is_invigilating' => $mine->isNotEmpty(),
             'classes' => [TeacherLessons::classOf($exam->schoolYear?->specialty)],
+            'semester_key' => TeacherLessons::semesterKey($exam->schoolYear, $exam->examType?->semester_id),
+            'semester_name' => $exam->examType?->semesters?->name,
             'school_branch' => $branch,
         ];
     }

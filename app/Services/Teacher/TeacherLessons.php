@@ -2,6 +2,7 @@
 
 namespace App\Services\Teacher;
 
+use App\Models\AcademicYear\SchoolAcademicYear;
 use App\Models\Course\JointCourseSlot;
 use App\Models\Courses;
 use App\Models\SchoolSemester;
@@ -26,7 +27,8 @@ class TeacherLessons
      *
      * Each: slot fields as the student timetable gives them, plus
      *   'classes' => [['school_semester_id', 'specialty_id', 'specialty_name', 'level_name', 'level_number']],
-     *   'is_joint' => its course is taught to more than one specialty.
+     *   'is_joint' => its course is taught to more than one specialty,
+     *   'semester_key' => see semesterKey().
      */
     public function forTeacher(Teacher $teacher): Collection
     {
@@ -57,7 +59,7 @@ class TeacherLessons
 
         return $regular->concat($joint)
             ->filter(fn (array $row) => $row['course_id'] && $row['start_time'] && $row['end_time'])
-            ->groupBy(fn (array $row) => implode('|', [$row['day'], $row['course_id'], $row['start_time'], $row['end_time']]))
+            ->groupBy(fn (array $row) => implode('|', [$row['semester_key'], $row['day'], $row['course_id'], $row['start_time'], $row['end_time']]))
             ->map(function (Collection $same) {
                 // A row with its hall says more than one without.
                 $row = $same->first(fn (array $r) => $r['hall_id']) ?? $same->first();
@@ -89,6 +91,12 @@ class TeacherLessons
             ->get();
     }
 
+    /** One semester of one school year, the same for every class (and branch) that has it. */
+    public static function semesterKey(?SchoolAcademicYear $year, ?string $semesterId): string
+    {
+        return ($year?->system_academic_year_id ?? $year?->id) . '|' . $semesterId;
+    }
+
     public static function classOf(?Specialty $specialty): array
     {
         return [
@@ -117,6 +125,7 @@ class TeacherLessons
             'hall_name' => $slot->hall?->name,
             'hall_types' => $slot->hall?->types->pluck('name')->all() ?? [],
             'hall_location' => $slot->hall?->location,
+            'semester_key' => self::semesterKey($semesters->first()?->schoolYear, $semesters->first()?->semester_id),
             'is_joint' => ($course?->specialties->count() ?? 0) > 1,
             'classes' => $semesters->filter()->map(fn (SchoolSemester $semester) => [
                 'school_semester_id' => $semester->id,
