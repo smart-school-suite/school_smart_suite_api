@@ -257,6 +257,32 @@ class TeacherAppTest extends TestCase
         $this->assertSame(self::BRANCH, $net['school_branch']);
     }
 
+    public function test_courses_count_the_current_students_of_their_classes_at_every_school(): void
+    {
+        DB::table('school_branches')->insert(['id' => 'branch-2', 'school_id' => 'school-1', 'name' => 'City Campus', 'abbreviation' => 'CITY']);
+        DB::table('teacher_school_branches')->insert(['id' => 'm-2', 'teacher_id' => 'tea-1', 'school_branch_id' => 'branch-2', 'status' => 'active', 'joined_at' => '2026-02-01']);
+        DB::table('specialties')->insert(['id' => 'nur', 'specialty_name' => 'Nursing', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'branch-2', 'department_id' => 'computing', 'level_id' => 'lvl-1']);
+        foreach (['bio' => 'first', 'care' => 'second'] as $id => $semester) {
+            DB::table('courses')->insert(['id' => $id, 'course_code' => strtoupper($id), 'course_title' => $id, 'credit' => 3, 'semester_id' => $semester, 'school_branch_id' => 'branch-2', 'status' => 'active']);
+            DB::table('course_specialties')->insert(['id' => "$id-nur", 'course_id' => $id, 'specialty_id' => 'nur', 'school_branch_id' => 'branch-2']);
+            DB::table('teacher_course_preferences')->insert(['id' => "tcp-$id", 'teacher_id' => 'tea-1', 'course_id' => $id, 'school_branch_id' => 'branch-2']);
+        }
+        // Two in Software Engineering and one who left, one in Computer Science, three in Nursing.
+        foreach (['swe', 'swe', 'swe-left', 'cs', 'nur', 'nur', 'nur'] as $i => $class) {
+            DB::table('students')->insert(['id' => "stu-$i", 'name' => "S$i", 'first_name' => "S$i", 'last_name' => 'L', 'email' => "s$i@example.test", 'password' => 'x', 'username' => "s$i", 'dropout_status' => $class === 'swe-left', 'school_branch_id' => $class === 'nur' ? 'branch-2' : 'branch-1', 'specialty_id' => explode('-', $class)[0], 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'female', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        }
+
+        // Not before their account is activated there.
+        $this->assertSame(['SWE101', 'SWE103'], array_column($this->dataFor('course/teacher/courses')[0]['courses'], 'course_code'));
+        $this->activateTeacher('tea-1', 'branch-2');
+        $groups = $this->dataFor('course/teacher/courses');
+
+        $this->assertSame(['first semester', 'second semester'], array_column($groups, 'semester'));
+        $this->assertSame([['SWE101', 2], ['SWE103', 3], ['BIO', 3]], array_map(fn ($c) => [$c['course_code'], $c['students_count']], $groups[0]['courses']));
+        $this->assertEquals(['swe' => 2, 'cs' => 1], array_column($groups[0]['courses'][1]['classes'], 'students_count', 'specialty_id'));
+        $this->assertSame(['CARE', 'City Campus'], [$groups[1]['courses'][0]['course_code'], $groups[1]['courses'][0]['school_branch']['name']]);
+    }
+
     public function test_exams_are_those_of_their_classes_and_those_they_invigilate(): void
     {
         $groups = $this->dataFor('exam/teacher/exams');
