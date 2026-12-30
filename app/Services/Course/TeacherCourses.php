@@ -2,12 +2,15 @@
 
 namespace App\Services\Course;
 
+use App\Models\CourseMaterial\CourseMaterial;
 use App\Models\Courses;
 use App\Models\Student;
 use App\Models\Teacher;
+use App\Services\CourseMaterial\MaterialAccess;
 use App\Services\Semester\TeacherSemesters;
 use App\Services\Teacher\TeacherLessons;
 use App\Support\Teacher\BranchTag;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -27,6 +30,7 @@ class TeacherCourses
      *   'types', 'joint_course_status', 'weekly_lessons',
      *   'students_count' => the current students of its classes,
      *   'classes' => [['specialty_id', 'specialty_name', 'level_name', 'level_number', 'department_name', 'students_count']],
+     *   'materials' => ['count', 'hidden_count' => not published, 'last_added_at'], as the teacher sees them,
      *   'school_branch',
      * ]]]]
      */
@@ -53,6 +57,7 @@ class TeacherCourses
         $branch = BranchTag::for($teacher->school_branch_id);
         $courses = $this->lessons->courses($teacher, $lessons);
         $students = $this->students($teacher->school_branch_id, $courses);
+        $materials = $this->materials($teacher, $courses);
 
         return $courses->sortBy('course_code')->map(fn (Courses $course) => [
             'semester_id' => (string) $course->semester_id,
@@ -69,9 +74,25 @@ class TeacherCourses
                     'department_name' => $specialty->department?->department_name,
                     'students_count' => (int) ($students[$specialty->id] ?? 0),
                 ])->values()->all(),
+                'materials' => [
+                    'count' => (int) ($materials->get($course->id)?->total ?? 0),
+                    'hidden_count' => (int) ($materials->get($course->id)?->hidden ?? 0),
+                    'last_added_at' => ($added = $materials->get($course->id)?->last_added) ? Carbon::parse($added)->toIso8601String() : null,
+                ],
                 'school_branch' => $branch,
             ],
         ])->values();
+    }
+
+    /** The learning materials of each course, counted: [course id => total, hidden, last_added]. */
+    private function materials(Teacher $teacher, Collection $courses): Collection
+    {
+        return MaterialAccess::seenByTeacher($teacher, $courses->pluck('id'))
+            ->selectRaw('course_id, COUNT(*) as total, SUM(CASE WHEN status = ? THEN 0 ELSE 1 END) as hidden, MAX(created_at) as last_added', [CourseMaterial::PUBLISHED])
+            ->groupBy('course_id')
+            ->toBase()
+            ->get()
+            ->keyBy('course_id');
     }
 
     /** How many students each of the courses' classes has, without those who dropped out: [specialty id => count]. */
