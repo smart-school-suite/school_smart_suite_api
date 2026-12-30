@@ -24,6 +24,14 @@ class ExamCandidate extends Model
     public $keyType = 'string';
     public $incrementing = false;
 
+    protected $casts = ['pending_courses' => 'integer'];
+
+    /** Has every mark the exam asks for. Teachers mark course by course, so having some is not enough. */
+    public function isEvaluated(): bool
+    {
+        return ! $this->pending_courses && $this->examScores->isNotEmpty();
+    }
+
     public function student(): BelongsTo
     {
         return $this->belongsTo(Student::class, 'student_id');

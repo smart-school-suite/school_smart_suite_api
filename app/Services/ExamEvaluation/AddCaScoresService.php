@@ -4,7 +4,6 @@ namespace App\Services\ExamEvaluation;
 
 use Exception;
 use Illuminate\Support\Facades\DB;
-use App\Models\Course\CourseSpecialty;
 use App\Models\Grades;
 use App\Models\Exam\ExamCandidate;
 use App\Exceptions\AppException;
@@ -41,6 +40,7 @@ class AddCaScoresService
                     'examScores',
                     'student'
                 ])
+                ->lockForUpdate()
                 ->find($candidateId);
 
             if (!$candidate) {
@@ -53,7 +53,7 @@ class AddCaScoresService
                 );
             }
 
-            if ($candidate->examScores->isNotEmpty()) {
+            if ($candidate->isEvaluated()) {
                 throw new AppException(
                     "The CA Exam Candidate Already Accessed.",
                     400,
@@ -75,9 +75,11 @@ class AddCaScoresService
                 );
             }
 
-            $schoolSemester = $exam->schoolYear->schoolSemester->first();
+            app(ScoreEntry::class)->assertAdminsMay($exam);
 
-            if (!$schoolSemester || !$schoolSemester->semester) {
+            $semesterId = ExamCourses::semesterId($exam);
+
+            if (!$semesterId) {
                 throw new AppException(
                     'Semester Not Set',
                     400,
@@ -87,21 +89,8 @@ class AddCaScoresService
                 );
             }
 
-            $semesterId = $schoolSemester->semester->id;
-
-            $courses = CourseSpecialty::where("school_branch_id", $currentSchool->id)
-                ->where("specialty_id", $exam->schoolYear->specialty->id)
-                ->whereHas('course', function ($query) use ($semesterId) {
-                    $query->where("semester_id", $semesterId);
-                })
-                ->with(['course' => function ($query) use ($semesterId) {
-                    $query->where("semester_id", $semesterId);
-                }])
-                ->get()
-                ->pluck('course')
-                ->filter()
-                ->unique('id')
-                ->values();
+            // What is left to mark: teachers may have marked some courses already.
+            $courses = ExamCourses::of($exam)->whereNotIn('id', $candidate->examScores->pluck('course_id'))->values();
 
             $requiredCourseIds = $courses->pluck('id')->sort()->values();
 

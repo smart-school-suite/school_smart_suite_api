@@ -112,7 +112,7 @@ class StudentExamStandings
                 'student.currentAvatar',
             ])
             ->get()
-            ->filter(fn ($candidate) => $candidate->student && $candidate->examScores->isNotEmpty())
+            ->filter(fn ($candidate) => $candidate->student && $candidate->isEvaluated())
             ->map(function ($candidate) use ($passingGpa) {
                 $summary = CandidateResultService::summarise($candidate->examScores, $passingGpa);
                 $student = $candidate->student;
