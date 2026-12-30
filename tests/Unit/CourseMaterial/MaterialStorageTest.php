@@ -18,6 +18,7 @@ class MaterialStorageTest extends TestCase
     {
         parent::setUp();
         config(['filesystems.disks.r2' => [...config('filesystems.disks.r2'), 'key' => 'the-key', 'secret' => 'the-secret', 'bucket' => 'sss', 'endpoint' => 'https://account.r2.cloudflarestorage.com']]);
+        config(['course_materials.bucket' => 'sss-materials']);
         Storage::forgetDisk('r2');
     }
 
@@ -32,7 +33,7 @@ class MaterialStorageTest extends TestCase
     {
         $target = app(MaterialStorage::class)->uploadUrl('course-material-uploads/a.pdf', 'application/pdf', 1234, now()->addMinutes(15));
 
-        $this->assertSame('/sss/course-material-uploads/a.pdf', parse_url($target['url'], PHP_URL_PATH));
+        $this->assertSame('/sss-materials/course-material-uploads/a.pdf', parse_url($target['url'], PHP_URL_PATH));
         $this->assertSame(['Content-Type' => 'application/pdf'], $target['headers']);
         $query = $this->query($target['url']);
         $this->assertSame('content-length;content-type;host', $query['X-Amz-SignedHeaders']);
@@ -68,6 +69,20 @@ class MaterialStorageTest extends TestCase
         $this->expectException(AppException::class);
         $this->expectExceptionCode(503);
         $storage->describe('k');
+    }
+
+    public function test_the_public_bucket_of_pictures_is_never_used(): void
+    {
+        foreach ([null, '', 'sss'] as $bucket) {
+            config(['course_materials.bucket' => $bucket]);
+            try {
+                app(MaterialStorage::class)->uploadUrl('k', 'application/pdf', 1, now()->addMinute());
+                $this->fail('A link was signed without a private bucket.');
+            } catch (AppException $e) {
+                $this->assertSame(500, $e->getCode());
+                $this->assertStringContainsString('R2_MATERIALS_BUCKET', $e->getMessage());
+            }
+        }
     }
 
     public function test_without_configuration_nothing_is_signed(): void

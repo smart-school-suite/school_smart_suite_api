@@ -1,6 +1,6 @@
 # Course learning materials
 
-Teachers share documents with the classes of the courses they teach; students of those classes download them. MySQL says what exists and who may use it. The files are in the private R2 bucket (disk `r2`), and travel directly between the phones and R2: the API only signs short-lived links and looks at what arrived.
+Teachers share documents with the classes of the courses they teach; students of those classes download them. MySQL says what exists and who may use it. The files are in a private R2 bucket of their own (`R2_MATERIALS_BUCKET`), and travel directly between the phones and R2: the API only signs short-lived links and looks at what arrived.
 
 | Where | What |
 | --- | --- |
@@ -113,10 +113,17 @@ Deleting a material hides it at once and deletes its file; if R2 is down, the ho
 
 ## Configuration
 
-The `R2_*` variables that pictures and imports already use, with a token that can read and write objects. Keep the bucket private.
+The `R2_*` account and key that pictures already use, and a bucket only for course materials.
+
+That bucket must not be `R2_BUCKET`: pictures are public there, at the CDN's address, and a signed link shows a file's path, so anyone with a link could make a permanent one. Until `R2_MATERIALS_BUCKET` names another bucket, uploads and downloads answer 500 and say so in the log.
+
+1. In Cloudflare, create an R2 bucket. Leave its public access off: no `r2.dev` address and no custom domain.
+2. Let the API token of `R2_ACCESS_KEY_ID` read and write objects in it.
+3. Set `R2_MATERIALS_BUCKET` to its name on the server.
 
 | Variable | Default | |
 | --- | --- | --- |
+| `R2_MATERIALS_BUCKET` | none | The private bucket. Required |
 | `COURSE_MATERIAL_MAX_MB` | 50 | Largest file. Optional |
 
 Other limits are in [`config/course_materials.php`](../config/course_materials.php).

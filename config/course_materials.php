@@ -3,8 +3,11 @@
 // Learning materials teachers share with their classes. See docs/course-materials.md.
 return [
 
-    // The filesystem disk the files are kept on. Private: every download is signed.
-    'disk' => 'r2',
+    // The R2 bucket the files are kept in, with the account and key of the `r2`
+    // disk. Not that disk's own bucket: pictures are public there, at the CDN's
+    // address, and a signed link shows a file's path. No default on purpose:
+    // without it, or with the pictures' bucket, nothing is uploaded.
+    'bucket' => env('R2_MATERIALS_BUCKET'),
 
     // Largest file, in megabytes. Read through App\Services\CourseMaterial\MaterialLimits.
     'max_file_mb' => (int) env('COURSE_MATERIAL_MAX_MB', 50),

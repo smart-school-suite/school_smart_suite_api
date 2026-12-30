@@ -125,13 +125,19 @@ class MaterialStorage
 
     private function run(Closure $work): mixed
     {
-        $disk = config('course_materials.disk');
-        if ($disk === 'r2') {
-            R2Config::ensureConfigured();
+        R2Config::ensureConfigured();
+        $bucket = config('course_materials.bucket');
+        if (! $bucket || $bucket === config('filesystems.disks.r2.bucket')) {
+            throw new AppException(
+                'R2_MATERIALS_BUCKET must name a private bucket of its own, not the public one of R2_BUCKET',
+                500,
+                'File Storage Not Set Up',
+                'Course materials are not available yet. Please contact your school.'
+            );
         }
 
         try {
-            return $work(Storage::disk($disk)->getClient(), config("filesystems.disks.{$disk}.bucket"));
+            return $work(Storage::disk('r2')->getClient(), $bucket);
         } catch (Throwable $e) {
             throw new AppException(
                 'Course material storage failed: ' . StorageError::describe($e),
