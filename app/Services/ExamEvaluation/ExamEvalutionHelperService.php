@@ -2,7 +2,6 @@
 
 namespace App\Services\ExamEvaluation;
 
-use App\Models\Course\CourseSpecialty;
 use App\Models\Exam\Exam;
 use App\Models\Examtype;
 use App\Exceptions\AppException;
@@ -44,6 +43,8 @@ class ExamEvalutionHelperService
                 "/exams"
             );
         }
+
+        app(ScoreEntry::class)->assertAdminsMay($exam);
 
         if (!$exam->examGradeScale) {
             throw new AppException(
@@ -148,6 +149,8 @@ class ExamEvalutionHelperService
             );
         }
 
+        app(ScoreEntry::class)->assertAdminsMay($exam);
+
         if (!$exam->examGradeScale) {
             throw new AppException(
                 'Exam Grade Scale Not Set',
@@ -231,6 +234,8 @@ class ExamEvalutionHelperService
             );
         }
 
+        app(ScoreEntry::class)->assertAdminsMay($exam);
+
         if (!$exam->examGradeScale) {
             throw new AppException(
                 'Exam Grade Scale Not Set',
@@ -251,9 +256,7 @@ class ExamEvalutionHelperService
             );
         }
 
-        $schoolSemester = $exam->schoolYear->schoolSemester->first();
-
-        if (!$schoolSemester || !$schoolSemester->semester) {
+        if (!ExamCourses::semesterId($exam)) {
             throw new AppException(
                 'Semester Not Set',
                 400,
@@ -263,21 +266,8 @@ class ExamEvalutionHelperService
             );
         }
 
-        $semesterId = $schoolSemester->semester->id;
-
-        $courses = CourseSpecialty::where("school_branch_id", $currentSchool->id)
-            ->where("specialty_id", $exam->schoolYear->specialty->id)
-            ->whereHas('course', function ($query) use ($semesterId) {
-                $query->where("semester_id", $semesterId);
-            })
-            ->with(['course' => function ($query) use ($semesterId) {
-                $query->where("semester_id", $semesterId);
-            }])
-            ->get()
-            ->pluck('course')
-            ->filter()
-            ->unique('id')
-            ->values();
+        // Without the courses a teacher has already marked.
+        $courses = ExamCourses::of($exam)->whereNotIn('id', $candidate->examScores->pluck('course_id'))->values();
 
         return [
             'grade_scale' => $exam->examGradeScale->schoolGradeScale,
@@ -317,6 +307,8 @@ class ExamEvalutionHelperService
                 "/exams"
             );
         }
+
+        app(ScoreEntry::class)->assertAdminsMay($exam);
 
         if (!$exam->examGradeScale) {
             throw new AppException(
@@ -362,7 +354,9 @@ class ExamEvalutionHelperService
         return [
             'grade_scale' => $exam->examGradeScale->schoolGradeScale,
             // a CA score of a deleted course can't be built on
-            'ca_scores' => $caScores->filter(fn($score) => $score->course)->values(),
+            // ... and a course a teacher has already marked is not marked again
+            'ca_scores' => $caScores->filter(fn($score) => $score->course)
+                ->whereNotIn('course_id', $candidate->examScores->pluck('course_id'))->values(),
             'max_gpa' => $currentSchool->max_gpa ?? 4.00,
             "exam" => $candidate->exam->withoutRelations(),
             "ca_exam" => $relatedCA

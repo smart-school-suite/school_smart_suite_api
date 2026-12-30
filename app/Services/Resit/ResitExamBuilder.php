@@ -128,7 +128,7 @@ class ResitExamBuilder
         }
 
         return $yearExams->every(fn($exam) => $exam->examCandidate->isNotEmpty()
-            && $exam->examCandidate->every(fn($candidate) => $candidate->examScores->isNotEmpty()));
+            && $exam->examCandidate->every(fn($candidate) => $candidate->isEvaluated()));
     }
 
     /** The year's last semester: the highest of its semesters, else of the semesters its exams are for. */

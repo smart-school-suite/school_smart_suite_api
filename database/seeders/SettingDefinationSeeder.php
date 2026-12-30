@@ -320,6 +320,20 @@ class SettingDefinationSeeder extends Seeder
                 'default_value' => 100,
                 'description' => 'The maximum score a student can earn in a resit examination.',
             ],
+            [
+                'key' => 'exam.score_entry',
+                'label' => 'Who Enters Exam Scores',
+                'data_type' => 'string',
+                'default_value' => 'admin',
+                'description' => 'Who enters the CA and exam scores of students. School administration: only here. Teachers: each teacher, in the teacher app, for the courses they teach. Both: either can add, change and remove scores. By level: each level follows Score Entry by Academic Level. Resits are always evaluated by the school administration.',
+            ],
+            [
+                'key' => 'exam.level_score_entry',
+                'label' => 'Score Entry by Academic Level',
+                'data_type' => 'json',
+                'default_value' => '[]',
+                'description' => 'Choose for each academic level whether the school administration, the teachers, or both enter its CA and exam scores. A level not set here is left to the school administration. Only applies when Who Enters Exam Scores is set to By level.',
+            ],
         ];
 
         $this->seedDefinitions('Exam Settings', $settingDefs);

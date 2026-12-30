@@ -6,6 +6,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use App\Http\Middleware\IdentifyTenant;
+use App\Http\Middleware\SchoolAdminAccountControl\CheckSchoolAdminAccountStatus;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Http\Request;
 use App\Services\ApiResponseService;
@@ -46,7 +47,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/school-branch-setting')
                 ->group(base_path('routes/Setting/SchoolBranchSetting.php'));
 
-            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/resit-candidate')
+            Route::middleware(['auth:sanctum', IdentifyTenant::class, CheckSchoolAdminAccountStatus::class])->prefix('api/v1/resit-candidate')
                 ->group(base_path('routes/Exam/ResitExamCandidate.php'));
 
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/school-admin')
@@ -102,16 +103,16 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/parent')
                 ->group(base_path('routes/Parent/Parent.php'));
 
-            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/exam-score')
+            Route::middleware(['auth:sanctum', IdentifyTenant::class, CheckSchoolAdminAccountStatus::class])->prefix('api/v1/exam-score')
                 ->group(base_path('routes/Exam/ExamScore.php'));
 
-            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/resit-evaluation')
+            Route::middleware(['auth:sanctum', IdentifyTenant::class, CheckSchoolAdminAccountStatus::class])->prefix('api/v1/resit-evaluation')
                 ->group(base_path('routes/Resit/ResitEvaluation.php'));
 
-            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/resit-evaluation-helper')
+            Route::middleware(['auth:sanctum', IdentifyTenant::class, CheckSchoolAdminAccountStatus::class])->prefix('api/v1/resit-evaluation-helper')
                 ->group(base_path('routes/Resit/ResitEvaluationHelper.php'));
 
-            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/resit-score')
+            Route::middleware(['auth:sanctum', IdentifyTenant::class, CheckSchoolAdminAccountStatus::class])->prefix('api/v1/resit-score')
                 ->group(base_path('routes/Resit/ResitScore.php'));
 
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/semester-joint-course')
@@ -221,7 +222,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/student-resit')
                 ->group(base_path("routes/Resit/StudentResit.php"));
 
-            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/exam-candidate')
+            Route::middleware(['auth:sanctum', IdentifyTenant::class, CheckSchoolAdminAccountStatus::class])->prefix('api/v1/exam-candidate')
                 ->group(base_path("routes/Exam/ExamCandidates.php"));
 
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/activation-code-transaction')
@@ -230,7 +231,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/exam-results')
                 ->group(base_path("routes/Exam/ExamResults.php"));
 
-            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/resit-results')
+            Route::middleware(['auth:sanctum', IdentifyTenant::class, CheckSchoolAdminAccountStatus::class])->prefix('api/v1/resit-results')
                 ->group(base_path("routes/Resit/ResitResults.php"));
 
             Route::middleware(['auth:sanctum'])->prefix('api/v1/student-parent-relationship')
@@ -362,10 +363,10 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/invigilator')
                 ->group(base_path('routes/Invigilator/Invigilator.php'));
 
-            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/evaluation-helper')
+            Route::middleware(['auth:sanctum', IdentifyTenant::class, CheckSchoolAdminAccountStatus::class])->prefix('api/v1/evaluation-helper')
                 ->group(base_path('routes/Exam/ExamEvaluationHelper.php'));
 
-            Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/evaluation')
+            Route::middleware(['auth:sanctum', IdentifyTenant::class, CheckSchoolAdminAccountStatus::class])->prefix('api/v1/evaluation')
                 ->group(base_path('routes/Exam/ExamEvaluation.php'));
 
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/period-duration-type')

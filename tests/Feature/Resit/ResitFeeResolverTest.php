@@ -98,8 +98,9 @@ class ResitFeeResolverTest extends TestCase
     {
         $this->levelBilling([['level_id' => 'lvl-1', 'fee' => 2000], ['level_id' => 'lvl-2', 'fee' => 3500], ['level_id' => 'lvl-3', 'fee' => 5000]]);
 
-        $this->callPrivate(\App\Services\ExamEvaluation\AddExamScoreService::class, 'createResit', ['course-a', 'stu-1', 'exam-200', 'branch-1']);
-        $this->callPrivate(\App\Services\ExamEvaluation\UpdateExamScoreService::class, 'syncResit', ['course-b', 'stu-1', 'exam-300', 'branch-1', true]);
+        $resits = app(\App\Services\Resit\ExamResits::class);
+        $resits->sync('branch-1', 'exam-200', 'stu-1', 'course-a', true);
+        $resits->sync('branch-1', 'exam-300', 'stu-1', 'course-b', true);
 
         $fees = DB::table('student_resits')->orderBy('course_id')->pluck('fee', 'course_id')->map(fn($fee) => (float) $fee)->all();
         $this->assertSame(['course-a' => 3500.0, 'course-b' => 5000.0], $fees);

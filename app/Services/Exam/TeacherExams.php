@@ -10,6 +10,8 @@ use App\Models\ResitExam;
 use App\Models\Resitexamtimetable;
 use App\Models\ResitTimetable\ResitSessionInvigilator;
 use App\Models\Teacher;
+use App\Services\ExamEvaluation\TeacherMarks;
+use App\Services\Semester\TeacherSemesters;
 use App\Services\Teacher\TeacherLessons;
 use App\Support\Teacher\BranchTag;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,28 +30,44 @@ class TeacherExams
 {
     private const RELATIONS = ['examType.semesters', 'schoolYear.specialty.level', 'schoolYear.systemAcademicYear'];
 
-    public function __construct(private TeacherLessons $lessons) {}
+    public function __construct(private TeacherLessons $lessons, private TeacherSemesters $semesters, private TeacherMarks $marks) {}
 
-    /** Every exam, grouped by semester, in the student app's shape. */
+    /**
+     * The exams the teacher's own courses are written in, at every school
+     * branch they can use now, grouped by semester. Those they only
+     * invigilate are on the Schedule (duties()).
+     */
     public function bySemester(Teacher $teacher): array
     {
-        $courses = $this->courses($teacher);
-        $branch = BranchTag::for($teacher->school_branch_id);
+        $rows = $this->semesters->branches($teacher)->flatMap(function (Teacher $here) {
+            $courses = $this->courses($here);
+            $branch = BranchTag::for($here->school_branch_id);
+            $exams = $this->exams($here, $courses)->filter(fn (Model $exam) => TeacherMarks::taughtIn($exam, $courses)->isNotEmpty());
+            $progress = TeacherMarks::progress($exams->pluck('id'));
 
-        return $this->exams($teacher, $courses)
-            ->sortBy(fn (Model $exam) => $exam->start_date?->toDateString() ?? '9999-12-31')
-            ->groupBy(fn (Model $exam) => (string) $exam->examType?->semester_id)
-            ->sortBy(fn (Collection $exams) => $exams->first()->examType?->semesters?->count ?? PHP_INT_MAX)
-            ->map(fn (Collection $exams) => [
-                'semester' => $exams->first()->examType?->semesters?->name,
-                'semesterId' => $exams->first()->examType?->semester_id,
-                'exams' => $exams->map(fn (Model $exam) => $this->item($exam, $teacher, $courses, $branch))->values()->all(),
+            return $exams->map(fn (Model $exam) => [
+                'exam' => $exam,
+                'item' => $this->item($exam, $here, $courses, $branch, $progress),
+            ]);
+        });
+
+        return $rows
+            ->sortBy(fn (array $row) => $row['exam']->start_date?->toDateString() ?? '9999-12-31')
+            ->groupBy(fn (array $row) => (string) $row['exam']->examType?->semester_id)
+            ->sortBy(fn (Collection $same) => $same->first()['exam']->examType?->semesters?->count ?? PHP_INT_MAX)
+            ->map(fn (Collection $same) => [
+                'semester' => $same->first()['exam']->examType?->semesters?->name,
+                'semesterId' => $same->first()['exam']->examType?->semester_id,
+                'exams' => $same->pluck('item')->all(),
             ])
             ->values()
             ->all();
     }
 
-    /** One exam's (or resit's) whole timetable; the teacher's own papers say so. */
+    /**
+     * When the teacher's own courses are written in one exam (or resit).
+     * Without a course of theirs in it, the papers they invigilate.
+     */
     public function timetable(Teacher $teacher, string $examId, bool $resit): array
     {
         $courses = $this->courses($teacher);
@@ -61,10 +79,12 @@ class TeacherExams
         }
 
         $branch = BranchTag::for($teacher->school_branch_id);
+        $papers = $this->slots($exam)->map(fn (Model $slot) => $this->paper($slot, $exam, $teacher, $courses, $branch));
+        $show = TeacherMarks::taughtIn($exam, $courses)->isNotEmpty() ? 'is_my_course' : 'is_invigilating';
 
         return [
             'exam' => $this->summary($exam, $branch),
-            'slots' => $this->slots($exam)->map(fn (Model $slot) => $this->paper($slot, $exam, $teacher, $courses, $branch))->values()->all(),
+            'slots' => $papers->where($show, true)->values()->all(),
         ];
     }
 
@@ -135,7 +155,7 @@ class TeacherExams
                 $mine->whereIn('id', $slots::whereIn('id', $invigilators::whereHas('invigilator', $invigilates)->select($slotKey))->select($examKey));
                 foreach ($courses as $course) {
                     $mine->orWhere(fn ($q) => $q
-                        ->whereHas('examType', fn ($type) => $type->where('semester_id', $course->semester_id))
+                        ->whereHas('examType', fn ($type) => $type->where('semester_id', $course->semester_id)->orWhere('semester', 'end_of_year'))
                         ->whereHas('schoolYear', fn ($year) => $year->whereIn('specialty_id', $course->specialties->pluck('id'))));
                 }
             })
@@ -202,21 +222,27 @@ class TeacherExams
         ];
     }
 
-    private function item(Exam|ResitExam $exam, Teacher $teacher, Collection $courses, ?array $branch): array
+    private function item(Exam|ResitExam $exam, Teacher $teacher, Collection $courses, ?array $branch, array $progress): array
     {
         $papers = $this->slots($exam)->map(fn (Model $slot) => $this->paper($slot, $exam, $teacher, $courses, $branch));
+        $mine = $papers->where('is_my_course', true);
 
         return [
             ...array_diff_key($this->summary($exam, $branch), ['semester' => 1, 'semester_id' => 1]),
             'level_id' => $exam->schoolYear?->specialty?->level_id,
             'specialty_id' => $exam->schoolYear?->specialty_id,
             'description' => $exam->examType?->description,
-            'timetable_created' => $papers->isNotEmpty(),
-            // The teacher's courses this class writes, and their part in it.
-            'courses' => $courses
-                ->filter(fn ($c) => $c->semester_id === $exam->examType?->semester_id && $c->specialties->contains('id', $exam->schoolYear?->specialty_id))
-                ->map(fn ($c) => $c->only(['id', 'course_code', 'course_title']))
-                ->values()
+            // Papers of the teacher's own courses are on the timetable.
+            'timetable_created' => $mine->isNotEmpty(),
+            // Whether they can enter marks now (TeacherMarks::state()); null for a resit.
+            'mark_entry' => $exam instanceof ResitExam ? null : $this->marks->state($exam),
+            'candidates_count' => (int) ($progress['candidates'][$exam->id] ?? 0),
+            'courses' => TeacherMarks::taughtIn($exam, $courses)
+                ->map(fn ($c) => [
+                    ...$c->only(['id', 'course_code', 'course_title']),
+                    'marked_count' => $progress['marked']["{$exam->id}|{$c->id}"] ?? 0,
+                    'paper' => ($paper = $mine->firstWhere('course_id', $c->id)) ? array_intersect_key($paper, ['date' => 1, 'start_time' => 1, 'end_time' => 1, 'halls' => 1]) : null,
+                ])
                 ->all(),
             'invigilation_count' => $papers->where('is_invigilating', true)->count(),
         ];

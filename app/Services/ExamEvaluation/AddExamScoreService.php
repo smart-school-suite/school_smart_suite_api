@@ -10,10 +10,8 @@ use App\Models\Exam\ExamCandidate;
 use App\Models\Exam\ExamScore;
 use App\Models\Exam\Exam;
 use App\Exceptions\AppException;
-use App\Models\Course\CourseSpecialty;
 use Illuminate\Support\Collection;
-use App\Models\Studentresit;
-use App\Services\Resit\ResitFeeResolver;
+use App\Services\Resit\ExamResits;
 use Illuminate\Support\Str;
 use App\Jobs\Resit\CreateResitExamJob;
 use Illuminate\Support\Facades\Log;
@@ -46,6 +44,7 @@ class AddExamScoreService
                     'examScores',
                     'student'
                 ])
+                ->lockForUpdate()
                 ->find($candidateId);
 
             if (!$candidate) {
@@ -58,7 +57,7 @@ class AddExamScoreService
                 );
             }
 
-            if ($candidate->examScores->isNotEmpty()) {
+            if ($candidate->isEvaluated()) {
                 throw new AppException(
                     "The Exam Candidate Already Accessed.",
                     400,
@@ -90,9 +89,11 @@ class AddExamScoreService
                 );
             }
 
-            $schoolSemester = $exam->schoolYear->schoolSemester->first();
+            app(ScoreEntry::class)->assertAdminsMay($exam);
 
-            if (!$schoolSemester || !$schoolSemester->semester) {
+            $semesterId = ExamCourses::semesterId($exam);
+
+            if (!$semesterId) {
                 throw new AppException(
                     'Semester Not Set',
                     400,
@@ -102,21 +103,8 @@ class AddExamScoreService
                 );
             }
 
-            $semesterId = $schoolSemester->semester->id;
-
-            $courses = CourseSpecialty::where("school_branch_id", $currentSchool->id)
-                ->where("specialty_id", $exam->schoolYear->specialty->id)
-                ->whereHas('course', function ($query) use ($semesterId) {
-                    $query->where("semester_id", $semesterId);
-                })
-                ->with(['course' => function ($query) use ($semesterId) {
-                    $query->where("semester_id", $semesterId);
-                }])
-                ->get()
-                ->pluck('course')
-                ->filter()
-                ->unique('id')
-                ->values();
+            // What is left to mark: teachers may have marked some courses already.
+            $courses = ExamCourses::of($exam)->whereNotIn('id', $candidate->examScores->pluck('course_id'))->values();
 
             $requiredCourseIds = $courses->pluck('id')->sort()->values();
 
@@ -236,7 +224,7 @@ class AddExamScoreService
 
                 if ($grade->result === "failed") {
 
-                    $this->createResit($courseId, $student->id, $exam->id, $currentSchool->id);
+                    app(ExamResits::class)->sync($currentSchool->id, $exam->id, $student->id, $courseId, true);
                 }
 
                 $examScores[] = [
@@ -259,7 +247,7 @@ class AddExamScoreService
             // The candidate's GPA against the minimum passing GPA, stored in student_results.
             $result = app(CandidateResultService::class)->record($candidate);
 
-            if ($this->isExamFullyEvaluated($exam->id)) {
+            if (ExamMarks::everyoneIsEvaluated($exam->id)) {
                 CreateResitExamJob::dispatch($exam->id, $currentSchool->id)->afterCommit();
             }
 
@@ -305,15 +293,6 @@ class AddExamScoreService
         }
     }
 
-    private function isExamFullyEvaluated(string $examId): bool
-    {
-        $exam = Exam::with('examCandidate.examScores')->findOrFail($examId);
-
-        return $exam->examCandidate->every(
-            fn($candidate) => $candidate->examScores->isNotEmpty()
-        );
-    }
-
     private function validateScore(object $exam, float $score): void
     {
         if ($score < 0 || $score > $exam->max_score) {
@@ -327,24 +306,6 @@ class AddExamScoreService
         }
     }
 
-    private function createResit(string $courseId, string $studentId, string $examId, string $schoolBranchId)
-    {
-        $existingResit = Studentresit::where("school_branch_id", $schoolBranchId)
-            ->where("student_id", $studentId)
-            ->where("exam_id", $examId)
-            ->where("course_id", $courseId)
-            ->exists();
-        if (!$existingResit) {
-            Studentresit::create([
-                'school_branch_id' => $schoolBranchId,
-                'student_id' => $studentId,
-                'course_id' => $courseId,
-                'exam_id' => $examId,
-                // Standard or level-specific, from the resit fee settings.
-                'fee' => app(ResitFeeResolver::class)->feeForExam($schoolBranchId, $examId),
-            ]);
-        }
-    }
     private function getRelatedCa(Exam $exam, string $schoolBranchId): Exam
     {
         if ($exam->examType->type !== 'exam') {

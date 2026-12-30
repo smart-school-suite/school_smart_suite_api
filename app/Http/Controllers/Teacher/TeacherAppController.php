@@ -4,12 +4,14 @@ namespace App\Http\Controllers\Teacher;
 
 use App\Exceptions\AppException;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Teacher\SaveMarksRequest;
 use App\Http\Requests\Teacher\SavePreferredTimesRequest;
 use App\Models\Teacher;
 use App\Services\Announcement\AnnouncementService;
 use App\Services\ApiResponseService;
 use App\Services\Course\TeacherCourses;
 use App\Services\Exam\TeacherExams;
+use App\Services\ExamEvaluation\TeacherMarks;
 use App\Services\SchoolEvent\EventService;
 use App\Services\SemesterTimetable\TeacherTimetable;
 use App\Services\Teacher\TeacherPreferredTimes;
@@ -19,8 +21,8 @@ use Illuminate\Http\Request;
 /**
  * What the teacher app shows the signed-in teacher. Always about them: no
  * endpoint here takes a teacher id. Every item says which school branch it
- * comes from ('school_branch'). Semesters and preferred times cover all the
- * teacher's branches; the rest is about the branch they are in.
+ * comes from ('school_branch'). Semesters, preferred times, courses and exams cover
+ * all the teacher's branches; the rest is about the branch they are in.
  */
 class TeacherAppController extends Controller
 {
@@ -64,6 +66,18 @@ class TeacherAppController extends Controller
     public function exams(Request $request, TeacherExams $exams)
     {
         return $this->ok('Teacher Exams Fetched Successfully', $exams->bySemester($this->teacher($request)));
+    }
+
+    /** GET exam/teacher/exams/{examId}/courses/{courseId}/marks */
+    public function marks(Request $request, TeacherMarks $marks, string $examId, string $courseId)
+    {
+        return $this->ok('Marks Fetched Successfully', $marks->sheet($this->teacher($request), $examId, $courseId));
+    }
+
+    /** PUT exam/teacher/exams/{examId}/courses/{courseId}/marks */
+    public function saveMarks(SaveMarksRequest $request, TeacherMarks $marks, string $examId, string $courseId)
+    {
+        return $this->ok('Marks Saved Successfully', $marks->save($this->teacher($request), $examId, $courseId, $request->validated('marks')));
     }
 
     /** GET exam-timetable/teacher/exam/{examId}/timetable */

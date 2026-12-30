@@ -283,7 +283,7 @@ class TeacherAppTest extends TestCase
         $this->assertSame(['CARE', 'City Campus'], [$groups[1]['courses'][0]['course_code'], $groups[1]['courses'][0]['school_branch']['name']]);
     }
 
-    public function test_exams_are_those_of_their_classes_and_those_they_invigilate(): void
+    public function test_exams_are_those_their_courses_are_written_in(): void
     {
         $groups = $this->dataFor('exam/teacher/exams');
         $this->assertEqualsCanonicalizing(['exam-swe', 'exam-cs'], array_column($groups[0]['exams'], 'exam_id'));
@@ -293,8 +293,9 @@ class TeacherAppTest extends TestCase
         $this->assertSame(self::BRANCH, $swe['school_branch']);
 
         $this->paper('exam-acc', 'ledger', '2026-11-24', 'tea-1');
-        $acc = collect($this->dataFor('exam/teacher/exams')[0]['exams'])->firstWhere('exam_id', 'exam-acc');
-        $this->assertSame([[], 1, true], [$acc['courses'], $acc['invigilation_count'], $acc['timetable_created']]);
+        // Only invigilating: on the Schedule, not among their exams.
+        $this->assertNotContains('exam-acc', array_column($this->dataFor('exam/teacher/exams')[0]['exams'], 'exam_id'));
+        $this->assertSame(['exam-acc-ledger'], array_column($this->dataFor('exam-timetable/teacher/exam/exam-acc/timetable')['slots'], 'id'));
     }
 
     public function test_the_timetable_carries_their_papers_and_when_each_class_is_in_exams(): void
@@ -335,10 +336,13 @@ class TeacherAppTest extends TestCase
         $this->assertEqualsCanonicalizing(['Software Engineering', 'Computer Science'], array_column($papers[0]['classes'], 'specialty_name'));
     }
 
-    public function test_an_exam_timetable_is_whole_and_only_for_their_exams(): void
+    public function test_an_exam_timetable_has_only_their_own_courses(): void
     {
         $this->paper('exam-swe', 'net', '2026-11-25');
         $this->paper('exam-swe', 'data', '2026-11-23', 'tea-1');
+        // Another teacher's course, which they invigilate.
+        $this->course('law', 'SWE109', 'Law', 2, ['swe']);
+        $this->paper('exam-swe', 'law', '2026-11-24', 'tea-1');
 
         $data = $this->dataFor('exam-timetable/teacher/exam/exam-swe/timetable');
         $this->assertSame(['exam-swe-data', 'exam-swe-net'], array_column($data['slots'], 'id'));

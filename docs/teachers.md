@@ -68,3 +68,24 @@ exams and resits: when generating, when suggesting slots, and again when activat
   Its courses, halls and students are never shown.
 - Activating and saving lock the teachers' rows (`TeacherSharing::lock()`) before reading anything, so
   two branches can't book the same hour at once.
+
+## Entering marks
+
+`exam.score_entry` says who enters CA and exam scores: `admin` (default), `teacher`, `both`, or
+`by_level`, which follows `exam.level_score_entry` (`[{ level_id, score_entry }]`, a level left out is
+`admin`). `App\Services\ExamEvaluation\ScoreEntry` reads it and both sides ask it. Resits are always
+evaluated by the administration.
+
+| Request (teachers) | Does |
+| --- | --- |
+| `GET /api/v1/exam/teacher/exams` | The exams their courses are written in, at all their branches, with `mark_entry` (`can_enter`, `reason`) and marks entered per course |
+| `GET /api/v1/exam/teacher/exams/{exam}/courses/{course}/marks` | The mark sheet: every candidate, and the grades to evaluate a mark as it is typed |
+| `PUT` the same | Saves `marks: [{ candidate_id, mark }]`, all or none. A null mark removes it. Safe to send again |
+
+- `mark` is the exam's own mark; the stored score adds the course's CA mark. Changing a CA mark moves
+  the exam total, grade and resit with it.
+- `mark_entry.reason`: `school`, `not_started`, `no_grades`, `no_ca` or `published`.
+- A candidate is evaluated only once every course is marked: `exam_candidates.pending_courses` counts
+  the ones left. Until then there is no result, no standing, and the exam is not ready to publish.
+- The administration's scoring endpoints refuse everyone but school admins, and refuse admins where
+  the setting is `teacher`.

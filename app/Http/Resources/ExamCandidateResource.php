@@ -16,7 +16,9 @@ class ExamCandidateResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'is_student_evaluated' =>  $this->examScores?->isNotEmpty() ?? false,
+            'is_student_evaluated' => $this->resource->isEvaluated(),
+            // Courses still to mark, when teachers have marked only some.
+            'pending_courses' => (int) $this->pending_courses,
             'student_name' => $this->student?->name,
             'level_number' => $this->exam?->schoolYear?->specialty?->level?->level,
             'level_name' => $this->exam?->schoolYear?->specialty?->level?->name,

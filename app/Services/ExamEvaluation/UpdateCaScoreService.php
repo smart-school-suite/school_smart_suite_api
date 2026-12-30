@@ -34,12 +34,14 @@ class UpdateCaScoreService
 
             $candidate = ExamCandidate::where('school_branch_id', $currentSchool->id)
                 ->with([
+                    'exam.examType',
                     'exam.examGradeScale.schoolGradeScale.grade',
                     'exam.schoolYear.schoolSemester.semester',
                     'exam.schoolYear.specialty',
                     'examScores',
                     'student',
                 ])
+                ->lockForUpdate()
                 ->find($candidateId);
 
             if (! $candidate) {
@@ -63,6 +65,7 @@ class UpdateCaScoreService
             }
 
             $exam = $candidate->exam;
+            app(ScoreEntry::class)->assertAdminsMay($exam);
             $scoreIds = $submittedScores->pluck('score_id')->filter()->toArray();
 
             $examScores = ExamScore::where('school_branch_id', $currentSchool->id)
@@ -119,10 +122,14 @@ class UpdateCaScoreService
                     );
                 }
 
+                $before = (float) $targetScoreRecord->score;
                 $targetScoreRecord->update([
                     'score' => $scoreValue,
                     'grade_id' => $gradeId,
                 ]);
+
+                // An exam mark already entered counts this CA: its total follows.
+                app(ExamMarks::class)->carryCa($exam, $candidate->student_id, $targetScoreRecord->course_id, $before, $scoreValue);
 
                 $updatedCount++;
             }
@@ -131,6 +138,7 @@ class UpdateCaScoreService
             $result = app(CandidateResultService::class)->record($candidate);
 
             DB::commit();
+            app(ExamMarks::class)->syncResitExam($exam);
 
             return [
                 'status' => 'success',

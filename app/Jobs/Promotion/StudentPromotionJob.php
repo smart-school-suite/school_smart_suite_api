@@ -86,7 +86,8 @@ class StudentPromotionJob implements ShouldQueue
         }])->where("type", "!=", "resit")->get();
 
         $studentMarks = ExamScore::where("school_branch_id", $schoolBranchId)
-            ->whereHas('candidate', fn($q) => $q->whereIn("student_id", $studentIds))
+            // Without exams still missing marks: those count as incomplete, not as passed.
+            ->whereHas('candidate', fn($q) => $q->whereIn("student_id", $studentIds)->where('pending_courses', 0))
             ->with(['exam.examType.semesters', 'candidate.student', 'course', 'exam.examType', 'grade'])
             ->get();
         // Grades with the students' evaluated resits applied; exam scores themselves are never changed.
