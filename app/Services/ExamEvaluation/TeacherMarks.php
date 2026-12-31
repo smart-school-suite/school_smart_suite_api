@@ -31,8 +31,8 @@ class TeacherMarks
 
     /**
      * Whether the teacher can enter marks in the exam now, and if not, why:
-     * 'school' (the administration enters them), 'not_started', 'no_grades'
-     * (no grade scale), 'no_ca' (the CA is not created), 'published' (students
+     * 'school' (the administration enters them), 'not_started' (only with
+     * sss.marks_wait_for_exam_start on), 'no_grades' (no grade scale), 'no_ca' (the CA is not created), 'published' (students
      * have the results).
      *
      * @return array{can_enter: bool, reason: ?string}
@@ -48,7 +48,7 @@ class TeacherMarks
         $reason = match (true) {
             ! $this->entry->teachersMay($exam) => 'school',
             $published => 'published',
-            $exam->start_date && $exam->start_date->toDateString() > now()->toDateString() => 'not_started',
+            config('sss.marks_wait_for_exam_start') && $exam->start_date && $exam->start_date->toDateString() > now()->toDateString() => 'not_started',
             $this->marks->scale($exam)->isEmpty() => 'no_grades',
             $exam->examType?->type === 'exam' && ! $ca => 'no_ca',
             default => null,

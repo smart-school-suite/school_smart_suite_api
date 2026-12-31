@@ -236,14 +236,18 @@ class TeacherMarksTest extends TestCase
         $this->setting('exam.level_score_entry', [['level_id' => 'lvl-1', 'score_entry' => 'by_level']]);
     }
 
-    public function test_marks_close_once_the_results_are_published_and_open_when_the_exam_starts(): void
+    public function test_marks_close_once_the_results_are_published_and_can_wait_for_the_exam_to_start(): void
     {
         $reason = fn () => collect($this->examsOf('tea-1'))->firstWhere('exam_id', 'ca')['mark_entry']['reason'];
         $this->assertNull($reason());
 
         DB::table('exams')->where('id', 'ca')->update(['start_date' => '2027-01-26']);
+        $this->assertNull($reason(), 'Off while the feature is being tested.');
+        $this->save(self::CA, ['ca-ada' => 20])->assertOk();
+
+        config(['sss.marks_wait_for_exam_start' => true]);
         $this->assertSame('not_started', $reason());
-        $this->save(self::CA, ['ca-ada' => 20])->assertStatus(409);
+        $this->save(self::CA, ['ca-ada' => 21])->assertStatus(409);
 
         DB::table('exams')->where('id', 'ca')->update(['start_date' => '2027-01-25']);
         DB::table('exam_result_publications')->insert(['id' => 'pub', 'exam_id' => 'final', 'school_branch_id' => 'branch-1', 'published_at' => now()->subHour()]);
