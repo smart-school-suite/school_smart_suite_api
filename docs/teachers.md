@@ -84,7 +84,8 @@ evaluated by the administration.
 
 - `mark` is the exam's own mark; the stored score adds the course's CA mark. Changing a CA mark moves
   the exam total, grade and resit with it.
-- `mark_entry.reason`: `school`, `not_started`, `no_grades`, `no_ca` or `published`.
+- `mark_entry.reason`: `school`, `not_started`, `no_grades`, `no_ca` or `published`. `not_started` only
+  applies with `SSS_MARKS_WAIT_FOR_EXAM_START=true`; it is off by default while mark entry is being tested.
 - A candidate is evaluated only once every course is marked: `exam_candidates.pending_courses` counts
   the ones left. Until then there is no result, no standing, and the exam is not ready to publish.
 - The administration's scoring endpoints refuse everyone but school admins, and refuse admins where
