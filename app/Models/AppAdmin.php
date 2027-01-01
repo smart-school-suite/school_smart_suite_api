@@ -37,7 +37,7 @@ class AppAdmin extends Authenticatable
     ];
 
     public $keyType = 'string';
-    public $table = 'app_admin';
+    public $table = 'sss_admins';
     public $incrementing = false;
 
     /**
