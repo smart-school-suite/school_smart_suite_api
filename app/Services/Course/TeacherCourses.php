@@ -98,7 +98,7 @@ class TeacherCourses
     /** How many students each of the courses' classes has, without those who dropped out: [specialty id => count]. */
     private function students(string $schoolBranchId, Collection $courses): Collection
     {
-        return Student::inBranch($schoolBranchId)
+        return Student::enrolledIn($schoolBranchId)
             ->whereIn('specialty_id', $courses->flatMap(fn (Courses $course) => $course->specialties->pluck('id'))->unique())
             ->where('dropout_status', false)
             ->selectRaw('specialty_id, COUNT(*) as total')
