@@ -4,6 +4,7 @@ namespace App\AnalyticsEngine\Broadcasting;
 
 use App\AnalyticsEngine\Enums\Report;
 use App\AnalyticsEngine\Live\LiveKeys;
+use App\AnalyticsEngine\Monitoring\Metrics;
 use App\AnalyticsEngine\Query\AnalyticsReader;
 use App\AnalyticsEngine\Query\AnalyticsScope;
 use App\AnalyticsEngine\Query\LiveRepository;
@@ -34,6 +35,7 @@ class AnalyticsPublisher
         private readonly AnalyticsRedis $redis,
         private readonly Dispatcher $events,
         private readonly RecordingGuard $guard,
+        private readonly Metrics $metrics,
     ) {
         $this->owner = Str::random(16);
     }
@@ -49,7 +51,7 @@ class AnalyticsPublisher
             $limit = max(1, (int) config('analytics.publishing.max_scopes_per_cycle'));
             // Scopes stay listed for the length of the shown series, so theirs falls to zero too.
             $active = $this->live->activeScopes(Carbon::now()->getTimestamp() - 1200, $limit * 2);
-            $sent = $failures = 0;
+            $sent = $failures = $failed = 0;
 
             foreach ($active as $key) {
                 $scope = AnalyticsScope::fromKey($key);
@@ -61,6 +63,7 @@ class AnalyticsPublisher
                     $failures = 0;
                 } catch (Throwable $e) {
                     Log::warning('Analytics could not be published.', ['scope' => $key, 'error' => class_basename($e) . ': ' . mb_substr($e->getMessage(), 0, 200)]);
+                    $failed++;
                     if (++$failures >= 3) {
                         break; // Ably or Redis is down; the next cycle tries again.
                     }
@@ -69,6 +72,8 @@ class AnalyticsPublisher
                     break;
                 }
             }
+
+            $this->metrics->add(['published' => $sent, 'publish_failures' => $failed]);
 
             return $sent;
         });

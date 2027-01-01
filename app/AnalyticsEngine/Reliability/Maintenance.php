@@ -91,7 +91,14 @@ class Maintenance
             }
         }
         try {
-            $done = $this->outbox->relay($this->app->make(EventIngestor::class));
+            // After an outage many rows wait. Short enough that batches are not held up.
+            $until = microtime(true) + 2;
+            do {
+                $round = $this->outbox->relay($this->app->make(EventIngestor::class));
+                foreach ($round as $name => $count) {
+                    $done[$name] = ($done[$name] ?? 0) + $count;
+                }
+            } while (array_sum($round) >= (int) config('analytics.outbox.batch') && microtime(true) < $until);
         } finally {
             if (isset($lock)) {
                 $this->redis->connection()->command('del', [$lock]);

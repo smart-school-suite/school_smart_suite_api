@@ -29,16 +29,16 @@ class ClickHouseConnection
         return new Connection($config['database'], '', ['name' => $name] + $config, $client);
     }
 
-    public function get(): Connection
+    public function get(?string $name = null): Connection
     {
-        return DB::connection(config('analytics.clickhouse.connection'));
+        return DB::connection($name ?? config('analytics.clickhouse.connection'));
     }
 
     /** Runs a call and turns any failure into StoreUnavailable or StoreRejected. */
-    public function call(callable $callback): mixed
+    public function call(callable $callback, ?string $connection = null): mixed
     {
         try {
-            return $callback($this->get());
+            return $callback($this->get($connection));
         } catch (Throwable $e) {
             throw $this->explain($e);
         }

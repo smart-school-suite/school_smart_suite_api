@@ -160,6 +160,7 @@ class HealthReport
             'live_counter_rebuilds' => (int) ($all['live_resets'] ?? 0), 'redis_restarts' => (int) ($all['redis_restarts'] ?? 0),
         ];
         $this->metrics['outbox_totals'] = ['relayed' => (int) ($all['outbox_relayed'] ?? 0), 'confirmed' => (int) ($all['outbox_confirmed'] ?? 0), 'sent_again' => (int) ($all['outbox_recovered'] ?? 0)];
+        $this->metrics['publishing'] = ['messages' => (int) ($all['published'] ?? 0), 'failures' => (int) ($all['publish_failures'] ?? 0)];
         $last = json_decode($all['reconciliation'] ?? '', true);
         $this->metrics['reconciliation'] = $last;
         if ($last !== null) {
@@ -175,6 +176,10 @@ class HealthReport
             $byReason[$loss['reason']] = ($byReason[$loss['reason']] ?? 0) + $loss['events'];
         }
         $this->metrics['lost_events_24h'] = $byReason;
+        // How many a restart cost cannot be known, and 0 would say too much.
+        $unknown = count(array_filter($recent, static fn ($loss) => $loss['events'] === 0));
+        $this->metrics['losses_of_unknown_size_24h'] = $unknown;
+        $this->check('redis_restarts', $unknown > 0 ? self::WARNING : self::OK, $unknown > 0 ? 'Redis restarted or was replaced within 24 hours. Events of its last second may be missing.' : 'No restart of Redis in 24 hours.');
         $this->threshold('lost_events', array_sum($byReason), 'lost_events', ' events lost in 24 hours');
     }
 

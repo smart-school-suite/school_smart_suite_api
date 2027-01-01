@@ -9,6 +9,7 @@ use App\AnalyticsEngine\Storage\ClickHouseConnection;
 use App\AnalyticsEngine\Support\RecordingGuard;
 use ClickHouse\Laravel\Connection;
 use InvalidArgumentException;
+use Throwable;
 
 /**
  * The same measures from ClickHouse. Every statement is fixed here; callers
@@ -39,7 +40,7 @@ class HistoryRepository
         };
         [$where, $bindings, $time] = $this->where($table, $scope, $from, $to);
         $seconds = $bucket->seconds();
-        $rows = $this->select("SELECT intDiv(toUnixTimestamp(t.{$time}), {$seconds}) * {$seconds} AS bucket_start, " . self::columns($select) . " FROM {$table} AS t{$this->once($table)} WHERE {$where} GROUP BY bucket_start ORDER BY bucket_start", $bindings);
+        $rows = $this->select($scope, "SELECT intDiv(toUnixTimestamp(t.{$time}), {$seconds}) * {$seconds} AS bucket_start, " . self::columns($select) . " FROM {$table} AS t{$this->once($table)} WHERE {$where} GROUP BY bucket_start ORDER BY bucket_start", $bindings);
 
         $series = [];
         foreach ($rows as $row) {
@@ -79,7 +80,7 @@ class HistoryRepository
             'metrics' => " AND t.kind != 'gauge'",
             default => '',
         };
-        $rows = $this->select("SELECT {$member} AS member, " . self::columns($select) . " FROM {$table} AS t{$this->once($table)} WHERE {$where} GROUP BY member ORDER BY " . (isset($select['total']) ? '`total`' : 'count()') . ' DESC LIMIT ' . self::MEMBERS, $bindings);
+        $rows = $this->select($scope, "SELECT {$member} AS member, " . self::columns($select) . " FROM {$table} AS t{$this->once($table)} WHERE {$where} GROUP BY member ORDER BY " . (isset($select['total']) ? '`total`' : 'count()') . ' DESC LIMIT ' . self::MEMBERS, $bindings);
 
         $members = [];
         foreach ($rows as $row) {
@@ -100,6 +101,7 @@ class HistoryRepository
         [$where, $bindings] = $this->where('http_requests_hourly', $scope, $from, $to);
         $select = array_filter(self::httpHourly('', 'lat_'), static fn ($name) => str_starts_with($name, 'lat_'), ARRAY_FILTER_USE_KEY);
         $rows = $this->select(
+            $scope,
             "SELECT concat(t.method, ' ', t.route) AS member, " . self::columns($select) . " FROM http_requests_hourly AS t WHERE {$where} AND member IN (" . implode(', ', array_fill(0, count($endpoints), '?')) . ') GROUP BY member',
             [...$bindings, ...$endpoints],
         );
@@ -113,7 +115,7 @@ class HistoryRepository
         [$where, $bindings] = $this->where('http_requests_hourly', $scope, $from, $to);
         $bucket = $daily ? 'intDiv(toUnixTimestamp(t.hour), 86400) * 86400' : '0';
 
-        return array_map('intval', array_column($this->select("SELECT {$bucket} AS bucket_start, uniqMerge(t.users) AS unique_users FROM http_requests_hourly AS t WHERE {$where} GROUP BY bucket_start ORDER BY bucket_start", $bindings), 'unique_users', 'bucket_start'));
+        return array_map('intval', array_column($this->select($scope, "SELECT {$bucket} AS bucket_start, uniqMerge(t.users) AS unique_users FROM http_requests_hourly AS t WHERE {$where} GROUP BY bucket_start ORDER BY bucket_start", $bindings), 'unique_users', 'bucket_start'));
     }
 
     /** Errors grouped by where they were raised. Counts affected users, never names them. */
@@ -125,7 +127,7 @@ class HistoryRepository
             'fingerprint' => $row['fingerprint'], 'exception' => $row['last_exception'], 'location' => $row['last_location'], 'origin' => $row['last_origin'],
             'count' => (int) $row['occurrences'], 'affected_users' => (int) $row['affected_users'],
             'first_seen' => TimeRange::iso((int) $row['first_seen']), 'last_seen' => TimeRange::iso((int) $row['last_seen']),
-        ], $this->select('SELECT t.fingerprint AS fingerprint, any(t.exception) AS last_exception, argMax(t.location, t.occurred_at) AS last_location, argMax(t.origin, t.occurred_at) AS last_origin,
+        ], $this->select($scope, 'SELECT t.fingerprint AS fingerprint, any(t.exception) AS last_exception, argMax(t.location, t.occurred_at) AS last_location, argMax(t.origin, t.occurred_at) AS last_origin,
             count() AS occurrences, uniqIf(t.user_id, t.user_id != \'\') AS affected_users, toUnixTimestamp(min(t.occurred_at)) AS first_seen, toUnixTimestamp(max(t.occurred_at)) AS last_seen
             FROM application_errors AS t FINAL WHERE ' . $where . ' GROUP BY fingerprint ORDER BY occurrences DESC LIMIT ' . $limit, $bindings));
     }
@@ -137,7 +139,7 @@ class HistoryRepository
         return array_map(static fn ($row) => [
             'fingerprint' => $row['fingerprint'], 'statement' => $row['last_statement'], 'connection' => $row['last_connection'], 'origin' => $row['last_origin'],
             'count' => (int) $row['occurrences'], 'average_ms' => round((float) $row['average_ms'], 1), 'max_ms' => round((float) $row['slowest_ms'], 1),
-        ], $this->select("SELECT t.fingerprint AS fingerprint, any(t.statement) AS last_statement, any(t.connection) AS last_connection, argMax(t.origin, t.occurred_at) AS last_origin,
+        ], $this->select(AnalyticsScope::platform(), "SELECT t.fingerprint AS fingerprint, any(t.statement) AS last_statement, any(t.connection) AS last_connection, argMax(t.origin, t.occurred_at) AS last_origin,
             count() AS occurrences, avg(t.duration_ms) AS average_ms, max(t.duration_ms) AS slowest_ms
             FROM database_metrics AS t FINAL WHERE {$where} AND t.event_name = 'database.slow_query' GROUP BY fingerprint ORDER BY sum(t.duration_ms) DESC LIMIT {$limit}", $bindings));
     }
@@ -155,7 +157,7 @@ class HistoryRepository
             $where .= ' AND t.school_branch_id = ?';
             $bindings[] = $scope->id;
             // The tables are sorted by tenant first: naming it avoids a full scan.
-            if (($tenant = $this->tenants->tenantOf($scope->id)) !== null) {
+            if (($tenant = $this->tenantOf($scope->id)) !== null) {
                 $where .= " AND t.tenant_id IN (?, '')";
                 $bindings[] = $tenant;
             }
@@ -170,7 +172,7 @@ class HistoryRepository
         return str_ends_with($table, '_hourly') ? '' : ' FINAL';
     }
 
-    private function select(string $sql, array $bindings): array
+    private function select(AnalyticsScope $scope, string $sql, array $bindings): array
     {
         $settings = implode(', ', [
             'max_execution_time = ' . (int) config('analytics.clickhouse.query_max_seconds'),
@@ -179,9 +181,40 @@ class HistoryRepository
             "result_overflow_mode = 'throw'",
             // Duplicates have the same time, so the same partition.
             'do_not_merge_across_partitions_select_final = 1',
+            ...$this->policy($scope),
         ]);
 
-        return $this->guard->silently(fn () => $this->clickhouse->call(static fn (Connection $connection) => $connection->select("{$sql} SETTINGS {$settings}", $bindings)));
+        return $this->guard->silently(fn () => $this->clickhouse->call(
+            static fn (Connection $connection) => $connection->select("{$sql} SETTINGS {$settings}", $bindings),
+            $this->hasReader() ? 'clickhouse_reader' : null,
+        ));
+    }
+
+    /** Only makes the statement faster, so the report does without when the database is away. */
+    private function tenantOf(string $branch): ?string
+    {
+        try {
+            return $this->tenants->tenantOf($branch);
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private function hasReader(): bool
+    {
+        return (string) config('database.connections.clickhouse_reader.username') !== '';
+    }
+
+    /**
+     * Names the scope to the row policies of ClickHouse (docs/analytics-operations.md),
+     * which then hide all other rows even from a statement without a filter.
+     *
+     * @return string[]
+     */
+    private function policy(AnalyticsScope $scope): array
+    {
+        // Ids are checked by AnalyticsScope: letters, digits and "_.:-".
+        return $this->hasReader() ? ["SQL_scope = '{$scope->level}'", "SQL_scope_id = '{$scope->id}'"] : [];
     }
 
     /** @param array<string, string> $select */

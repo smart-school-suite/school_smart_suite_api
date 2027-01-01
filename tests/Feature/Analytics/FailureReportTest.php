@@ -284,6 +284,60 @@ class FailureReportTest extends TestCase
         $this->assertSame(['pending_events' => 4], array_intersect_key($this->report()['meta'], ['pending_events' => 1]));
     }
 
+    // 18, 19, should a filter ever be forgotten: the policies of docs/analytics-operations.md
+    public function test_row_policies_hide_other_schools_from_any_statement(): void
+    {
+        $this->append(4);
+        $this->append(9, branch: 'branch-foreign');
+        $this->store();
+        $admin = DB::connection('clickhouse');
+        $database = config('database.connections.clickhouse.database');
+        $tables = ['http_requests', 'http_requests_hourly', 'application_events', 'application_events_hourly', 'application_errors', 'background_jobs', 'scheduler_events', 'notification_events', 'database_metrics', 'system_metrics'];
+        $scope = "getSetting('SQL_scope') = 'platform' OR (getSetting('SQL_scope') = 'tenant' AND tenant_id = getSetting('SQL_scope_id')) OR (getSetting('SQL_scope') = 'branch' AND school_branch_id = getSetting('SQL_scope_id'))";
+        try {
+            $admin->statement("CREATE USER OR REPLACE sss_reader_test IDENTIFIED WITH plaintext_password BY 'reader-of-tests' SETTINGS readonly = 2");
+            foreach ($tables as $table) {
+                $admin->statement("GRANT SELECT ON {$database}.{$table} TO sss_reader_test");
+                $admin->statement("CREATE ROW POLICY OR REPLACE sss_scope_test ON {$database}.{$table} USING {$scope} TO sss_reader_test");
+            }
+        } catch (\Throwable $e) {
+            $this->markTestSkipped('The ClickHouse user may not manage access: ' . mb_substr($e->getMessage(), 0, 100));
+        }
+        try {
+            config(['database.connections.clickhouse_reader' => array_merge(config('database.connections.clickhouse'), ['username' => 'sss_reader_test', 'password' => 'reader-of-tests'])]);
+            $this->assertSame(4, $this->report()['totals']['requests']);
+            $this->assertSame(4, $this->report(AnalyticsScope::tenant($this->school))['totals']['requests']);
+            $this->assertGreaterThanOrEqual(13, $this->report(AnalyticsScope::platform())['totals']['requests']);
+            foreach ([Report::Database, Report::Errors, Report::Users, Report::Overview, Report::System] as $report) {
+                $this->assertSame([], app(AnalyticsReader::class)->report($report, AnalyticsScope::platform(), TimeRange::parse('30d'), 5)['meta']['unavailable'], $report->value);
+            }
+
+            $reader = DB::connection('clickhouse_reader');
+            $count = static fn (string $settings) => (int) $reader->select("SELECT count() AS n FROM http_requests {$settings}")[0]['n'];
+            $this->assertSame(4, $count("SETTINGS SQL_scope = 'branch', SQL_scope_id = '{$this->branch}'"));
+            $this->assertGreaterThanOrEqual(13, (int) $admin->select('SELECT count() AS n FROM http_requests')[0]['n'], 'The worker is not restricted.');
+            try {
+                $count('');
+                $this->fail('A statement that names no scope must be refused.');
+            } catch (\Illuminate\Database\QueryException|\ClickHouse\Exceptions\ParallelQueryException|\GuzzleHttp\Exception\RequestException $e) {
+                $this->assertStringContainsString('SQL_scope', $e->getMessage());
+            }
+        } finally {
+            foreach ($tables as $table) {
+                $admin->statement("DROP ROW POLICY IF EXISTS sss_scope_test ON {$database}.{$table}");
+            }
+            $admin->statement('DROP USER IF EXISTS sss_reader_test');
+        }
+    }
+
+    public function test_the_main_database_being_away_does_not_take_reports_with_it(): void
+    {
+        $this->append(3);
+        $this->store();
+        $this->mock(TenantDirectory::class)->shouldReceive('tenantOf')->andThrow(new RuntimeException('the main database is away'));
+        $this->assertSame([3, true], [$this->report()['totals']['requests'], $this->report()['meta']['complete']]);
+    }
+
     // 16
     public function test_ably_being_away_stops_neither_storing_nor_reading(): void
     {

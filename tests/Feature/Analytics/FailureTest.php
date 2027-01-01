@@ -209,6 +209,18 @@ class FailureTest extends TestCase
         $this->assertDatabaseCount('analytics_outbox', 1);
     }
 
+    public function test_a_missing_outbox_table_fails_no_business_change(): void
+    {
+        \Illuminate\Support\Facades\Schema::drop('analytics_outbox');
+        $this->assertSame('saved', DB::transaction(function () {
+            Analytics::critical('tuition_fee.paid', ['amount' => 1]);
+
+            return 'saved';
+        }));
+        // The queued job (run at once in tests) took its place.
+        $this->assertSame(1, app(EventBuffer::class)->stats(Dataset::ApplicationEvents)['length']);
+    }
+
     // 5
     public function test_a_full_redis_keeps_what_it_has_and_can_be_emptied(): void
     {

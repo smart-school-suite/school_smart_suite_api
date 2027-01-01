@@ -9,6 +9,8 @@ is registered, and nothing connects to Redis or ClickHouse.
 
 - [analytics-operations.md](analytics-operations.md): set-up, variables, workers, recovery, checklists,
   and **what has and has not been tested**
+- [analytics-reliability.md](analytics-reliability.md): guarantees, what happens when something fails,
+  monitoring, service levels
 - [analytics-api.md](analytics-api.md): the report API, live updates through Ably, and the ingestion
   API for other services
 
@@ -76,6 +78,8 @@ Why it is built this way:
 | `Live/` | What an event adds to the live counters, the key names, the latency histogram |
 | `Storage/` | ClickHouse connection, inserts, row mapping, schema installer |
 | `Query/` | Access rules, periods, which store answers what, the reports |
+| `Reliability/` | Outbox, loss ledger, reconciliation, what the worker does besides batches |
+| `Monitoring/` | Health report and counters |
 | `Broadcasting/` | Live updates through Ably |
 | `Console/` | `analytics:*` commands |
 
@@ -99,7 +103,7 @@ event is recorded when it commits, and not at all if it is rolled back.
 |---|---|
 | `track($name, $properties, $context, $version, $eventId, $occurredAt)` | A business event |
 | `trackMany([[name, properties, context], ...])` | Several at once |
-| `critical($name, $properties, $context)` | An event that must survive a Redis outage: goes through the queue (one insert) and is retried for about a day |
+| `critical($name, $properties, $context)` | An event that must not be lost. Call it **inside** the transaction of the business change: it is written to the table `analytics_outbox` with it (one insert, about 0.2 ms) and kept there until ClickHouse has it |
 | `increment($metric, $by, $labels)` | A counter |
 | `gauge($metric, $value, $labels, $unit)` | The current value of something |
 | `timing($metric, $ms, $labels)` | A duration |
@@ -133,8 +137,10 @@ Metric labels must have few distinct values (a queue name, a type). Never put id
 | `student.registered`, `academic_year.created` | Listeners on the existing domain events |
 | `result.published` / `.scheduled`, `resit_result.published` / `.scheduled` | `ExamResultService`, `ResitResultService` |
 | `election.published`, `election.results_published` | `ElectionService`, `ElectionResultService` |
-| `tuition_fee.paid` (critical) | `TuitionFeePaymentService` |
+| `tuition_fee.paid` | `TuitionFeePaymentService` |
 | `scheduler.*` | The four timetable generation jobs and the preference preview |
+
+`tuition_fee.paid`, `student.registered`, published results and `election.results_published` are `critical()`.
 
 These are representative, not complete. Suggested next places, each one `track()` call:
 
@@ -160,7 +166,7 @@ source: one action can raise both and would be counted twice.
 | `event_name` | string | `module.what_happened`, at most 100 characters |
 | `event_category` | string | Decides the dataset (below) |
 | `event_version` | integer | Version of the properties, from 1 |
-| `occurred_at` | UTC, milliseconds | When it happened. Refused if older than 7 days or more than 5 minutes ahead |
+| `occurred_at` | UTC, milliseconds | When it happened. Refused if older than 7 days or more than 5 minutes ahead; less than that ahead becomes the time of receipt |
 | `received_at` | UTC, milliseconds | When the engine got it |
 | `tenant_id` | string or null | The university: `schools.id` |
 | `school_branch_id` | string or null | The branch: `school_branches.id` |
@@ -215,9 +221,9 @@ keys of several slots. All names start with the application's Redis prefix, then
 |---|---|---|---|
 | `analytics:buffer:{dataset}` | stream | Events waiting for ClickHouse | Until stored; at most `ANALYTICS_BUFFER_MAX_LENGTH` |
 | `analytics:leases:{dataset}` | sorted set | Open batches by the time they may be taken over | Until stored |
-| `analytics:batches:{dataset}` | hash | Range, attempts and last error of each open batch | Until stored |
+| `analytics:batches:{dataset}` | hash | Range, attempts and errors of each open batch | Until stored |
 | `analytics:state:{dataset}` | hash | How far the stream has been divided into batches | Permanent, tiny |
-| `analytics:dead:{dataset}` | stream | Records ClickHouse refused | Until replayed or purged; at most `ANALYTICS_DEAD_LETTER_MAX_LENGTH` |
+| `analytics:dead:{dataset}` | stream | Records ClickHouse refused | Until replayed or purged; at most `ANALYTICS_DEAD_LETTER_MAX_LENGTH`. Each has its reason, errors, attempts and times |
 | `analytics:seen:{event_id}` | string | Ids of events that can arrive twice | `ANALYTICS_DEDUPE_TTL` (1 day) |
 | `analytics:live:counters:{scope}:{bucket}:{start}` | hash | Counters of one time bucket | See below |
 | `analytics:live:breakdown:{dimension}:{scope}:{hour}` | hash | Per endpoint, event, job... in one hour | 26 h; at most 1000 members, the rest as `__other__` |
@@ -225,7 +231,11 @@ keys of several slots. All names start with the application's Redis prefix, then
 | `analytics:active:{scope}:{filter}` | sorted set | Users by last request | Longest window (60 min) |
 | `analytics:live:gauges` | hash | Latest value of each gauge | 1 day |
 | `analytics:live:scopes` | sorted set | Scopes by last event, for the publisher | 1 day |
-| `analytics:live:epoch` | string | When counting began | Permanent |
+| `analytics:live:epoch` | string | When counting began; part of the name of every counter (`…@{epoch}`) | Permanent |
+| `analytics:live:manifest@{epoch}` | sorted set | The counters that must exist, by expiry | The epoch |
+| `analytics:live:retired` | set | Ended epochs, whose counters the worker deletes | Short |
+| `analytics:late` | hash | How many waiting events happened long before they arrived | Until stored |
+| `analytics:losses`, `analytics:workers`, `analytics:pressure` | hash, string | Losses not yet in ClickHouse, heartbeats, whether memory is short | Short |
 | `analytics:cache:*`, `analytics:publisher:*` | string | Report cache, branch → university, publisher state | Seconds to 1 hour |
 | `analytics:health` | hash | Totals: accepted, stored, shed, refused, duplicates | Permanent, tiny |
 
@@ -253,7 +263,9 @@ delete a buffer.
 |---|---|---|---|
 | under 80% | stored | stored | stored |
 | 80% to 100% | *shed*: counted live, not stored | stored | stored |
-| full | shed | shed | *refused*: stay in the queue and are retried |
+| full | shed | kept in the outbox table | wait in the outbox table |
+
+The same levels apply to the memory of the whole server (`ANALYTICS_REDIS_SHED_AT`, `_STOP_LIVE_AT`), if its limit is known.
 
 ## Life of a batch
 
@@ -262,7 +274,8 @@ delete a buffer.
 waiting ───────► in the stream ─────────► leased (batch id) ────────────► settled: removed
                                    ▲         │
                                    │         ├─ ClickHouse unreachable ──► waits 1–300 s, no limit on attempts
-                                   │         ├─ ClickHouse refuses it ───► waits; after 5 attempts: dead letters
+                                   │         ├─ ClickHouse refuses it ───► waits; after 5 attempts: halved until the
+                                   │         │                              bad records are found → dead letters
                                    │         └─ worker dies ─────────────► lease ends after 120 s
                                    └───────── same id, same records ◄────┘
 ```
@@ -281,7 +294,9 @@ waiting ───────► in the stream ─────────► le
 |---|---|
 | A batch inserted twice because the answer was lost | ClickHouse, by `insert_deduplication_token` = batch id, in the raw tables and the hourly aggregates (last 10,000 inserts per table) |
 | An event sent twice with the same id (ingested, critical, or with your own id) | Redis, for a day |
-| Anything older | `ReplacingMergeTree` in the raw tables, at some later merge. The hourly aggregates would keep it |
+| Anything else, also after Redis lost its memory | The worker asks ClickHouse for the ids of a batch before it inserts it |
+
+More: [analytics-reliability.md](analytics-reliability.md#guarantees).
 
 ## ClickHouse
 
@@ -327,14 +342,17 @@ cuts the period at one instant, on a bucket border, so each instant is read from
 ```
 
 A period that Redis covers entirely never touches ClickHouse, and an old one never touches Redis. If
-Redis is emptied, counting begins anew and ClickHouse answers for the time before.
+Redis is emptied, or a single counter is missing, counting begins anew and ClickHouse answers for the time before.
+
+**Events still waiting in Redis** are added to what ClickHouse answers, except those whose ids it already has. 7,000 stored
+and 3,000 waiting events are 10,000. With more than `ANALYTICS_QUERY_MAX_PENDING` waiting, the report says that they are not included.
 
 Exceptions: distinct users come from one store alone, because distinct counts cannot be added.
 Percentiles per endpoint, error groups and slow queries come only from ClickHouse, some seconds behind.
 
 **When a store is down** the report holds what the other has, with `meta.complete: false` and the
-missing store in `meta.unavailable`. If neither answers: 503. `complete` is also false while older
-events still wait in the buffer.
+missing store in `meta.unavailable`; values it alone knows are `null`. If neither answers: 503. Every reason is listed in
+[analytics-api.md](analytics-api.md#meta).
 
 **Limits:** 400 days, 1500 points, 100 rows, 8 seconds and 1 GB per ClickHouse query, 120 reports
 per user and minute. Reports are cached for 5 seconds when they include the present, otherwise for 5 minutes.
@@ -360,6 +378,8 @@ All buckets are UTC. A "day" begins at 01:00 in Douala.
 - The branch permission is seeded and, like every school admin permission, given to `schoolSuperAdmin`.
 - The scope is part of every Redis key, ClickHouse condition and cache key.
 - Reports hold totals. No report returns a user id or name.
+- As a second barrier, ClickHouse itself can hide the rows of others: see
+  [row policies](analytics-operations.md#row-policies).
 
 ## OpenTelemetry
 
@@ -370,13 +390,10 @@ Collecting traces would need the OpenTelemetry PHP SDK, instrumentation and a Co
 
 ## Known limits
 
-- An event is lost if the PHP process is killed between the response and the write to Redis, or while
-  Redis is down. Use `critical()` where that matters. A critical event is lost only if the process
-  dies between the commit and queuing the job.
+- An event that is not critical is lost if the PHP process is killed between the response and the write to Redis.
+- Distinct users per day from ClickHouse do not include waiting events; the report says so.
 - `Queue::bulk()` raises no event in Laravel, so jobs dispatched that way have no `job.dispatched`; their
   processing is recorded.
 - Errors that code catches and does not report are not seen, unless it calls `Analytics::exception()`.
-- Tables read raw (jobs, errors, notifications...) can briefly show a duplicate after a repeat older than the
-  deduplication window.
 - No client sends `X-SSS-Application` yet, so all requests show as `unknown`. The apps need to send
   `desktop`, `student-mobile`, `teacher-mobile` or `web`; CORS already allows the header.

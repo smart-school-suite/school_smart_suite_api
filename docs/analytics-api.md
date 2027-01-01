@@ -57,8 +57,14 @@ Example: `GET /api/v1/analytics/branch/requests?period=7d&interval=day`
   },
   "meta": {
     "complete": true,
+    "degraded": false,
+    "reasons": [],
     "unavailable": [],
     "sources": { "series": { "redis": { "from": "2026-01-01T00:00:00Z", "to": "2026-01-09T00:00:00Z" } } },
+    "pending_events": 0,
+    "lost_events": null,
+    "last_ingested_at": "2026-01-08T10:14:57Z",
+    "processing_delay_seconds": 2,
     "generated_at": "2026-01-08T10:15:00Z"
   }
 }
@@ -70,8 +76,32 @@ Example: `GET /api/v1/analytics/branch/requests?period=7d&interval=day`
 - Rates are percentages. Percentiles are estimates, interpolated within a latency bucket.
 - `null` means *not known* or no data, `0` means none. A dashboard should show them differently.
   `delivered` in the notification figures is always `null` today: no provider reports it.
-- **Show a notice when `meta.complete` is `false`:** a store in `meta.unavailable` could not be read, or
-  older events are still waiting to be stored.
+
+### Meta
+
+Every report has the same `meta`.
+
+| Field | |
+|---|---|
+| `complete` | `false`: show a notice. Something is missing or uncertain, see `reasons` |
+| `degraded` | A store could not be read; `unavailable` names it |
+| `sources` | Which store answered for which time |
+| `pending_events` | Waiting events added to what ClickHouse answered; 0 where the live counters answered, which hold them already. `null`: unknown |
+| `lost_events` | Known to be lost in this period. Only in platform reports |
+| `last_ingested_at`, `processing_delay_seconds` | Last successful insert; age of the oldest waiting event |
+| `generated_at` | When this answer was computed. It may come from a cache |
+
+| Reason | |
+|---|---|
+| `redis_unavailable` | Live figures and waiting events are missing |
+| `clickhouse_unavailable` | Figures before the live period are `null` |
+| `pending_not_included` | Too many events wait to add them up |
+| `distinct_users_without_pending` | Waiting events are not in the number of distinct users |
+| `active_users_counted_recently` | Users are followed only since a shorter time than the window |
+| `rejected_events_waiting` | Some events could not be stored yet (dead letters) |
+| `events_lost` | Events of this period are known to be lost |
+| `possible_gap` | Redis restarted in this period. Events of its last second may be missing |
+| `stores_changing` | Events were being stored during the question. Ask again |
 
 | Status | Meaning |
 |---|---|
@@ -83,7 +113,7 @@ Example: `GET /api/v1/analytics/branch/requests?period=7d&interval=day`
 
 ## Live updates
 
-With `ANALYTICS_PUBLISHING_ENABLED=true` a process sends each active scope a snapshot every 10
+With `ANALYTICS_PUBLISHING_ENABLED=true` a process tells each active scope every 10
 seconds, if anything changed. Single events are never sent.
 
 | Laravel channel | Ably channel | For |
@@ -92,33 +122,26 @@ seconds, if anything changed. Single events are never sent.
 | `private-analytics.tenant.{schoolId}` | `private:analytics.tenant.{schoolId}` | University admins |
 | `private-analytics.branch.{schoolBranchId}` | `private:analytics.branch.{schoolBranchId}` | School admins with the permission |
 
-The event is `analytics.updated` (`.analytics.updated` in Laravel Echo). Its data are those of the
-`realtime` report plus `scope`:
+The event is `analytics.updated` (`.analytics.updated` in Laravel Echo). It says that figures changed, not what they are:
 
 ```json
-{
-  "scope": { "level": "branch", "id": "…" },
-  "seq": 1767867300123,
-  "requests_per_second": 3.4,
-  "active_users": { "5": 41, "15": 80, "60": 133 },
-  "last_5_minutes": { "requests": 1020, "server_errors": 0, "p95_ms": 231.4, "events": 12, "errors": 0, "jobs_failed": 0 },
-  "today": { "requests": 40210, "events": 312, "errors": 4 },
-  "requests_per_minute": [ { "at": "2026-01-08T10:01:00Z", "requests": 201, "errors": 0 } ],
-  "top_endpoints_this_hour": [ { "endpoint": "GET /api/v1/…", "requests": 4100 } ]
-}
+{ "scope": { "level": "branch", "id": "…" }, "seq": 1767867300123, "changed": ["last_5_minutes", "today"], "complete": true, "generated_at": "2026-01-08T10:15:00Z" }
 ```
+
+The names are keys of the `realtime` report. With `ANALYTICS_PUBLISH_PAYLOAD=snapshot` the message holds that whole report instead.
 
 **Signing in.** `GET /api/v1/analytics/ably-token` returns an Ably token whose capability holds only the
 analytics channels this user may follow, besides those they already had. The app's existing Ably token includes them too.
 
 **Connecting and reconnecting:**
 
-1. Subscribe to the channel, keeping the messages that arrive.
+1. Subscribe to the channel.
 2. Load the `realtime` report and show it.
-3. Show a message only if its `seq` is higher than the one shown.
-4. After a disconnection longer than about two minutes (Ably no longer replays), do step 2 again.
+3. At each message, load it again, unless its `seq` is not higher than that of the last one. Wait a random second or two first, so
+   that not every dashboard asks at once.
+4. After a reconnection, and once a minute in any case, load it again.
 
-Every message is a whole snapshot, so a missed one needs no repair. Without Ably, polling `realtime`
+Messages are only a hint: one that is missed or repeated does no harm. Without Ably, polling `realtime`
 every 10 seconds gives the same.
 
 A platform admin's token covers the platform channel, not every university; use the

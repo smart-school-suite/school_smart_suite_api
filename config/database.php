@@ -130,6 +130,21 @@ return [
             'timeout' => (float) env('CLICKHOUSE_TIMEOUT', 30),
         ],
 
+        // Optional: a user that reports read with, held to one school or branch by row
+        // policies. Without a name reports use the connection above.
+        'clickhouse_reader' => [
+            'driver' => 'clickhouse',
+            'host' => env('CLICKHOUSE_HOST') ?: '127.0.0.1',
+            'port' => (int) (env('CLICKHOUSE_PORT') ?: 8123),
+            'database' => env('CLICKHOUSE_DATABASE') ?: 'sss_analytics',
+            'username' => env('CLICKHOUSE_READER_USERNAME') ?: '',
+            'password' => env('CLICKHOUSE_READER_PASSWORD') ?? '',
+            'https' => (bool) env('CLICKHOUSE_HTTPS', false),
+            'transport' => 'guzzle',
+            'connect_timeout' => (float) env('CLICKHOUSE_CONNECT_TIMEOUT', 3),
+            'timeout' => (float) env('CLICKHOUSE_TIMEOUT', 30),
+        ],
+
     ],
 
     /*

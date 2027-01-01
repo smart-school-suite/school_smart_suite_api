@@ -177,6 +177,20 @@ class ReportApiTest extends TestCase
         $this->assertStringNotContainsString('u1', json_encode($realtime));
     }
 
+    public function test_only_platform_admins_see_the_health_of_the_engine(): void
+    {
+        $this->getJson('/api/v1/analytics/health')->assertUnauthorized();
+        $this->permit();
+        $this->signIn('schooladmin', 'adm-1');
+        $this->getJson('/api/v1/analytics/health')->assertForbidden();
+        $this->platformAdmin(listed: false);
+        $this->getJson('/api/v1/analytics/health')->assertForbidden();
+        $this->platformAdmin(listed: true);
+        $health = $this->getJson('/api/v1/analytics/health')->assertOk();
+        $this->assertSame(12, $health->json('data.metrics.datasets.http_requests.waiting'));
+        $this->assertStringNotContainsString('school-1', $health->getContent());
+    }
+
     public function test_older_data_comes_from_clickhouse_and_is_added_once(): void
     {
         $this->permit();
