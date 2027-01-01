@@ -4,7 +4,6 @@ namespace App\Services\AcademicYear;
 
 use App\Models\AcademicYear\SystemAcademicYear;
 use Illuminate\Support\Collection;
-use Carbon\Carbon;
 
 class SystemAcademicYearService
 {
@@ -16,13 +15,7 @@ class SystemAcademicYearService
     }
     public function getSystemAcademicYearByCurrentYear(): Collection
     {
-        $now = Carbon::now();
-        $currentYear = $now->year;
-        $switchMonth = 8;
-
-        $academicStartYear = $now->month >= $switchMonth
-            ? $currentYear
-            : $currentYear - 1;
+        $academicStartYear = SystemAcademicYear::currentStartYear();
 
         return SystemAcademicYear::query()
             ->whereIn('year_start', [
@@ -37,7 +30,7 @@ class SystemAcademicYearService
                     'name'       => $year->name,
                     'year_start' => $year->year_start,
                     'year_end'   => $year->year_end,
-                    'label'      => $year->year_start === $academicStartYear
+                    'label'      => (int) $year->year_start === $academicStartYear
                         ? 'current'
                         : 'future',
                     'created_at' => $year->created_at,

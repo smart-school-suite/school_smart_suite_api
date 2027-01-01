@@ -12,14 +12,12 @@ use Illuminate\Support\Collection;
 
 class SchoolAcademicYearCreationOptions
 {
-    private const SWITCH_MONTH = 8;
-
     public function __construct(private AutoCreationTargets $targets) {}
 
     public function describe(object $currentSchool, ?Carbon $today = null): array
     {
         $today = ($today ?? now())->copy()->startOfDay();
-        $currentStart = $today->month >= self::SWITCH_MONTH ? $today->year : $today->year - 1;
+        $currentStart = SystemAcademicYear::currentStartYear($today);
         $settings = AutoCreationSettings::forBranch($currentSchool->id, AutoCreationSettings::ACADEMIC_YEAR);
 
         $offered = SystemAcademicYear::query()
