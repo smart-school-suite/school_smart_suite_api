@@ -151,7 +151,7 @@ class AutomaticAcademicYearCreationTest extends TestCase
     public function test_require_students_skips_specialty_levels_without_enrolled_students(): void
     {
         $this->configure('across_department_specialty', requireStudents: true);
-        DB::table('students')->insert(['id' => 'stu-3', 'name' => 'S', 'first_name' => 'S', 'last_name' => 'S', 'email' => 's@example.com', 'password' => 'x', 'username' => 's', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-3', 'dropout_status' => false, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => 'stu-3', 'name' => 'S', 'first_name' => 'S', 'last_name' => 'S', 'email' => 's@example.com', 'password' => 'x', 'username' => 's', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-3', 'dropout_status' => false, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
 
         $this->create();
 

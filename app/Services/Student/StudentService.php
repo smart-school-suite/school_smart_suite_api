@@ -17,7 +17,7 @@ class StudentService
 {
     public function getStudents(object $currentSchool)
     {
-        $students = Student::where('school_branch_id', $currentSchool->id)->with([
+        $students = Student::inBranch($currentSchool->id)->with([
             'guardian',
             'specialty.level',
             'specialty.department',
@@ -31,7 +31,7 @@ class StudentService
     }
     public function deleteStudent(string $studentId, object $currentSchool, object $authAdmin)
     {
-        $studentExists = Student::Where("school_branch_id", $currentSchool->id)->find($studentId);
+        $studentExists = Student::inBranch($currentSchool->id)->find($studentId);
         if (!$studentExists) {
             return ApiResponseService::error("Student Not found", null, 404);
         }
@@ -43,7 +43,7 @@ class StudentService
     }
     public function updateStudent(string $studentId, object $currentSchool, array $data, $authAdmin)
     {
-        $studentExists = Student::Where("school_branch_id", $currentSchool->id)->find($studentId);
+        $studentExists = Student::inBranch($currentSchool->id)->find($studentId);
         if (!$studentExists) {
             return ApiResponseService::error("Student Not found", null, 404);
         }
@@ -64,7 +64,7 @@ class StudentService
     }
     public function studentDetails(string $studentId, object $currentSchool)
     {
-        $studentDetails = Student::where("school_branch_id", $currentSchool->id)
+        $studentDetails = Student::inBranch($currentSchool->id)
             ->with([
                 'guardian',
                 'specialty.level',
@@ -73,14 +73,16 @@ class StudentService
                 'gender',
                 'studentSource',
                 'studentBatch',
-                'relationship'
+                'relationship',
+                // Status and dates of the enrolment; the full history is GET /student/{id}/enrollments.
+                'currentEnrollment.schoolAcademicYear.systemAcademicYear',
             ])
             ->find($studentId);
         return $studentDetails;
     }
     public function deactivateStudentAccount(string $studentId, object $currentSchool, $authAdmin)
     {
-        $student = Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentId);
+        $student = Student::inBranch($currentSchool->id)->findOrFail($studentId);
         $student->status = 'inactive';
         $student->save();
         AdminActivityNotifier::notify(StudentActivity::deactivated($student->id, AdminActivity::personName($student)), $currentSchool, $authAdmin);
@@ -88,7 +90,7 @@ class StudentService
     }
     public function activateStudentAccount(string $studentId, object $currentSchool, $authAdmin)
     {
-        $student = Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentId);
+        $student = Student::inBranch($currentSchool->id)->findOrFail($studentId);
         $student->status = 'active';
         $student->save();
         AdminActivityNotifier::notify(StudentActivity::activated($student->id, AdminActivity::personName($student)), $currentSchool, $authAdmin);
@@ -96,7 +98,7 @@ class StudentService
     }
     public function markStudentAsDropout(string $studentId, object $currentSchool, $reason, $authAdmin)
     {
-        $student = Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentId);
+        $student = Student::inBranch($currentSchool->id)->findOrFail($studentId);
 
         $student->dropout_status = true;
         $student->save();
@@ -111,7 +113,7 @@ class StudentService
         try {
             DB::beginTransaction();
             foreach ($studentDropoutList as $studentDropout) {
-                $student = Student::where("school_branch_id", $currentSchool->id)
+                $student = Student::inBranch($currentSchool->id)
                     ->findOrFail($studentDropout['student_id']);
                 $student->dropout_status = false;
                 $student->save();
@@ -131,7 +133,7 @@ class StudentService
     public function getAllDropoutStudents(object $currentSchool)
     {
         try {
-            $dropoutStudents = Student::where('school_branch_id', $currentSchool->id)
+            $dropoutStudents = Student::inBranch($currentSchool->id)
                 ->with([
                     'guardian',
                     'specialty.level',
@@ -158,7 +160,7 @@ class StudentService
     }
     public function reinstateDropoutStudent(string $studentDropoutId, object $currentSchool, $authAdmin)
     {
-        $dropoutStudent = Student::where('school_branch_id', $currentSchool->id)->find($studentDropoutId);
+        $dropoutStudent = Student::inBranch($currentSchool->id)->find($studentDropoutId);
         if (!$dropoutStudent) {
             return ApiResponseService::error("Dropout Student Not found", null, 404);
         }
@@ -176,7 +178,7 @@ class StudentService
         try {
             DB::beginTransaction();
             foreach ($studentDropdoutList as $studentDropout) {
-                $student = Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentDropout['student_id']);
+                $student = Student::inBranch($currentSchool->id)->findOrFail($studentDropout['student_id']);
                 $student->dropout_status = true;
                 $result[] = $student;
                 $studentIds = $student->id;
@@ -197,7 +199,7 @@ class StudentService
         $result = [];
         $processedIds = [];
         $students = collect($studentIds)->map(
-            fn ($studentId) => Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentId['student_id'])
+            fn ($studentId) => Student::inBranch($currentSchool->id)->findOrFail($studentId['student_id'])
         );
         $deletion = app(StudentDeletionService::class);
         // All or nothing: a student with history stops the whole delete.
@@ -226,7 +228,7 @@ class StudentService
         try {
             DB::beginTransaction();
             foreach ($updateData as $data) {
-                $student = Student::where("school_branch_id", $currentSchool->id)->find($data['student_id']);
+                $student = Student::inBranch($currentSchool->id)->find($data['student_id']);
                 $filteredData = array_filter($data);
                 $student->update($filteredData);
                 $result[] = $student;
@@ -249,7 +251,7 @@ class StudentService
         try {
             DB::beginTransaction();
             foreach ($studentIds as $studentId) {
-                $student = Student::where("school_branch_id", $currentSchool->id)->findOrFail($studentId['student_id']);
+                $student = Student::inBranch($currentSchool->id)->findOrFail($studentId['student_id']);
                 $student->status =  'active';
                 $student->save();
                 $result[] = $student;
@@ -272,7 +274,7 @@ class StudentService
         try {
             DB::beginTransaction();
             foreach ($studentIds as $studentId) {
-                $student = Student::where("school_branch_id", $currentSchool->id)
+                $student = Student::inBranch($currentSchool->id)
                     ->findOrFail($studentId['student_id']);
                 $student->status =  'inactive';
                 $student->save();
@@ -296,7 +298,7 @@ class StudentService
         try {
             DB::beginTransaction();
             foreach ($dropOutIds as $dropOutId) {
-                $studentDropout = Student::where("school_branch_id", $currentSchool->id)
+                $studentDropout = Student::inBranch($currentSchool->id)
                     ->findOrFail($dropOutId['student_id']);
                 $studentDropout->dropout_status = false;
                 $studentDropout->save();
@@ -316,7 +318,7 @@ class StudentService
     public function getStudentProfileDetails(object $currentSchool, string $studentId)
     {
         // Level and department belong to the specialty, not the student.
-        $student = Student::where("school_branch_id", $currentSchool->id)
+        $student = Student::inBranch($currentSchool->id)
             ->with(['specialty.level', 'specialty.department', 'guardian', 'schoolbranches'])
             ->find($studentId);
         return $student ? GetAuthStudentService::withAcademicShortcuts($student) : null;

@@ -36,7 +36,7 @@ class ExamCreationPolicyTest extends TestCase
             ['id' => 'sy', 'start_date' => '2026-09-01', 'end_date' => '2027-07-31', 'specialty_id' => 'swe', 'system_academic_year_id' => 'sys', 'school_branch_id' => 'branch-1'],
             ['id' => 'sy-nurse', 'start_date' => '2026-09-01', 'end_date' => '2027-07-31', 'specialty_id' => 'nurse', 'system_academic_year_id' => 'sys', 'school_branch_id' => 'branch-1'],
         ]);
-        DB::table('students')->insert(['id' => 'stu', 'name' => 'Ada', 'first_name' => 'Ada', 'last_name' => 'L', 'email' => 'ada@example.com', 'password' => 'x', 'username' => 'ada', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => 'stu', 'name' => 'Ada', 'first_name' => 'Ada', 'last_name' => 'L', 'email' => 'ada@example.com', 'password' => 'x', 'username' => 'ada', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
 
         DB::table('semesters')->insert([
             ['id' => 'first', 'name' => 'First Semester', 'count' => 1, 'program_name' => 's1'],

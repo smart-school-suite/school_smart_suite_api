@@ -68,7 +68,7 @@ class TeacherMarksTest extends TestCase
             DB::table('teacher_course_preferences')->insert(['id' => "tcp-$teacher", 'teacher_id' => $teacher, 'course_id' => $course, 'school_branch_id' => 'branch-1']);
         }
         foreach (['ben' => 'Ben', 'ada' => 'Ada'] as $id => $name) {
-            DB::table('students')->insert(['id' => $id, 'name' => $name, 'first_name' => $name, 'last_name' => 'L', 'email' => "$id@example.test", 'password' => 'x', 'username' => $id, 'matricule' => "M-$id", 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'female', 'relationship_id' => 'r', 'student_source_id' => 's']);
+            static::insertStudents(['id' => $id, 'name' => $name, 'first_name' => $name, 'last_name' => 'L', 'email' => "$id@example.test", 'password' => 'x', 'username' => $id, 'matricule' => "M-$id", 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'female', 'relationship_id' => 'r', 'student_source_id' => 's']);
             foreach (['ca', 'final'] as $exam) {
                 DB::table('exam_candidates')->insert(['id' => "$exam-$id", 'student_id' => $id, 'exam_id' => $exam, 'school_branch_id' => 'branch-1']);
             }

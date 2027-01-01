@@ -42,7 +42,7 @@ class ExamCandidateOrderTest extends TestCase
 
     private function candidate(string $id, string $first, string $last): void
     {
-        DB::table('students')->insert(['id' => $id, 'name' => "{$first} {$last}", 'first_name' => $first, 'last_name' => $last, 'email' => "{$id}@example.test", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'b', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'sb', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => $id, 'name' => "{$first} {$last}", 'first_name' => $first, 'last_name' => $last, 'email' => "{$id}@example.test", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'b', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'sb', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         DB::table('exam_candidates')->insert(['id' => "c-{$id}", 'student_id' => $id, 'exam_id' => 'exam', 'school_branch_id' => 'b']);
     }
 
@@ -122,7 +122,7 @@ class ExamCandidateOrderTest extends TestCase
         DB::table('exam_timetable_slots')->insert(['id' => 'slot2', 'date' => '2099-12-07', 'start_time' => '08:00:00', 'end_time' => '10:00:00', 'course_id' => 'net', 'version_id' => 'v2', 'exam_id' => 'exam2', 'school_branch_id' => 'b']);
         DB::table('exam_session_halls')->insert(['id' => 's2a', 'candidate_count' => 2, 'exam_slot_id' => 'slot2', 'specialty_id' => 'net', 'hall_id' => 'ha', 'school_branch_id' => 'b']);
         foreach (['x1' => ['Yves', 'Atangana'], 'x2' => ['Joy', 'Ewane']] as $id => [$first, $last]) {
-            DB::table('students')->insert(['id' => $id, 'name' => "{$first} {$last}", 'first_name' => $first, 'last_name' => $last, 'email' => "{$id}@example.test", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'b', 'specialty_id' => 'net', 'guardian_id' => 'g', 'student_batch_id' => 'sb', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+            static::insertStudents(['id' => $id, 'name' => "{$first} {$last}", 'first_name' => $first, 'last_name' => $last, 'email' => "{$id}@example.test", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'b', 'specialty_id' => 'net', 'guardian_id' => 'g', 'student_batch_id' => 'sb', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
             DB::table('exam_candidates')->insert(['id' => "c-{$id}", 'student_id' => $id, 'exam_id' => 'exam2', 'school_branch_id' => 'b']);
         }
         $this->service->configure($this->school, 'exam', 'alphabetical');

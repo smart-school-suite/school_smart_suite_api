@@ -26,7 +26,7 @@ class CandidateResultTest extends TestCase
         DB::table('specialties')->insert(['id' => 'swe', 'specialty_name' => 'SWE', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'branch-1', 'department_id' => 'd', 'level_id' => 'lvl-1']);
         DB::table('school_academic_years')->insert(['id' => 'sy', 'start_date' => '2026-09-01', 'end_date' => '2027-07-31', 'specialty_id' => 'swe', 'system_academic_year_id' => 'sys', 'school_branch_id' => 'branch-1']);
         DB::table('exams')->insert(['id' => 'exam', 'exam_type_id' => 't', 'school_year_id' => 'sy', 'start_date' => '2027-01-10', 'end_date' => '2027-01-20', 'max_score' => 100, 'school_branch_id' => 'branch-1']);
-        DB::table('students')->insert(['id' => 'stu', 'name' => 'Ada', 'first_name' => 'Ada', 'last_name' => 'L', 'email' => 'ada@example.com', 'password' => 'x', 'username' => 'ada', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'batch', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => 'stu', 'name' => 'Ada', 'first_name' => 'Ada', 'last_name' => 'L', 'email' => 'ada@example.com', 'password' => 'x', 'username' => 'ada', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'batch', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         DB::table('exam_candidates')->insert(['id' => 'cand', 'student_id' => 'stu', 'exam_id' => 'exam', 'school_branch_id' => 'branch-1']);
 
         foreach ([['A', 4, 'passed', 80, 100], ['C', 2, 'passed', 50, 59.99], ['F', 0, 'failed', 0, 39.99]] as [$letter, $points, $result, $min, $max]) {

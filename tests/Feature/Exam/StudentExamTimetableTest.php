@@ -80,7 +80,7 @@ class StudentExamTimetableTest extends TestCase
 
     private function student(string $id, string $specialty): void
     {
-        DB::table('students')->insert(['id' => $id, 'name' => 'Jane Doe', 'first_name' => 'Jane', 'last_name' => 'Doe', 'email' => "$id@example.com", 'phone' => "+23767712345{$id[4]}", 'DOB' => '2004-05-17', 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => $specialty, 'school_academic_year_id' => "sy-$specialty", 'guardian_id' => 'g', 'student_batch_id' => 'batch-1', 'gender_id' => 'female', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => $id, 'name' => 'Jane Doe', 'first_name' => 'Jane', 'last_name' => 'Doe', 'email' => "$id@example.com", 'phone' => "+23767712345{$id[4]}", 'DOB' => '2004-05-17', 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => $specialty, 'school_academic_year_id' => "sy-$specialty", 'guardian_id' => 'g', 'student_batch_id' => 'batch-1', 'gender_id' => 'female', 'relationship_id' => 'r', 'student_source_id' => 's']);
     }
 
     private function exam(string $id, string $year, string $start, string $end): void

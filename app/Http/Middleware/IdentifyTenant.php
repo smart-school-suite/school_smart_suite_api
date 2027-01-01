@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Schoolbranches;
 use App\Models\Student;
+use App\Models\Student\StudentEnrollment;
 use App\Models\Teacher;
 use App\Support\Student\StudentSubscription;
 use App\Support\Teacher\TeacherBranchContext;
@@ -34,10 +35,13 @@ class IdentifyTenant
         if ($authUser instanceof Teacher && ($refused = $this->enterTeacherBranch($request, $authUser))) {
             return $refused;
         }
+        if ($authUser instanceof Student && ($refused = $this->enterStudentEnrollment($request, $authUser))) {
+            return $refused;
+        }
 
         $schoolBranch = Schoolbranches::with(['school'])->find($authUser->school_branch_id);
-        if (!$schoolBranch && $authUser instanceof Teacher) {
-            // Only signing out gets here: the teacher no longer works in any branch.
+        if (!$schoolBranch && ($authUser instanceof Teacher || $authUser instanceof Student)) {
+            // Only signing out gets here: the teacher no longer works in any branch, or the student is no longer enrolled.
             return $next($request);
         }
         if (!$schoolBranch) {
@@ -86,6 +90,31 @@ class IdentifyTenant
         // Being active in one branch gives no access to another where the teacher is deactivated.
         if ($teacher->status === 'inactive') {
             return $this->refuse($request, 'ACCOUNT_DEACTIVATED', 'Account Deactivated', 'Your Teacher account is currently deactivated. Please contact administration.');
+        }
+
+        return null;
+    }
+
+    /**
+     * A student acts in the branch of their current enrolment, and only there:
+     * earlier enrolments, in this branch or another, give no access. Returns
+     * the refusal when they have no enrolment they may use now.
+     */
+    private function enterStudentEnrollment(Request $request, Student $student): ?Response
+    {
+        $enrollment = $student->currentEnrollment()->first();
+        if ($enrollment) {
+            $student->enterEnrollment($enrollment);
+        }
+
+        if ($this->openWithoutActivation($request)) {
+            return null;
+        }
+        if (!$enrollment) {
+            return $this->refuse($request, 'NO_CURRENT_ENROLLMENT', 'Not Enrolled', 'You are not currently enrolled in a school branch. Please contact your school administration.');
+        }
+        if ($enrollment->enrollment_status === StudentEnrollment::SUSPENDED) {
+            return $this->refuse($request, 'ENROLLMENT_SUSPENDED', 'Enrolment Suspended', 'Your enrolment is suspended. Please contact your school administration.');
         }
 
         return null;

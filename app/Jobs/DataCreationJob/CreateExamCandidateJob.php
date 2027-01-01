@@ -50,7 +50,7 @@ class CreateExamCandidateJob implements ShouldQueue
             AccessedStudent::create([
                 'student_id' => $student->id,
                 'exam_id' => $this->examId,
-                'school_branch_id' => $student->school_branch_id,
+                'school_branch_id' => $exam->school_branch_id,
                 'level_id' => $student->level_id,
                 'specialty_id' => $student->specialty_id,
                 'student_batch_id' => $student->student_batch_id,
@@ -62,7 +62,7 @@ class CreateExamCandidateJob implements ShouldQueue
                 eventType: AcademicEvent::EXAM_CANDIDATE_CREATED,
                 version: 1,
                 payload: [
-                    "school_branch_id" => $student->school_branch_id,
+                    "school_branch_id" => $exam->school_branch_id,
                     'level_id' => $student->level_id,
                     'specialty_id' => $student->specialty_id,
                     "department_id" => $student->department_id

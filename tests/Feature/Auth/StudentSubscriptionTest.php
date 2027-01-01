@@ -29,7 +29,7 @@ class StudentSubscriptionTest extends TestCase
         DB::table('school_branches')->insert(['id' => 'branch-1', 'school_id' => 'school-1', 'name' => 'Main', 'abbreviation' => 'MN']);
         DB::table('system_academic_years')->insert(['id' => 'sys-26', 'name' => '2026/2027', 'year_start' => 2026, 'year_end' => 2027]);
         DB::table('school_academic_years')->insert(['id' => 'sy-1', 'start_date' => '2026-09-01', 'end_date' => '2027-07-31', 'specialty_id' => 'spec-1', 'system_academic_year_id' => 'sys-26', 'school_branch_id' => 'branch-1']);
-        DB::table('students')->insert([
+        static::insertStudents([
             'id' => 'student-1', 'name' => 'Jane Student', 'first_name' => 'Jane', 'last_name' => 'Student',
             'email' => 'jane@school.test', 'password' => Hash::make(self::PASSWORD), 'username' => 'jane',
             'school_branch_id' => 'branch-1', 'specialty_id' => 'spec-1', 'guardian_id' => 'g', 'student_batch_id' => 'b',

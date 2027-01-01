@@ -332,7 +332,7 @@ class AnnouncementService
     private function studentOf(object $currentSchool, object $student): Student
     {
         $found = $student instanceof Student
-            ? Student::where("school_branch_id", $currentSchool->id)->find($student->id)
+            ? Student::inBranch($currentSchool->id)->find($student->id)
             : null;
         if (!$found) {
             throw new AppException(

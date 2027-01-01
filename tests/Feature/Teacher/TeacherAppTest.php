@@ -269,7 +269,7 @@ class TeacherAppTest extends TestCase
         }
         // Two in Software Engineering and one who left, one in Computer Science, three in Nursing.
         foreach (['swe', 'swe', 'swe-left', 'cs', 'nur', 'nur', 'nur'] as $i => $class) {
-            DB::table('students')->insert(['id' => "stu-$i", 'name' => "S$i", 'first_name' => "S$i", 'last_name' => 'L', 'email' => "s$i@example.test", 'password' => 'x', 'username' => "s$i", 'dropout_status' => $class === 'swe-left', 'school_branch_id' => $class === 'nur' ? 'branch-2' : 'branch-1', 'specialty_id' => explode('-', $class)[0], 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'female', 'relationship_id' => 'r', 'student_source_id' => 's']);
+            static::insertStudents(['id' => "stu-$i", 'name' => "S$i", 'first_name' => "S$i", 'last_name' => 'L', 'email' => "s$i@example.test", 'password' => 'x', 'username' => "s$i", 'dropout_status' => $class === 'swe-left', 'school_branch_id' => $class === 'nur' ? 'branch-2' : 'branch-1', 'specialty_id' => explode('-', $class)[0], 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'female', 'relationship_id' => 'r', 'student_source_id' => 's']);
         }
 
         // Not before their account is activated there.
@@ -403,7 +403,7 @@ class TeacherAppTest extends TestCase
 
     public function test_only_teachers_get_in(): void
     {
-        DB::table('students')->insert(['id' => 'stu-1', 'name' => 'Jane', 'first_name' => 'Jane', 'last_name' => 'D', 'email' => 's@example.com', 'password' => 'x', 'username' => 's', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'female', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => 'stu-1', 'name' => 'Jane', 'first_name' => 'Jane', 'last_name' => 'D', 'email' => 's@example.com', 'password' => 'x', 'username' => 's', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'female', 'relationship_id' => 'r', 'student_source_id' => 's']);
         $this->activateStudents();
         Sanctum::actingAs(Student::find('stu-1'));
 

@@ -343,9 +343,11 @@ class ImportLookups
             return null;
         }
 
+        // The students enrolled in the branch now.
         $students = $this->remember('students', fn() => DB::table('students')
-            ->where('school_branch_id', $this->schoolBranchId)
-            ->get(['id', 'name', 'username', 'email', 'specialty_id']));
+            ->join('student_enrollments', 'student_enrollments.current_student_id', '=', 'students.id')
+            ->where('student_enrollments.school_branch_id', $this->schoolBranchId)
+            ->get(['students.id', 'students.name', 'students.username', 'students.email', 'students.specialty_id']));
         $key = self::key($value);
 
         $match = $students->first(fn($row) => self::key($row->username) === $key)

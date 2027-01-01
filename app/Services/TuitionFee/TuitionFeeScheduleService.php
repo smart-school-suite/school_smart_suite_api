@@ -189,7 +189,7 @@ class TuitionFeeScheduleService
      */
     public function getFeeScheduleStudentId(object $currentSchool, string $studentId): Collection
     {
-        $student = Student::where("school_branch_id", $currentSchool->id)
+        $student = Student::inBranch($currentSchool->id)
             ->findOrFail($studentId);
 
         $tuitionFee = TuitionFees::where("school_branch_id", $currentSchool->id)

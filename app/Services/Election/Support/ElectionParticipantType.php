@@ -60,8 +60,9 @@ final class ElectionParticipantType
     public static function find(string $key, string $id, string $schoolBranchId): Model
     {
         $class = self::classFor($key);
-        $model = $class === Teacher::class
-            ? Teacher::inBranch($schoolBranchId)->find($id)
+        // Teachers and students belong to a branch through their memberships and enrolments.
+        $model = in_array($class, [Teacher::class, Student::class], true)
+            ? $class::inBranch($schoolBranchId)->find($id)
             : $class::where('school_branch_id', $schoolBranchId)->find($id);
 
         if (!$model) {

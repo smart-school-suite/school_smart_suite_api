@@ -60,7 +60,7 @@ class StudentTimetable
 
     private function student(object $currentSchool, string $studentId): Student
     {
-        $student = Student::where('school_branch_id', $currentSchool->id)->find($studentId);
+        $student = Student::inBranch($currentSchool->id)->find($studentId);
 
         if (!$student) {
             throw new AppException(

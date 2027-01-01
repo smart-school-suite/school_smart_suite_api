@@ -2,6 +2,8 @@
 
 namespace App\Services\Auth\Student;
 
+use App\Services\Student\StudentEnrollmentService;
+
 use App\Notifications\AdminActivity\Messages\StudentActivity;
 use App\Services\Notification\AdminActivityNotifier;
 use App\Notifications\AdminActivity\Messages\SpecialtyActivity;
@@ -39,8 +41,8 @@ class CreateStudentService
                 ->findOrFail($studentData["specialty_id"]);
 
 
-            if (Student::where('email', $studentData['email'])
-                ->where('school_branch_id', $currentSchool->id)
+            if (Student::inBranch($currentSchool->id)
+                ->where('email', $studentData['email'])
                 ->exists()
             ) {
 
@@ -52,8 +54,8 @@ class CreateStudentService
                 );
             }
 
-            if (Student::where('name', $studentData['name'])
-                ->where('school_branch_id', $currentSchool->id)
+            if (Student::inBranch($currentSchool->id)
+                ->where('name', $studentData['name'])
                 ->exists()
             ) {
 
@@ -89,11 +91,14 @@ class CreateStudentService
             $student->relationship_id = $studentData['relationship_id'];
             $student->specialty_id = $specialty->id;
             $student->student_batch_id = $studentData["student_batch_id"];
-            $student->school_branch_id = $currentSchool->id;
             $student->username = $username;
             $student->password = Hash::make($password);
             $student->save();
             $student->assignRole('student');
+
+            // Who the student is, then where they study: their first enrolment, in this branch and specialty.
+            // Its academic year is set with their tuition (StudentRegistered), when the specialty has one.
+            app(StudentEnrollmentService::class)->enroll($student, $currentSchool->id, $specialty->id);
 
             // Generates the registration fee, and the tuition fee when the
             // specialty already has an applicable academic year.
@@ -149,7 +154,7 @@ class CreateStudentService
     /** A matricule identifies one student of the branch. */
     public static function assertMatriculeFree(string $matricule, string $schoolBranchId, ?string $exceptStudentId = null): void
     {
-        $owner = Student::where('school_branch_id', $schoolBranchId)
+        $owner = Student::inBranch($schoolBranchId)
             ->where('matricule', $matricule)
             ->when($exceptStudentId, fn ($query) => $query->where('id', '!=', $exceptStudentId))
             ->first(['id', 'name']);

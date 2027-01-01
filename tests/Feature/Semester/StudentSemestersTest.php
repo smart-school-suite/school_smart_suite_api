@@ -71,7 +71,7 @@ class StudentSemestersTest extends TestCase
 
     private function student(string $id, ?string $year): void
     {
-        DB::table('students')->insert([
+        static::insertStudents([
             'id' => $id, 'name' => "Student $id", 'first_name' => $id, 'last_name' => 'L',
             'email' => "$id@example.com", 'password' => 'secret', 'username' => $id,
             'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'school_academic_year_id' => $year,

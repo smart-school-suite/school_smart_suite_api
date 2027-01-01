@@ -25,7 +25,7 @@ trait SeedsNotificationUsers
             ['id' => 'branch-2', 'school_id' => 'school-1', 'name' => 'Annex', 'abbreviation' => 'AN'],
         ]);
         foreach (['stu-1' => 'branch-1', 'stu-2' => 'branch-1', 'stu-other' => 'branch-2'] as $id => $branch) {
-            DB::table('students')->insert(['id' => $id, 'name' => "Student $id", 'first_name' => $id, 'last_name' => 'L', 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => $branch, 'specialty_id' => 's', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+            static::insertStudents(['id' => $id, 'name' => "Student $id", 'first_name' => $id, 'last_name' => 'L', 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => $branch, 'specialty_id' => 's', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         }
         $this->seedTeacher(['id' => 'tea-1', 'name' => 'Ada L', 'first_name' => 'Ada', 'last_name' => 'L', 'password' => 'x', 'username' => 'ada', 'email' => 'ada@example.test', 'gender_id' => 'g', 'school_branch_id' => 'branch-1']);
         DB::table('school_admins')->insert(['id' => 'adm-1', 'first_name' => 'Fon', 'last_name' => 'N', 'name' => 'Fon N', 'email' => 'adm-1@example.com', 'password' => 'x', 'username' => 'adm-1', 'school_branch_id' => 'branch-1']);

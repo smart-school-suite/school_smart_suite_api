@@ -512,7 +512,7 @@ class CourseService
     }
     public function getAllCoursesByStudentId(object $currentSchool, string $studentId): array
     {
-        $student = Student::where('school_branch_id', $currentSchool->id)
+        $student = Student::inBranch($currentSchool->id)
             ->find($studentId);
 
         if (!$student) {
@@ -570,7 +570,7 @@ class CourseService
     }
     public function getCoursesByStudentIdSemesterId(object $currentSchool, string $studentId, string $semesterId)
     {
-        $student = Student::where('school_branch_id', $currentSchool->id)
+        $student = Student::inBranch($currentSchool->id)
             ->find($studentId);
 
         if (!$student) {

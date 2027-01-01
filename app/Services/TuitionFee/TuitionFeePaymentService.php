@@ -33,7 +33,7 @@ class TuitionFeePaymentService
                 ->findOrFail($data['tuition_id']);
             $tuitionId = $studentTuitionFees->id;
 
-            $student = Student::where('school_branch_id', $currentSchool->id)
+            $student = Student::inBranch($currentSchool->id)
                 ->where('id', $studentTuitionFees->student_id)
                 ->first();
 

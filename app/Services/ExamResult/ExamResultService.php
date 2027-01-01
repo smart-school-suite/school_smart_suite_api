@@ -73,7 +73,7 @@ class ExamResultService
         $exam = Exams::where("school_branch_id", $currentSchool->id)
             ->with(['examtype', 'specialty'])
             ->findOrFail($examId);
-        $student = Student::where("school_branch_id", $currentSchool->id)
+        $student = Student::inBranch($currentSchool->id)
             ->findOrFail($studentId);
         $studentResults = StudentResults::where("school_branch_id", $currentSchool->id)
             ->where("exam_id", $exam->id)

@@ -46,7 +46,7 @@ class AudienceResolverService
     {
         return Schoolbranches::where("id", $currentSchool->id)
             ->with([
-                'student:id,school_branch_id',
+                'student:id',
                 'teacher:id',
                 'schooladmin:id,school_branch_id',
             ])
@@ -91,7 +91,8 @@ class AudienceResolverService
 
     public function studentQuery(object $currentSchool, AudienceCriteriaService $criteria): Builder
     {
-        $query = $this->baseQuery(Student::class, $currentSchool);
+        // The students enrolled in the branch now.
+        $query = Student::inBranch($currentSchool->id);
 
         if ($criteria->isEmpty()) {
             return $this->none($query);

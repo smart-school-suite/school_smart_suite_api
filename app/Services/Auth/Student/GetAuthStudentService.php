@@ -26,9 +26,10 @@ class GetAuthStudentService
             );
         }
 
-        $student = Student::where("school_branch_id", $authStudent->school_branch_id)
+        $student = Student::inBranch($authStudent->school_branch_id)
             ->with([
-                'tuitionFees' => fn ($query) => $query->withAmountPaid(),
+                // This branch's tuition only: fees of a branch the student left stay there.
+                'tuitionFees' => fn ($query) => $query->where('school_branch_id', $authStudent->school_branch_id)->withAmountPaid(),
                 'specialty.level',
                 'specialty.department',
                 'currentAvatar',

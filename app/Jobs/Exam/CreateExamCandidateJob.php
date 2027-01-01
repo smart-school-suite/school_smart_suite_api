@@ -60,7 +60,7 @@ class CreateExamCandidateJob implements ShouldQueue
                 ->where("school_branch_id", $schoolBranchId)
                 ->findOrFail($examId);
 
-            $students = Student::where("school_branch_id", $schoolBranchId)
+            $students = Student::inBranch($schoolBranchId)
                 ->where("specialty_id", $exam->schoolYear->specialty->id)
                 ->get();
 

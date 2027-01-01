@@ -21,7 +21,7 @@ class ResitPaymentTest extends TestCase
 
         DB::table('school_branches')->insert(['id' => 'branch-1', 'school_id' => 'school-1', 'name' => 'Main', 'abbreviation' => 'MN']);
         DB::table('school_branches')->insert(['id' => 'branch-2', 'school_id' => 'school-1', 'name' => 'Other', 'abbreviation' => 'OT']);
-        DB::table('students')->insert(['id' => 'stu-1', 'name' => 'Ada Lovelace', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@example.com', 'password' => 'x', 'username' => 'alovelace', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => 'stu-1', 'name' => 'Ada Lovelace', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => 'ada@example.com', 'password' => 'x', 'username' => 'alovelace', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         DB::table('courses')->insert(['id' => 'c-1', 'course_code' => 'MAT101', 'course_title' => 'Calculus I', 'credit' => 3, 'school_branch_id' => 'branch-1', 'semester_id' => 'first']);
         foreach (['r-1' => 'branch-1', 'r-2' => 'branch-1', 'r-x' => 'branch-2'] as $id => $branch) {
             DB::table('student_resits')->insert(['id' => $id, 'payment_status' => 'unpaid', 'fee' => 5000, 'attempts' => 1, 'iscarry_over' => 0, 'school_branch_id' => $branch, 'course_id' => 'c-1', 'exam_id' => 'exam-1', 'student_id' => 'stu-1']);

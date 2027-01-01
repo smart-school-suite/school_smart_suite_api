@@ -96,7 +96,7 @@ class AutomaticSemesterCreationTest extends TestCase
 
     private function student(string $id, string $specialtyId, bool $dropout = false, string $branch = 'branch-1'): void
     {
-        DB::table('students')->insert(['id' => $id, 'name' => $id, 'first_name' => $id, 'last_name' => 'S', 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => $branch, 'specialty_id' => $specialtyId, 'dropout_status' => $dropout, 'guardian_id' => 'g-1', 'student_batch_id' => 'batch-1', 'gender_id' => 'gen-1', 'relationship_id' => 'rel-1', 'student_source_id' => 'src-1']);
+        static::insertStudents(['id' => $id, 'name' => $id, 'first_name' => $id, 'last_name' => 'S', 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => $branch, 'specialty_id' => $specialtyId, 'dropout_status' => $dropout, 'guardian_id' => 'g-1', 'student_batch_id' => 'batch-1', 'gender_id' => 'gen-1', 'relationship_id' => 'rel-1', 'student_source_id' => 'src-1']);
     }
 
     private function setting(string $key): SchoolBranchSetting

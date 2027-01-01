@@ -90,7 +90,7 @@ class SyncStudentFeesSeeder extends Seeder
         SchoolAcademicYear::whereDate('end_date', '>=', now()->toDateString())
             ->lazyById(100)
             ->each(function (SchoolAcademicYear $academicYear) {
-                Student::where('school_branch_id', $academicYear->school_branch_id)
+                Student::inBranch($academicYear->school_branch_id)
                     ->where('specialty_id', $academicYear->specialty_id)
                     ->where('dropout_status', false)
                     ->lazyById(200)

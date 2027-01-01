@@ -308,7 +308,7 @@ class TeacherAuthFlowTest extends TestCase
 
     public function test_a_student_token_cannot_use_the_teacher_routes(): void
     {
-        DB::table('students')->insert([
+        static::insertStudents([
             'id' => 'student-1', 'name' => 'Sam S', 'first_name' => 'Sam', 'last_name' => 'S', 'email' => 'sam@school.test',
             'password' => 'x', 'username' => 'sam', 'school_branch_id' => 'branch-1', 'specialty_id' => 'spec-1', 'guardian_id' => 'g',
             'student_batch_id' => 'b', 'relationship_id' => 'r', 'student_source_id' => 's', 'gender_id' => 'g',

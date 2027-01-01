@@ -258,7 +258,8 @@ class StudentPromotionRecordService
         ]);
 
         if ($action === 'promote') {
-            $record->student->update(['specialty_id' => $nextSpecialty->id]);
+            // A new enrolment at the next level; the one this record was for is completed and kept.
+            app(\App\Services\Student\StudentEnrollmentService::class)->progress($record->student, $nextSpecialty->id);
             $this->billPromotedStudent($record->student, $nextSpecialty, $this->billsRegistrationFeeOnPromotion($currentSchool->id));
         }
         app(StudentNotifier::class)->promotionDecided($record);

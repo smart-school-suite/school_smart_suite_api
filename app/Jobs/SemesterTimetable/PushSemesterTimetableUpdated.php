@@ -75,8 +75,8 @@ class PushSemesterTimetableUpdated implements ShouldQueue, ShouldBeUnique
             ...$notification->ids(),
         ];
 
-        Student::where('specialty_id', $specialtyId)
-            ->where('school_branch_id', $semester->school_branch_id)
+        Student::inBranch($semester->school_branch_id)
+            ->where('specialty_id', $specialtyId)
             ->where('dropout_status', false)
             ->chunkById(500, function ($students) use ($dispatcher, $data) {
                 foreach ($students as $student) {

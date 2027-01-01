@@ -125,7 +125,7 @@ class CreateExamJob implements ShouldQueue
             AccessedStudent::create([
                 'student_id' => $student->id,
                 'exam_id' => $exam->id,
-                'school_branch_id' => $student->school_branch_id,
+                'school_branch_id' => $exam->school_branch_id,
                 'level_id' => $student->level_id,
                 'specialty_id' => $student->specialty_id,
                 'student_batch_id' => $student->student_batch_id,

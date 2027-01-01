@@ -16,11 +16,13 @@ trait ActivatesStudents
     protected function activateStudents(?array $ids = null): void
     {
         $students = DB::table('students')
-            ->when($ids !== null, fn ($query) => $query->whereIn('id', $ids))
-            ->whereNotIn('id', DB::table('activation_code_usages')
+            ->when($ids !== null, fn ($query) => $query->whereIn('students.id', $ids))
+            ->whereNotIn('students.id', DB::table('activation_code_usages')
                 ->where('actorable_type', \App\Models\Student::class)
                 ->select('actorable_id'))
-            ->get(['id', 'school_branch_id']);
+            // The branch of each student's current enrolment.
+            ->leftJoin('student_enrollments', 'student_enrollments.current_student_id', '=', 'students.id')
+            ->get(['students.id', 'student_enrollments.school_branch_id']);
 
         foreach ($students as $student) {
             $this->activateStudent($student->id, $student->school_branch_id);

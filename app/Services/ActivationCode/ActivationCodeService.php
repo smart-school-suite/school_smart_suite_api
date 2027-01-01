@@ -252,7 +252,7 @@ class ActivationCodeService
 
         try {
             $result = DB::transaction(function () use ($payload, $currentSchool, $resolver) {
-                $student = Student::where('school_branch_id', $currentSchool->id)
+                $student = Student::inBranch($currentSchool->id)
                     ->lockForUpdate()
                     ->find($payload['student_id']);
 
@@ -375,7 +375,7 @@ class ActivationCodeService
      */
     public function previewStudentActivation(object $currentSchool, string $studentId): array
     {
-        $student = Student::where('school_branch_id', $currentSchool->id)
+        $student = Student::inBranch($currentSchool->id)
             ->with(['specialty.level', 'currentAvatar'])
             ->find($studentId);
         if (!$student) {
@@ -663,8 +663,12 @@ class ActivationCodeService
     public function getStudentActivationStatuses(object $currentSchool)
     {
         $resolver = app(StudentActivationYear::class);
-        $students = Student::where("school_branch_id", $currentSchool->id)
-            ->with(['activationCode.activationCode', 'activationCode.schoolAcademicYear.systemAcademicYear', 'specialty.level', 'specialty.department', 'currentAvatar'])
+        $students = Student::inBranch($currentSchool->id)
+            ->with([
+                // Only this branch's activations: one bought in a branch the student left is not theirs here.
+                'activationCode' => fn ($query) => $query->where('school_branch_id', $currentSchool->id),
+                'activationCode.activationCode', 'activationCode.schoolAcademicYear.systemAcademicYear', 'specialty.level', 'specialty.department', 'currentAvatar',
+            ])
             ->get();
         $years = SchoolAcademicYear::where('school_branch_id', $currentSchool->id)
             ->with('systemAcademicYear')
@@ -704,8 +708,8 @@ class ActivationCodeService
     }
     public function getStudentSubscriptionDetail(object $currentSchool, string $studentId)
     {
-        $student = Student::where("school_branch_id", $currentSchool->id)
-            ->with(['activationCode.activationCode', 'specialty.level'])
+        $student = Student::inBranch($currentSchool->id)
+            ->with(['activationCode' => fn ($query) => $query->where('school_branch_id', $currentSchool->id), 'activationCode.activationCode', 'specialty.level'])
             ->find($studentId);
         if (!$student) {
             throw new AppException(

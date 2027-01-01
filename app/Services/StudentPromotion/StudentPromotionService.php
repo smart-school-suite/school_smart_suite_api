@@ -9,7 +9,7 @@ class StudentPromotionService
 {
         public function promoteStudent(array $data, $currentSchool)
     {
-        $findStudent = Student::where('school_branch_id', $currentSchool->id)
+        $findStudent = Student::inBranch($currentSchool->id)
             ->with(['level'])
             ->find($data["student_id"]);
 

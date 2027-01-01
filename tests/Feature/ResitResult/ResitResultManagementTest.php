@@ -58,7 +58,7 @@ class ResitResultManagementTest extends TestCase
     private function candidate(string $exam, string $name, bool $scored): void
     {
         $student = "stu-$exam-$name";
-        DB::table('students')->insert(['id' => $student, 'name' => $name, 'first_name' => $name, 'last_name' => 'S', 'email' => "$student@example.com", 'password' => 'x', 'username' => strtolower($name), 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => $student, 'name' => $name, 'first_name' => $name, 'last_name' => 'S', 'email' => "$student@example.com", 'password' => 'x', 'username' => strtolower($name), 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         DB::table('resit_candidates')->insert(['id' => "cand-$exam-$name", 'resit_exam_id' => $exam, 'student_id' => $student, 'school_branch_id' => 'branch-1']);
         if ($scored) {
             DB::table('resit_marks')->insert(['id' => "mark-$exam-$name", 'score' => 55, 'candidate_id' => "cand-$exam-$name", 'resit_id' => 'r', 'resit_exam_id' => $exam, 'grade_id' => 'g', 'school_branch_id' => 'branch-1']);

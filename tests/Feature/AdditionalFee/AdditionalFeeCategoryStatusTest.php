@@ -24,7 +24,7 @@ class AdditionalFeeCategoryStatusTest extends TestCase
             ['id' => 'cat-2', 'title' => 'Library', 'school_branch_id' => 'branch-1', 'status' => 'active'],
             ['id' => 'cat-x', 'title' => 'Sports', 'school_branch_id' => 'branch-2', 'status' => 'active'],
         ]);
-        DB::table('students')->insert(['id' => 'stu-1', 'name' => 'stu', 'first_name' => 's', 'last_name' => 't', 'email' => 'stu@example.com', 'password' => 'x', 'username' => 'stu', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => 'stu-1', 'name' => 'stu', 'first_name' => 's', 'last_name' => 't', 'email' => 'stu@example.com', 'password' => 'x', 'username' => 'stu', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         DB::table('school_admins')->insert(['id' => 'admin-1', 'first_name' => 'A', 'last_name' => 'A', 'name' => 'A', 'email' => 'a@example.com', 'password' => 'x', 'username' => 'a', 'school_branch_id' => 'branch-1']);
         $admin = Schooladmin::find('admin-1');
         Sanctum::actingAs($admin);

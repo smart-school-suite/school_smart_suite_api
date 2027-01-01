@@ -54,7 +54,7 @@ class CourseMaterialTest extends TestCase
                 DB::table('specialties')->insert(['id' => $id, 'specialty_name' => $id, 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => $branch, 'department_id' => 'd', 'level_id' => 'lvl-1']);
                 DB::table('school_academic_years')->insert(['id' => "25-$id", 'start_date' => '2025-09-01', 'end_date' => '2026-07-31', 'specialty_id' => $id, 'system_academic_year_id' => 'y25', 'school_branch_id' => $branch]);
                 DB::table('school_academic_years')->insert(['id' => "26-$id", 'start_date' => '2026-09-01', 'end_date' => '2027-07-31', 'specialty_id' => $id, 'system_academic_year_id' => 'y26', 'school_branch_id' => $branch]);
-                DB::table('students')->insert(['id' => "stu-$id", 'name' => $id, 'first_name' => $id, 'last_name' => 'L', 'email' => "$id@example.test", 'password' => 'x', 'username' => "stu-$id", 'school_branch_id' => $branch, 'specialty_id' => $id, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'female', 'relationship_id' => 'r', 'student_source_id' => 's']);
+                static::insertStudents(['id' => "stu-$id", 'name' => $id, 'first_name' => $id, 'last_name' => 'L', 'email' => "$id@example.test", 'password' => 'x', 'username' => "stu-$id", 'school_branch_id' => $branch, 'specialty_id' => $id, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'female', 'relationship_id' => 'r', 'student_source_id' => 's']);
             }
         }
         $this->course('data', 'branch-1', 'second', ['swe'], ['ada']);
@@ -430,7 +430,7 @@ class CourseMaterialTest extends TestCase
             $this->assertRefused($this->as($student, 'POST', "student/materials/$id/download"), 404, 'MATERIAL_NOT_FOUND');
         }
         // A student moved to another branch keeps nothing, even with the same class id.
-        DB::table('students')->where('id', 'stu-swe')->update(['school_branch_id' => 'branch-2']);
+        DB::table('student_enrollments')->where('student_id', 'stu-swe')->update(['school_branch_id' => 'branch-2']);
         $this->activateStudent('stu-swe', 'branch-2');
         $this->assertRefused($this->as('stu-swe', 'POST', "student/materials/$id/download"), 404, 'MATERIAL_NOT_FOUND');
         $this->as('ada', 'GET', 'student/materials')->assertForbidden();

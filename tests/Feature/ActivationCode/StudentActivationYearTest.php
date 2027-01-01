@@ -37,7 +37,7 @@ class StudentActivationYearTest extends TestCase
         DB::table('system_academic_years')->insert(['id' => 'sys-26', 'name' => '2026/2027', 'year_start' => 2026, 'year_end' => 2027]);
         DB::table('parents')->insert(['id' => 'p-1', 'name' => 'P', 'address' => 'A', 'phone' => '1', 'school_branch_id' => 'branch-1']);
         foreach (['s-1' => 'swe', 's-2' => 'swe', 's-3' => 'none'] as $id => $specialty) {
-            DB::table('students')->insert([
+            static::insertStudents([
                 'id' => $id, 'name' => "Student {$id}", 'first_name' => 'S', 'last_name' => $id, 'email' => "{$id}@x.com",
                 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => $specialty, 'guardian_id' => 'p-1',
                 'student_batch_id' => 'b', 'relationship_id' => 'r', 'student_source_id' => 'src', 'gender_id' => 'g',
