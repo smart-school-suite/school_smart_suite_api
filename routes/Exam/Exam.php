@@ -59,6 +59,7 @@ Route::get('/student/{studentId}/exams-all', [ExamController::class, 'getAllExam
 Route::get('/student/{studentId}/exam/{examId}/form-b', [\App\Http\Controllers\Exam\StudentExamTimetableController::class, 'formB'])->name('exam.student.form-b');
 Route::get('/student/{studentId}/semester/{semesterId}', [ExamController::class, "getAllExamsByStudentIdSemesterId"])->name("get.exams.by.studentId.semesteId");
 Route::get('/teacher/exams', [TeacherAppController::class, 'exams'])->name('exam.teacher.exams');
+Route::get('/teacher/exams/{examId}/grades', [TeacherAppController::class, 'examGrades'])->name('exam.teacher.grades');
 Route::get('/teacher/exams/{examId}/courses/{courseId}/marks', [TeacherAppController::class, 'marks'])->name('exam.teacher.marks');
 Route::put('/teacher/exams/{examId}/courses/{courseId}/marks', [TeacherAppController::class, 'saveMarks'])->name('exam.teacher.marks.save');
 Route::get('/{examId}/grade-scale', [ExamController::class, 'getExamGradeScale'])->name('get.exams.grade-scale')

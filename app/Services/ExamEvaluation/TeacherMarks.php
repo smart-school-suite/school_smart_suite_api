@@ -105,10 +105,7 @@ class TeacherMarks
             'max_mark' => ExamMarks::maximum($exam, $ca),
             'ca_max' => $ca ? (float) $ca->max_score : null,
             'total_max' => (float) $exam->max_score,
-            'grades' => $this->marks->scale($exam)->map(fn ($grade) => [
-                'letter_grade' => $grade->grade?->letter_grade,
-                ...$grade->only(['grade_points', 'minimum_score', 'maximum_score', 'result', 'resit_result', 'performance']),
-            ])->values()->all(),
+            'grades' => $this->marks->grades($exam),
             'candidates' => ExamCandidate::where('exam_id', $exam->id)
                 ->with('student:id,name,first_name,last_name,matricule')
                 ->get()

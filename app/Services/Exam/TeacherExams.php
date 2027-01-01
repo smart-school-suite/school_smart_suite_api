@@ -10,6 +10,7 @@ use App\Models\ResitExam;
 use App\Models\Resitexamtimetable;
 use App\Models\ResitTimetable\ResitSessionInvigilator;
 use App\Models\Teacher;
+use App\Services\ExamEvaluation\ExamMarks;
 use App\Services\ExamEvaluation\TeacherMarks;
 use App\Services\Semester\TeacherSemesters;
 use App\Services\Teacher\TeacherLessons;
@@ -30,7 +31,7 @@ class TeacherExams
 {
     private const RELATIONS = ['examType.semesters', 'schoolYear.specialty.level', 'schoolYear.systemAcademicYear'];
 
-    public function __construct(private TeacherLessons $lessons, private TeacherSemesters $semesters, private TeacherMarks $marks) {}
+    public function __construct(private TeacherLessons $lessons, private TeacherSemesters $semesters, private TeacherMarks $marks, private ExamMarks $examMarks) {}
 
     /**
      * The exams the teacher's own courses are written in, at every school
@@ -85,6 +86,30 @@ class TeacherExams
         return [
             'exam' => $this->summary($exam, $branch),
             'slots' => $papers->where($show, true)->values()->all(),
+        ];
+    }
+
+    /**
+     * The grade scale of one of the teacher's exams or resits, at any of
+     * their branches: { exam_id, max_score, ca_max (null unless a CA counts
+     * in it), grades (none until the school sets them) }.
+     */
+    public function grades(Teacher $teacher, string $examId): array
+    {
+        $exam = $this->semesters->branches($teacher)
+            ->map(fn (Teacher $here) => $this->exams($here, $this->courses($here), $examId)->first())
+            ->first(fn (?Model $exam) => $exam !== null);
+
+        if (! $exam) {
+            throw new AppException('Exam Not Found', 404, 'Exam Not Found', "We couldn't find this exam among your exams.");
+        }
+        $ca = $exam instanceof Exam ? ExamMarks::caOf($exam) : null;
+
+        return [
+            'exam_id' => $exam->id,
+            'max_score' => $exam->max_score,
+            'ca_max' => $ca?->max_score,
+            'grades' => $this->examMarks->grades($exam),
         ];
     }
 
