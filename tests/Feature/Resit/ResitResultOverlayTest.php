@@ -23,6 +23,7 @@ use Tests\TestCase;
 class ResitResultOverlayTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\ActivatesStudents;
 
     private object $school;
 
@@ -201,5 +202,26 @@ class ResitResultOverlayTest extends TestCase
         $result = app(StudentExamResult::class)->get($this->school, 'exam', 'stu-1', Schooladmin::find('admin-1'));
 
         $this->assertSame('A', collect($result['courses'])->firstWhere('course_code', 'MAT101')['letter_grade']);
+    }
+
+    public function test_a_candidate_evaluated_after_the_resit_results_are_out_is_told_then(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $this->activateStudent('stu-1', 'branch-1');
+        $this->publishResit();
+
+        $this->writeResit();
+
+        \Illuminate\Support\Facades\Notification::assertSentTo(Student::find('stu-1'), \App\Notifications\Student\ResitResultsPublished::class);
+    }
+
+    public function test_a_candidate_evaluated_before_the_resit_results_are_out_waits_for_them(): void
+    {
+        \Illuminate\Support\Facades\Notification::fake();
+        $this->activateStudent('stu-1', 'branch-1');
+
+        $this->writeResit();
+
+        \Illuminate\Support\Facades\Notification::assertNothingSent();
     }
 }

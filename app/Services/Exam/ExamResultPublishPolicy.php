@@ -10,7 +10,9 @@ use App\Models\SettingDefination;
 /**
  * When an exam's results may be published, from the exam setting
  * "Publish Results Before Every Candidate Is Evaluated"
- * (exam.publish_before_full_evaluation).
+ * (exam.publish_before_full_evaluation). Resit results follow the resit
+ * setting of the same name (resit.publish_before_full_evaluation, RESIT_KEY;
+ * ResitResultService).
  *
  *  - Off (the default): every candidate must be evaluated first.
  *  - On: the results can be published as soon as the exam has candidates,
@@ -24,16 +26,23 @@ class ExamResultPublishPolicy
 {
     public const KEY = 'exam.publish_before_full_evaluation';
 
-    public function allowsBeforeFullEvaluation(string $schoolBranchId): bool
+    public const RESIT_KEY = 'resit.publish_before_full_evaluation';
+
+    public function allowsBeforeFullEvaluation(string $schoolBranchId, string $key = self::KEY): bool
     {
         // Read through the models so their json casts apply.
         $setting = SchoolBranchSetting::where('school_branch_id', $schoolBranchId)
-            ->whereHas('settingDefination', fn ($query) => $query->where('key', self::KEY))
+            ->whereHas('settingDefination', fn ($query) => $query->where('key', $key))
             ->first();
 
-        $value = $setting?->value ?? SettingDefination::where('key', self::KEY)->first()?->default_value;
+        $value = $setting?->value ?? SettingDefination::where('key', $key)->first()?->default_value;
 
         return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public function allowsResitsBeforeFullEvaluation(string $schoolBranchId): bool
+    {
+        return $this->allowsBeforeFullEvaluation($schoolBranchId, self::RESIT_KEY);
     }
 
     /** { total, evaluated, not_evaluated } for the exam's candidates. */

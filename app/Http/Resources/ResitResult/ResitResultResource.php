@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\ResitResult;
 
+use App\Services\Exam\ExamResultPublishPolicy;
 use App\Services\ResitResult\ResitResultService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -20,6 +21,13 @@ class ResitResultResource extends JsonResource
         $progress = ResitResultService::progressCounts($this->resource);
         $publicationStatus = ResitResultService::publicationStatus($this->resource);
 
+        // The school's "Publish Resit Results Before Every Candidate Is Evaluated", read once per request.
+        $beforeFullEvaluation = $request->attributes->get(ExamResultPublishPolicy::RESIT_KEY);
+        if ($beforeFullEvaluation === null) {
+            $beforeFullEvaluation = app(ExamResultPublishPolicy::class)->allowsResitsBeforeFullEvaluation($this->school_branch_id);
+            $request->attributes->set(ExamResultPublishPolicy::RESIT_KEY, $beforeFullEvaluation);
+        }
+
         return [
             'id' => $this->id,
             'exam_name' => $this->examType->exam_name ?? null,
@@ -34,6 +42,10 @@ class ResitResultResource extends JsonResource
             'status' => $status,
             'publication_status' => $publicationStatus,
             'is_ready_to_publish' => $publicationStatus === 'ready_to_publish',
+            // Every candidate evaluated, or the school allows publishing before that.
+            'can_publish' => in_array($publicationStatus, ['ready_to_publish', 'pending_evaluation'], true)
+                && ExamResultPublishPolicy::canPublish($progress, $beforeFullEvaluation),
+            'publishes_before_full_evaluation' => $beforeFullEvaluation,
             'published_at' => $this->resultPublication?->published_at,
             'total_candidates' => $progress['total'],
             'evaluated_candidates' => $progress['evaluated'],

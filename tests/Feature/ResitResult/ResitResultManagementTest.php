@@ -3,6 +3,12 @@
 namespace Tests\Feature\ResitResult;
 
 use App\Models\ResitResultPublication;
+use App\Models\Student;
+use App\Notifications\Student\ResitResultsPublished;
+use App\SchoolBranchSetting\Handlers\Exam\AutoCreateExamHandler;
+use App\SchoolBranchSetting\Resolvers\SettingUpdateResolver;
+use App\Services\Exam\ExamResultPublishPolicy;
+use Illuminate\Support\Facades\Notification;
 use App\Models\Schooladmin;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -13,6 +19,7 @@ use Tests\TestCase;
 class ResitResultManagementTest extends TestCase
 {
     use RefreshDatabase;
+    use \Tests\Concerns\ActivatesStudents;
 
     protected function setUp(): void
     {
@@ -127,5 +134,52 @@ class ResitResultManagementTest extends TestCase
             ->assertJsonPath('data.published_at', null);
 
         $this->getJson('/api/v1/resit-results/resit-exam/missing/publish-details')->assertNotFound();
+    }
+
+    private function allowResitsBeforeFullEvaluation(): void
+    {
+        DB::table('setting_categories')->insert(['id' => 'cat-resit', 'name' => 'Resit Settings', 'key' => 'resit']);
+        DB::table('setting_definations')->insert(['id' => 'def-early', 'name' => 'Publish Resit Results Before Every Candidate Is Evaluated', 'key' => ExamResultPublishPolicy::RESIT_KEY, 'data_type' => 'boolean', 'default_value' => 'false', 'setting_category_id' => 'cat-resit']);
+        DB::table('school_branch_settings')->insert(['id' => 'set-early', 'school_branch_id' => 'branch-1', 'setting_defination_id' => 'def-early', 'value' => json_encode(true)]);
+    }
+
+    public function test_by_default_the_list_only_offers_publishing_when_everyone_is_evaluated(): void
+    {
+        $exams = collect($this->getJson('/api/v1/resit-results/resit-exams')->assertOk()->json('data'))->keyBy('id');
+
+        $this->assertSame([true, false, false], [$exams['done']['can_publish'], $exams['partial']['can_publish'], $exams['empty']['can_publish']]);
+        $this->assertFalse($exams['partial']['publishes_before_full_evaluation']);
+    }
+
+    public function test_with_the_setting_on_results_publish_before_everyone_is_evaluated_and_only_the_evaluated_are_told(): void
+    {
+        Notification::fake();
+        $this->activateStudents();
+        $this->allowResitsBeforeFullEvaluation();
+
+        $exams = collect($this->getJson('/api/v1/resit-results/resit-exams')->assertOk()->json('data'))->keyBy('id');
+        $this->assertSame([true, true, false], [$exams['done']['can_publish'], $exams['partial']['can_publish'], $exams['empty']['can_publish']]);
+
+        $this->publish(['resit_exam_id' => 'partial', 'status' => 'active'])
+            ->assertOk()
+            ->assertJsonPath('data.publication_status', 'published');
+
+        Notification::assertSentTo(Student::find('stu-partial-Dan'), ResitResultsPublished::class);
+        Notification::assertNotSentTo(Student::find('stu-partial-Eve'), ResitResultsPublished::class);
+
+        // No candidates is still nothing to publish.
+        $this->publish(['resit_exam_id' => 'empty', 'status' => 'active'])->assertStatus(409)->assertJsonPath('errors.title', 'Nothing To Publish');
+    }
+
+    public function test_the_refusal_names_the_setting(): void
+    {
+        $this->publish(['resit_exam_id' => 'partial', 'status' => 'active'])
+            ->assertStatus(409)
+            ->assertJsonPath('errors.description', '1 candidate has not been evaluated yet. Evaluate every candidate before publishing the results, or turn on Publish Resit Results Before Every Candidate Is Evaluated in the resit settings.');
+    }
+
+    public function test_the_resit_setting_is_a_switch(): void
+    {
+        $this->assertInstanceOf(AutoCreateExamHandler::class, app(SettingUpdateResolver::class)->resolve(ExamResultPublishPolicy::RESIT_KEY));
     }
 }

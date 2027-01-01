@@ -259,7 +259,14 @@ class SettingDefinationSeeder extends Seeder
                 'data_type' => 'boolean',
                 'default_value' => false,
                 'description' => 'When on, a student is only evaluated on the resits they have paid for. A student with resits in Maths, Chemistry and Biology who has paid for Maths and Chemistry only can be given scores in Maths and Chemistry; Biology cannot be scored until it is paid. Each attempt is paid for: a student who fails a resit pays again before their next attempt is evaluated. Scores already entered can still be corrected.',
-            ]
+            ],
+            [
+                'key' => 'resit.publish_before_full_evaluation',
+                'label' => 'Publish Resit Results Before Every Candidate Is Evaluated',
+                'data_type' => 'boolean',
+                'default_value' => false,
+                'description' => 'When on, a resit exam\'s results can be published even if some or none of its candidates have been evaluated yet. Students who are evaluated see their resit results and are notified; a student not yet evaluated sees theirs, and is notified, once their resit scores are entered. When off, every candidate must be evaluated before the results can be published.',
+            ],
         ];
 
         $this->seedDefinitions('Resit Settings', $settingDefs);

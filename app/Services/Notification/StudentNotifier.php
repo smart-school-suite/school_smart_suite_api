@@ -332,8 +332,30 @@ class StudentNotifier
             if (! $exam) {
                 return;
             }
+            // Only candidates with their resit scores in: the others are told
+            // when their scores are entered (resitResultReady).
             $this->send(
-                ResitCandidates::where('resit_exam_id', $exam->id)->pluck('student_id'),
+                ResitCandidates::where('resit_exam_id', $exam->id)->whereHas('resitScores')->pluck('student_id'),
+                $exam->school_branch_id,
+                new ResitResultsPublished((string) $exam->id, Formats::examName($exam->examType, 'resit')),
+            );
+        });
+    }
+
+    /**
+     * A resit candidate evaluated after the resit results were released (the
+     * school publishes before every candidate is evaluated): their result is
+     * there now.
+     */
+    public function resitResultReady(ResitCandidates $candidate): void
+    {
+        $this->guard(__FUNCTION__, function () use ($candidate) {
+            $exam = ResitExam::with('examType')->find($candidate->resit_exam_id);
+            if (! $exam) {
+                return;
+            }
+            $this->send(
+                $candidate->student_id,
                 $exam->school_branch_id,
                 new ResitResultsPublished((string) $exam->id, Formats::examName($exam->examType, 'resit')),
             );

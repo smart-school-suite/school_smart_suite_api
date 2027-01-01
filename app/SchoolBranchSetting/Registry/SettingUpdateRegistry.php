@@ -72,6 +72,7 @@ class SettingUpdateRegistry
           'resit.schedule' => ResitScheduleHandler::class,
           'resit.level_schedule' => ResitLevelScheduleHandler::class,
           'resit.require_payment_for_evaluation' => ResitRequirePaymentHandler::class,
+          'resit.publish_before_full_evaluation' => AutoCreateExamHandler::class,
           //
 
           'grade.max_gpa' => MaxGpaHandler::class,
