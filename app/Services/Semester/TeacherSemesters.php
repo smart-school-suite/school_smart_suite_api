@@ -6,6 +6,7 @@ use App\Constant\Enums\SystemState;
 use App\Models\Courses;
 use App\Models\SchoolSemester;
 use App\Models\Teacher;
+use App\Models\Teacher\TeacherSchoolBranch;
 use App\Services\Teacher\TeacherLessons;
 use App\Support\Teacher\BranchTag;
 use App\Support\Teacher\TeacherBranchContext;
@@ -63,10 +64,36 @@ class TeacherSemesters
     public function branches(Teacher $teacher): Collection
     {
         return TeacherBranchContext::memberships($teacher)
-            ->filter(fn ($membership) => $membership->status !== 'inactive' && $membership->activated)
+            ->filter(fn ($membership) => self::closedFor($membership) === null)
             ->sortBy(fn ($membership) => $membership->school_branch_id === $teacher->school_branch_id ? 0 : 1)
             ->map(fn ($membership) => (clone $teacher)->enterBranch($membership))
             ->values();
+    }
+
+    /**
+     * The branches the teacher works in that branches() leaves out, and why,
+     * so that the app can say so instead of just missing their lessons:
+     * [['school_branch' => BranchTag, 'reason' => 'deactivated' | 'not_activated']].
+     */
+    public function closedBranches(Teacher $teacher): array
+    {
+        return TeacherBranchContext::memberships($teacher)
+            ->filter(fn ($membership) => self::closedFor($membership) !== null)
+            ->map(fn ($membership) => [
+                'school_branch' => BranchTag::for($membership->school_branch_id),
+                'reason' => self::closedFor($membership),
+            ])
+            ->values()
+            ->all();
+    }
+
+    private static function closedFor(TeacherSchoolBranch $membership): ?string
+    {
+        return match (true) {
+            $membership->status === 'inactive' => 'deactivated',
+            ! $membership->activated => 'not_activated',
+            default => null,
+        };
     }
 
     /**

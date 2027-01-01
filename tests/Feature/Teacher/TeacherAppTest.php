@@ -224,6 +224,19 @@ class TeacherAppTest extends TestCase
 
         $this->assertSame([$classes['ss-swe']['semester_key'], 'first semester'], [$data['papers'][0]['semester_key'], $data['papers'][0]['semester_name']]);
         $this->assertSame('swe', $data['exam_periods'][0]['specialty_id']);
+
+        $this->assertSame(2, $classes['ss-swe']['courses_count']);
+
+        // The school left out is named with the reason, until it opens.
+        $closed = fn () => array_map(fn ($c) => [$c['school_branch']['name'], $c['reason']], $this->dataFor('semester-timetable/teacher/schedule')['closed_schools']);
+        $this->assertSame([['Closed Campus', 'not_activated']], $closed());
+        $this->activateTeacher('tea-1', 'branch-3');
+        $this->assertSame([], $closed());
+        $slots = fn () => collect($this->dataFor('semester-timetable/teacher/schedule')['timetable'])->flatMap(fn ($d) => $d['slots'])->pluck('id');
+        $this->assertContains('l-branch-3', $slots());
+        DB::table('teacher_school_branches')->where('id', 'm-branch-3')->update(['status' => 'inactive']);
+        $this->assertSame([['Closed Campus', 'deactivated']], $closed());
+        $this->assertNotContains('l-branch-3', $slots());
     }
 
     public function test_semesters_are_one_row_per_class_with_what_the_teacher_gives_it(): void
