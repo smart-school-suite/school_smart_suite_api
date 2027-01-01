@@ -53,7 +53,20 @@ class ReportApiTest extends TestCase
 
     private function countingSince(int $epoch): void
     {
-        app(AnalyticsRedis::class)->connection()->command('set', ['analytics:live:epoch', $epoch]);
+        // Counters belong to the epoch, so an earlier one takes its counters along.
+        $connection = app(AnalyticsRedis::class)->connection();
+        $prefix = config('database.redis.options.prefix');
+        $old = $connection->command('get', ['analytics:live:epoch']);
+        $new = ($epoch - 10) * 1000;
+        foreach ($old ? $connection->command('zRange', ["analytics:live:manifest@{$old}", 0, -1, true]) : ['#' => INF] as $key => $expires) {
+            $renamed = str_replace("@{$old}", "@{$new}", $key);
+            if ($key !== '#') {
+                $connection->command('rename', [substr($key, strlen($prefix)), substr($renamed, strlen($prefix))]);
+            }
+            $connection->command('zAdd', ["analytics:live:manifest@{$new}", $expires === INF ? '+inf' : $expires, $renamed]);
+        }
+        $connection->command('set', ['analytics:live:epoch', $new]);
+        $connection->command('set', ['analytics:live:since', $epoch]);
     }
 
     private function requests(string $branch, string $school, int $count, string $user = 'u'): void
@@ -222,7 +235,7 @@ class ReportApiTest extends TestCase
         $publisher = app(AnalyticsPublisher::class);
 
         $this->assertSame(6, $publisher->publish()); // platform, two schools, three branches
-        Event::assertDispatched(AnalyticsUpdated::class, fn ($event) => $event->broadcastOn()->name === 'private-analytics.branch.branch-1' && $event->broadcastWith()['last_5_minutes']['requests'] === 3);
+        Event::assertDispatched(AnalyticsUpdated::class, fn ($event) => $event->broadcastOn()->name === 'private-analytics.branch.branch-1' && in_array('last_5_minutes', $event->broadcastWith()['changed'], true) && ! str_contains(json_encode($event->broadcastWith()), 'requests":'));
 
         $this->assertSame(0, $publisher->publish());
         $this->requests('branch-9', 'school-9', 1);

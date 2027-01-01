@@ -11,7 +11,11 @@ use App\AnalyticsEngine\Context\TenantDirectory;
 use App\AnalyticsEngine\Contracts\EventBuffer;
 use App\AnalyticsEngine\Enums\Dataset;
 use App\AnalyticsEngine\Instrumentation;
+use App\AnalyticsEngine\Reliability\LossLedger;
+use App\AnalyticsEngine\Reliability\Maintenance;
+use App\AnalyticsEngine\Reliability\Outbox;
 use App\AnalyticsEngine\Support\CircuitBreaker;
+use App\AnalyticsEngine\Support\ClickHouseBreaker;
 use Illuminate\Queue\Queue;
 
 /** Switches the analytics engine on inside a test; it is off by default. */
@@ -24,14 +28,19 @@ trait UsesAnalytics
             $this->app->forgetInstance($class);
         }
         \App\AnalyticsEngine\Facades\Analytics::clearResolvedInstances();
-        $file = tempnam(sys_get_temp_dir(), 'analytics-breaker');
+        // State files of this test alone.
+        $file = tempnam(sys_get_temp_dir(), 'analytics-test');
         unlink($file);
-        $this->app->instance(CircuitBreaker::class, $breaker = new CircuitBreaker($file));
+        $this->app->instance(CircuitBreaker::class, new CircuitBreaker("{$file}-redis"));
+        $this->app->instance(ClickHouseBreaker::class, new ClickHouseBreaker("{$file}-clickhouse"));
+        foreach ([LossLedger::class => '$file', Outbox::class => '$sizeFile', Maintenance::class => '$stateFile'] as $class => $argument) {
+            $this->app->when($class)->needs($argument)->give("{$file}-" . class_basename($class));
+        }
         if ($instrument) {
             $this->app->make(Instrumentation::class)->register();
         }
-        $this->beforeApplicationDestroyed(function () use ($breaker) {
-            $breaker->reset();
+        $this->beforeApplicationDestroyed(function () use ($file) {
+            array_map('unlink', glob("{$file}-*") ?: []);
             Queue::createPayloadUsing(null); // Static: it would reach other tests.
         });
     }

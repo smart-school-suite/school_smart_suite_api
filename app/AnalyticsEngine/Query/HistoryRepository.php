@@ -39,7 +39,7 @@ class HistoryRepository
         };
         [$where, $bindings, $time] = $this->where($table, $scope, $from, $to);
         $seconds = $bucket->seconds();
-        $rows = $this->select("SELECT intDiv(toUnixTimestamp(t.{$time}), {$seconds}) * {$seconds} AS bucket_start, " . self::columns($select) . " FROM {$table} AS t WHERE {$where} GROUP BY bucket_start ORDER BY bucket_start", $bindings);
+        $rows = $this->select("SELECT intDiv(toUnixTimestamp(t.{$time}), {$seconds}) * {$seconds} AS bucket_start, " . self::columns($select) . " FROM {$table} AS t{$this->once($table)} WHERE {$where} GROUP BY bucket_start ORDER BY bucket_start", $bindings);
 
         $series = [];
         foreach ($rows as $row) {
@@ -79,7 +79,7 @@ class HistoryRepository
             'metrics' => " AND t.kind != 'gauge'",
             default => '',
         };
-        $rows = $this->select("SELECT {$member} AS member, " . self::columns($select) . " FROM {$table} AS t WHERE {$where} GROUP BY member ORDER BY " . (isset($select['total']) ? '`total`' : 'count()') . ' DESC LIMIT ' . self::MEMBERS, $bindings);
+        $rows = $this->select("SELECT {$member} AS member, " . self::columns($select) . " FROM {$table} AS t{$this->once($table)} WHERE {$where} GROUP BY member ORDER BY " . (isset($select['total']) ? '`total`' : 'count()') . ' DESC LIMIT ' . self::MEMBERS, $bindings);
 
         $members = [];
         foreach ($rows as $row) {
@@ -127,7 +127,7 @@ class HistoryRepository
             'first_seen' => TimeRange::iso((int) $row['first_seen']), 'last_seen' => TimeRange::iso((int) $row['last_seen']),
         ], $this->select('SELECT t.fingerprint AS fingerprint, any(t.exception) AS last_exception, argMax(t.location, t.occurred_at) AS last_location, argMax(t.origin, t.occurred_at) AS last_origin,
             count() AS occurrences, uniqIf(t.user_id, t.user_id != \'\') AS affected_users, toUnixTimestamp(min(t.occurred_at)) AS first_seen, toUnixTimestamp(max(t.occurred_at)) AS last_seen
-            FROM application_errors AS t WHERE ' . $where . ' GROUP BY fingerprint ORDER BY occurrences DESC LIMIT ' . $limit, $bindings));
+            FROM application_errors AS t FINAL WHERE ' . $where . ' GROUP BY fingerprint ORDER BY occurrences DESC LIMIT ' . $limit, $bindings));
     }
 
     public function slowQueries(int $from, int $to, int $limit): array
@@ -139,7 +139,7 @@ class HistoryRepository
             'count' => (int) $row['occurrences'], 'average_ms' => round((float) $row['average_ms'], 1), 'max_ms' => round((float) $row['slowest_ms'], 1),
         ], $this->select("SELECT t.fingerprint AS fingerprint, any(t.statement) AS last_statement, any(t.connection) AS last_connection, argMax(t.origin, t.occurred_at) AS last_origin,
             count() AS occurrences, avg(t.duration_ms) AS average_ms, max(t.duration_ms) AS slowest_ms
-            FROM database_metrics AS t WHERE {$where} AND t.event_name = 'database.slow_query' GROUP BY fingerprint ORDER BY sum(t.duration_ms) DESC LIMIT {$limit}", $bindings));
+            FROM database_metrics AS t FINAL WHERE {$where} AND t.event_name = 'database.slow_query' GROUP BY fingerprint ORDER BY sum(t.duration_ms) DESC LIMIT {$limit}", $bindings));
     }
 
     /** @return array{string, array, string} condition, bindings, time column */
@@ -164,6 +164,12 @@ class HistoryRepository
         return [$where, $bindings, $time];
     }
 
+    /** An event stored twice, until ClickHouse merges the two, is read once. Aggregates hold no single events. */
+    private function once(string $table): string
+    {
+        return str_ends_with($table, '_hourly') ? '' : ' FINAL';
+    }
+
     private function select(string $sql, array $bindings): array
     {
         $settings = implode(', ', [
@@ -171,6 +177,8 @@ class HistoryRepository
             'max_memory_usage = ' . (int) config('analytics.clickhouse.query_max_memory_bytes'),
             'max_result_rows = ' . (int) config('analytics.clickhouse.query_max_rows'),
             "result_overflow_mode = 'throw'",
+            // Duplicates have the same time, so the same partition.
+            'do_not_merge_across_partitions_select_final = 1',
         ]);
 
         return $this->guard->silently(fn () => $this->clickhouse->call(static fn (Connection $connection) => $connection->select("{$sql} SETTINGS {$settings}", $bindings)));

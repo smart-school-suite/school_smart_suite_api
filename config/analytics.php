@@ -25,6 +25,12 @@ return [
         // After a Redis failure this server stops trying for this long, so an
         // outage costs one short timeout and not one per request.
         'circuit_seconds' => (int) env('ANALYTICS_REDIS_CIRCUIT_SECONDS', 15),
+        // The memory Redis may use, where its own "maxmemory" is not set (MB, 0: unknown).
+        'memory_limit_mb' => (int) env('ANALYTICS_REDIS_MEMORY_LIMIT_MB', 0),
+        // Shares of that memory above which sheddable events are no longer stored,
+        // and above which live counting stops too.
+        'shed_at' => (float) env('ANALYTICS_REDIS_SHED_AT', 0.8),
+        'stop_live_at' => (float) env('ANALYTICS_REDIS_STOP_LIVE_AT', 0.9),
     ],
 
     'clickhouse' => [
@@ -35,7 +41,23 @@ return [
         'query_max_memory_bytes' => (int) env('ANALYTICS_CLICKHOUSE_QUERY_MAX_MEMORY', 1024 ** 3),
     ],
 
-    // Queue of the durable path for critical events (Analytics::critical()).
+    /*
+     * The table analytics_outbox keeps events that must not be lost until
+     * ClickHouse has them (Analytics::critical()).
+     */
+    'outbox' => [
+        'enabled' => (bool) env('ANALYTICS_OUTBOX_ENABLED', true),
+        'batch' => (int) env('ANALYTICS_OUTBOX_BATCH', 500),
+        // Seconds after sending an event to the buffer until ClickHouse is asked for
+        // it. Should exceed buffer.flush_interval. Doubles with every further look.
+        'confirm_after' => max(1, (int) env('ANALYTICS_OUTBOX_CONFIRM_AFTER', 30)),
+        // Also keep other events (not requests and metrics) there while Redis is away,
+        // up to this many rows.
+        'rescue' => (bool) env('ANALYTICS_OUTBOX_RESCUE', true),
+        'rescue_max_rows' => (int) env('ANALYTICS_OUTBOX_RESCUE_MAX_ROWS', 100000),
+    ],
+
+    // Queue for critical events when the outbox table cannot be written.
     'queue' => [
         'connection' => env('ANALYTICS_QUEUE_CONNECTION'),
         'name' => env('ANALYTICS_QUEUE', 'default'),
@@ -72,6 +94,8 @@ return [
         'max_attempts' => (int) env('ANALYTICS_RETRY_MAX_ATTEMPTS', 5),
         'base_seconds' => (float) env('ANALYTICS_RETRY_BASE_SECONDS', 2),
         'max_seconds' => (float) env('ANALYTICS_RETRY_MAX_SECONDS', 300),
+        // The longest a worker rests between two tries while ClickHouse is away.
+        'worker_max_seconds' => (float) env('ANALYTICS_RETRY_WORKER_MAX_SECONDS', 30),
         // A claimed batch another worker may take over. Must exceed CLICKHOUSE_TIMEOUT.
         'lease_seconds' => (int) env('ANALYTICS_LEASE_SECONDS', 120),
     ],
@@ -217,6 +241,8 @@ return [
         'max_points' => 1500,
         'max_limit' => 100,
         'rate_per_minute' => (int) env('ANALYTICS_QUERY_RATE_PER_MINUTE', 120),
+        // Waiting events one report adds up; with more it says they are not included.
+        'max_pending' => (int) env('ANALYTICS_QUERY_MAX_PENDING', 20000),
         // Seconds a report is cached, by whether it includes the present.
         'cache_live_ttl' => (int) env('ANALYTICS_CACHE_LIVE_TTL', 5),
         'cache_historical_ttl' => (int) env('ANALYTICS_CACHE_HISTORICAL_TTL', 300),
@@ -226,7 +252,20 @@ return [
     'publishing' => [
         'enabled' => (bool) env('ANALYTICS_PUBLISHING_ENABLED', false),
         'interval_seconds' => max(1, (int) env('ANALYTICS_PUBLISH_INTERVAL', 10)),
+        // signal: "these parts changed", and dashboards fetch them. snapshot: the numbers themselves.
+        'payload' => env('ANALYTICS_PUBLISH_PAYLOAD', 'signal'),
         'scopes' => $list(env('ANALYTICS_PUBLISH_SCOPES', 'platform,tenant,branch')),
         'max_scopes_per_cycle' => (int) env('ANALYTICS_PUBLISH_MAX_SCOPES', 200),
+    ],
+
+    // Limits of analytics:health and GET /api/v1/analytics/health: [warning, critical].
+    'health' => [
+        'alerts' => (bool) env('ANALYTICS_HEALTH_ALERTS', true),
+        'memory_percent' => [70, 85],
+        'buffer_percent' => [40, 80],
+        'delay_seconds' => [(int) env('ANALYTICS_HEALTH_DELAY_WARNING', 120), (int) env('ANALYTICS_HEALTH_DELAY_CRITICAL', 900)],
+        'dead_letters' => [1, 1000],
+        'outbox_seconds' => [900, 7200],
+        'lost_events' => [1, 10000],
     ],
 ];

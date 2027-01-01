@@ -62,9 +62,9 @@ class RedisEventBufferTest extends TestCase
         $this->assertNotSame($first->id, $second->id);
         $this->assertNull($this->buffer->claim(Dataset::ApplicationEvents, force: true), 'A claimed record is handed out once.');
 
-        $this->assertTrue($this->buffer->settle($first));
+        $this->assertTrue($this->buffer->settle($first, stored: 3));
         $this->assertSame(2, $this->buffer->stats(Dataset::ApplicationEvents)['length'], 'Records leave the buffer only when settled.');
-        $this->assertTrue($this->buffer->settle($second));
+        $this->assertTrue($this->buffer->settle($second, stored: 2));
         $this->assertFalse($this->buffer->settle($second), 'Settling again does nothing.');
         $stats = $this->buffer->stats(Dataset::ApplicationEvents);
         $this->assertSame([0, 5, 5], [$stats['length'], $stats['accepted_total'], $stats['stored_total']]);
@@ -97,7 +97,7 @@ class RedisEventBufferTest extends TestCase
         $this->buffer->append([$this->event(1), $this->event(2)]);
         $batch = $this->buffer->claim(Dataset::ApplicationEvents, force: true);
         $ids = array_map('strval', array_keys($batch->records));
-        $this->buffer->settle($batch, [$ids[0]], 'unreadable');
+        $this->buffer->settle($batch, [$ids[0] => 'unreadable']);
 
         $letters = $this->buffer->deadLetters(Dataset::ApplicationEvents, 10);
         $this->assertCount(1, $letters);
@@ -143,16 +143,19 @@ class RedisEventBufferTest extends TestCase
 
         $live = app(LiveRepository::class);
         $hour = Bucket::Hour->floor(time());
-        $this->assertSame(3, $live->breakdown('endpoints', AnalyticsScope::platform(), [$hour])['GET /api/x/{id}']['total']);
-        $this->assertSame(['branch-1', 'branch-2'], array_keys($live->breakdown('branches', AnalyticsScope::tenant('school-1'), [$hour])));
+        $this->assertSame(3, $live->breakdown($live->epoch(), 'endpoints', AnalyticsScope::platform(), [$hour])['GET /api/x/{id}']['total']);
+        $this->assertSame(['branch-1', 'branch-2'], array_keys($live->breakdown($live->epoch(), 'branches', AnalyticsScope::tenant('school-1'), [$hour])));
         $this->assertSame(2, $live->activeUsers(AnalyticsScope::platform())[5]);
         $this->assertSame(1, $live->activeUsers(AnalyticsScope::branch('branch-1'), 'app:web')[5]);
-        $this->assertSame(2, $live->uniqueUsers(AnalyticsScope::platform(), [Bucket::Day->floor(time())]));
+        $this->assertSame(2, $live->uniqueUsers($live->epoch(), AnalyticsScope::platform(), [Bucket::Day->floor(time())]));
 
         $connection = $this->redis->connection();
         foreach ($connection->command('keys', ['*']) as $key) {
             $name = substr($key, strlen(config('database.redis.options.prefix')));
             if (preg_match('/^analytics:(live:(counters|breakdown|users)|active|seen)/', $name)) {
+                if (str_starts_with($name, 'analytics:live:') && ! str_contains($name, '@')) {
+                    $this->fail("{$name} belongs to no epoch");
+                }
                 $this->assertGreaterThan(0, $connection->command('ttl', [$name]), "{$name} never expires");
             }
         }
@@ -162,9 +165,11 @@ class RedisEventBufferTest extends TestCase
     {
         config(['analytics.live.breakdown_max_members' => 2]);
         $this->buffer->append(array_map(fn ($n) => $this->request(route: "/r{$n}"), [1, 2, 3, 4, 1]));
-        $rows = app(LiveRepository::class)->breakdown('endpoints', AnalyticsScope::platform(), [Bucket::Hour->floor(time())]);
-        $this->assertSame([2, 1, 2], [$rows['GET /r1']['total'], $rows['GET /r2']['total'], $rows['__other__']['total']]);
+        $live = app(LiveRepository::class);
+        $rows = $live->breakdown($live->epoch(), 'endpoints', AnalyticsScope::platform(), [Bucket::Hour->floor(time())]);
         $this->assertCount(3, $rows);
+        $this->assertArrayHasKey('__other__', $rows);
+        $this->assertSame(5, array_sum(array_column($rows, 'total')), 'Nothing is dropped: the rest is counted together.');
     }
 
     public function test_switching_live_counting_off_ends_the_period_redis_answers_for(): void
@@ -180,7 +185,8 @@ class RedisEventBufferTest extends TestCase
     private function minute(AnalyticsScope $scope): array
     {
         $minute = Bucket::Minute->floor(Carbon::now()->getTimestamp());
+        $live = app(LiveRepository::class);
         // The clock may pass a minute between writing and reading.
-        return array_reduce(app(LiveRepository::class)->counters($scope, Bucket::Minute, [$minute - 60, $minute]), \App\AnalyticsEngine\Query\Measures::add(...), []);
+        return array_reduce($live->counters($live->epoch(), $scope, Bucket::Minute, [$minute - 60, $minute]), \App\AnalyticsEngine\Query\Measures::add(...), []);
     }
 }

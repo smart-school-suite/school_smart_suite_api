@@ -6,7 +6,7 @@ use App\AnalyticsEngine\Enums\Bucket;
 use App\AnalyticsEngine\Query\AnalyticsScope;
 use App\AnalyticsEngine\Support\AnalyticsRedis;
 
-/** Names of the read-model keys, shared by the writer and the reader. */
+/** Names of the read-model keys, shared by the writer and the reader. Counters, breakdowns and unique users get "@{epoch}" appended. */
 class LiveKeys
 {
     public const OTHER = '__other__';
@@ -45,9 +45,31 @@ class LiveKeys
         return $this->redis->key('live', 'scopes');
     }
 
-    /** When live counting began; absent if Redis was emptied or never used. */
+    /**
+     * The current counting period, named by when it began (ms). Counters carry it
+     * in their name ("...@{epoch}"), so those of an ended period are never read.
+     * Absent if Redis was emptied or never used.
+     */
     public function epoch(): string
     {
         return $this->redis->key('live', 'epoch');
+    }
+
+    /** Sorted set per epoch: every counter created, by when it may be gone. A listed counter that is missing was lost. */
+    public function manifest(): string
+    {
+        return $this->redis->key('live', 'manifest');
+    }
+
+    /** Ended epochs whose counters are still to be deleted. */
+    public function retired(): string
+    {
+        return $this->redis->key('live', 'retired');
+    }
+
+    /** Since when active users are followed without a break. */
+    public function since(): string
+    {
+        return $this->redis->key('live', 'since');
     }
 }

@@ -18,8 +18,9 @@ class BusinessEventRecorder
 
     public function register(Dispatcher $events): void
     {
+        // Raised inside the transaction that creates the student.
         $events->listen(StudentRegistered::class, function (StudentRegistered $event) {
-            $this->analytics->track('student.registered', [
+            $this->analytics->critical('student.registered', [
                 'student_id' => $event->student->id,
                 'specialty_id' => $event->student->specialty_id,
             ], $this->branch($event->student->school_branch_id));

@@ -195,7 +195,8 @@ return [
             'username' => env('ANALYTICS_REDIS_USERNAME') ?: (env('ANALYTICS_REDIS_HOST') ? null : env('REDIS_USERNAME')),
             'password' => env('ANALYTICS_REDIS_PASSWORD') ?: (env('ANALYTICS_REDIS_HOST') ? null : env('REDIS_PASSWORD')),
             'port' => env('ANALYTICS_REDIS_PORT') ?: env('REDIS_PORT', '6379'),
-            'database' => env('ANALYTICS_REDIS_DB') ?: '2',
+            // Not "?:", which would take database 0 for empty.
+            'database' => in_array(env('ANALYTICS_REDIS_DB'), [null, ''], true) ? '2' : env('ANALYTICS_REDIS_DB'),
             'timeout' => (float) env('ANALYTICS_REDIS_TIMEOUT', 0.5),
             'read_timeout' => (float) env('ANALYTICS_REDIS_READ_TIMEOUT', 5),
         ],

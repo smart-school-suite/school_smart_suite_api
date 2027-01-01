@@ -70,7 +70,15 @@ class TimeAndSourcesTest extends TestCase
         $this->assertFalse(SourcePlan::forCounters($range, AnalyticsScope::platform(), null)->usesLive());
 
         $restarted = SourcePlan::forCounters($range, AnalyticsScope::platform(), $this->now - 600);
+        $this->assertSame('2026-12-26T12:26:00Z', TimeRange::iso($restarted->boundary), 'The clocks may differ by seconds.');
+        $restarted = SourcePlan::forCounters($range, AnalyticsScope::platform(), $this->now - 610);
         $this->assertSame('2026-12-26T12:25:00Z', TimeRange::iso($restarted->boundary));
+    }
+
+    public function test_a_period_may_hold_a_single_bucket(): void
+    {
+        $day = TimeRange::parse(from: '2026-12-26', interval: 'day');
+        $this->assertSame([$day->from], $day->starts());
     }
 
     public function test_percentiles_are_interpolated_from_the_histogram(): void

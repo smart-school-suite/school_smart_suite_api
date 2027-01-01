@@ -17,8 +17,9 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Sends each active scope one aggregated snapshot per cycle. Never single
- * events: the number of messages depends on scopes and interval, not on traffic.
+ * Tells each active scope, at most once per cycle, that its numbers changed.
+ * Never single events: the number of messages depends on scopes and interval,
+ * not on traffic.
  *
  * Runs apart from ingestion, so a slow or failing Ably delays nothing else.
  */
@@ -76,15 +77,19 @@ class AnalyticsPublisher
     private function publishScope(AnalyticsScope $scope): bool
     {
         $snapshot = $this->reader->report(Report::Realtime, $scope, TimeRange::parse('1h'), 5);
-        $hash = sha1(json_encode(array_diff_key($snapshot, ['seq' => 1, 'meta' => 1])));
+        $parts = array_map(static fn ($part) => substr(sha1((string) json_encode($part)), 0, 12), array_diff_key($snapshot, ['seq' => 1, 'meta' => 1]));
         $key = $this->redis->key('publisher', 'last', $scope->key());
         $connection = $this->redis->connection();
-        if ($connection->command('get', [$key]) === $hash) {
+        $before = json_decode((string) $connection->command('get', [$key]), true) ?: [];
+        $changed = array_keys(array_diff_assoc($parts, $before));
+        if ($changed === []) {
             return false;
         }
-        $this->events->dispatch(new AnalyticsUpdated($scope, $snapshot));
+        $this->events->dispatch(new AnalyticsUpdated($scope, config('analytics.publishing.payload') === 'snapshot' ? $snapshot : [
+            'seq' => $snapshot['seq'], 'changed' => $changed, 'complete' => $snapshot['meta']['complete'], 'generated_at' => $snapshot['meta']['generated_at'],
+        ]));
         // After sending, so a failed message is sent again. Expires, so quiet scopes still get one now and then.
-        $connection->command('setex', [$key, 300, $hash]);
+        $connection->command('setex', [$key, 300, json_encode($parts)]);
 
         return true;
     }

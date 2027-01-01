@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Analytics;
 
 use App\AnalyticsEngine\Enums\Report;
+use App\AnalyticsEngine\Monitoring\HealthReport;
 use App\AnalyticsEngine\Query\AnalyticsAuthorizer;
 use App\AnalyticsEngine\Query\AnalyticsQueryService;
 use App\AnalyticsEngine\Query\AnalyticsScope;
@@ -51,6 +52,19 @@ class AnalyticsReportController extends Controller
     public function branch(Request $request, string $schoolBranchId, string $report): JsonResponse
     {
         return $this->answer($request, $report, fn () => AnalyticsScope::branch($schoolBranchId));
+    }
+
+    /** The state of the engine itself. For those who may read the whole platform. */
+    public function health(Request $request, HealthReport $health): JsonResponse
+    {
+        if (! $this->authorizer->allows($request->user(), AnalyticsScope::platform())) {
+            return ApiResponseService::error('You may not view these analytics.', null, 403);
+        }
+        if (! config('analytics.enabled')) {
+            return ApiResponseService::error('Analytics are switched off.', null, 503);
+        }
+
+        return ApiResponseService::success('Analytics health fetched successfully', $health->collect());
     }
 
     /** An Ably token for the analytics channels the user may follow. */

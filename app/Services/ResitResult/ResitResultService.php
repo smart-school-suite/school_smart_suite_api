@@ -87,7 +87,7 @@ class ResitResultService
         );
         // Published now: tell the candidates now. Scheduled: notifications:send-due will.
         app(DueStudentNotifications::class)->resitResults($exam->id);
-        Analytics::track($payload['status'] === 'scheduled' ? 'resit_result.scheduled' : 'resit_result.published', [
+        Analytics::critical($payload['status'] === 'scheduled' ? 'resit_result.scheduled' : 'resit_result.published', [
             'resit_exam_id' => $exam->id,
             'candidates' => $progress['total'],
         ]);

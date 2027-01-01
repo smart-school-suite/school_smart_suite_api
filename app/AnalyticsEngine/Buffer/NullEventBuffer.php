@@ -18,7 +18,12 @@ class NullEventBuffer implements EventBuffer
         return null;
     }
 
-    public function settle(Batch $batch, array $deadIds = [], string $reason = ''): bool
+    public function extend(Batch $batch, ?array $known = null): bool
+    {
+        return false;
+    }
+
+    public function settle(Batch $batch, array $dead = [], int $stored = 0, int $duplicates = 0, int $insertMs = 0): bool
     {
         return false;
     }
@@ -33,12 +38,12 @@ class NullEventBuffer implements EventBuffer
         return ['length' => 0, 'inflight' => 0, 'batches' => 0, 'dead' => 0];
     }
 
-    public function oldestPendingAt(): ?float
+    public function oldestPendingAt(?Dataset $dataset = null): ?float
     {
         return null;
     }
 
-    public function replayDeadLetters(Dataset $dataset, int $limit): int
+    public function replayDeadLetters(Dataset $dataset, int $limit, array $ids = []): int
     {
         return 0;
     }
@@ -52,4 +57,6 @@ class NullEventBuffer implements EventBuffer
     {
         return 0;
     }
+
+    public function forget(string $eventId): void {}
 }

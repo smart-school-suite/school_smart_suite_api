@@ -9,8 +9,10 @@ use App\AnalyticsEngine\Events\AnalyticsEvent;
 use App\AnalyticsEngine\Events\EventFactory;
 use App\AnalyticsEngine\Events\InvalidAnalyticsEvent;
 use App\AnalyticsEngine\Jobs\IngestCriticalEvents;
+use App\AnalyticsEngine\Reliability\Outbox;
 use App\AnalyticsEngine\Support\RecordingGuard;
 use DateTimeInterface;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -28,6 +30,7 @@ class AnalyticsManager
         private readonly EventCollector $collector,
         private readonly AnalyticsContext $context,
         private readonly RecordingGuard $guard,
+        private readonly Outbox $outbox,
     ) {}
 
     public function enabled(): bool
@@ -67,29 +70,51 @@ class AnalyticsManager
     }
 
     /**
-     * Records an event that must survive a Redis outage: a queued job delivers it
-     * to the buffer and retries for about a day. Costs one insert into the queue,
-     * so keep it for events that matter.
+     * Records an event that must not be lost. It is written to the outbox table
+     * at once: call this inside the transaction of the business change, and the
+     * two are committed or rolled back together. The worker delivers it and
+     * keeps the row until ClickHouse has the event.
      *
-     * The job is queued right after the business transaction commits, not inside
-     * it: a failing analytics insert could otherwise undo the business change (a
-     * MySQL deadlock rolls back everything). Only a process that dies between the
-     * two loses the event.
+     * Costs one insert, so keep it for events that matter. Should the outbox
+     * fail, a queued job takes its place after the commit.
+     *
+     * The one exception to "never throws": an error that ended the surrounding
+     * transaction (deadlock, lost connection) is passed on, because the business
+     * change is gone too.
+     *
+     * @throws QueryException
      */
     public function critical(string $name, array $properties = [], array $context = [], int $version = 1, ?string $eventId = null): void
     {
-        $this->attempt($name, function () use ($name, $properties, $context, $version, $eventId) {
+        $event = null;
+        $this->attempt($name, function () use (&$event, $name, $properties, $context, $version, $eventId) {
             $event = $this->make($name, $properties, $context, null, $version, $eventId, critical: true);
-            DB::afterCommit(function () use ($event) {
-                try {
-                    dispatch(new IngestCriticalEvents([$event->toArray()]));
-                } catch (Throwable $e) {
-                    // The queue is down; the ordinary path may still work.
-                    Log::warning('A critical analytics event could not be queued.', ['event' => $event->eventName, 'error' => class_basename($e)]);
-                    $this->collector->add($event);
-                }
-            });
         });
+        if ($event === null) {
+            return;
+        }
+
+        if ($this->outbox->enabled()) {
+            try {
+                $this->guard->silently(fn () => $this->outbox->write([$event]));
+
+                return;
+            } catch (Throwable $e) {
+                if ($e instanceof QueryException && DB::transactionLevel() > 0 && $this->endedTransaction($e)) {
+                    throw $e;
+                }
+                Log::warning('A critical analytics event could not be written to the outbox.', ['event' => $event->eventName, 'event_id' => $event->eventId, 'error' => class_basename($e)]);
+            }
+        }
+        $this->attempt($name, fn () => DB::afterCommit(function () use ($event) {
+            try {
+                dispatch(new IngestCriticalEvents([$event->toArray()]));
+            } catch (Throwable $e) {
+                // The queue is down; the ordinary path may still work.
+                Log::warning('A critical analytics event could not be queued.', ['event' => $event->eventName, 'event_id' => $event->eventId, 'error' => class_basename($e)]);
+                $this->collector->add($event);
+            }
+        }));
     }
 
     /** Adds to a counter metric, e.g. increment('import.rows', 250, ['type' => 'student']). */
@@ -200,5 +225,10 @@ class AnalyticsManager
         } catch (Throwable $e) {
             Log::warning('An analytics event was not recorded.', ['event' => mb_substr(mb_scrub($name), 0, 100), 'error' => class_basename($e) . ': ' . mb_substr($e->getMessage(), 0, 300)]);
         }
+    }
+
+    private function endedTransaction(QueryException $e): bool
+    {
+        return in_array((string) $e->getCode(), ['40001', '40P01'], true) || in_array((int) ($e->errorInfo[1] ?? 0), [1213, 2006, 2013], true);
     }
 }

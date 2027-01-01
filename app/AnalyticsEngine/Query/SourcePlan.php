@@ -7,14 +7,18 @@ use Illuminate\Support\Carbon;
 
 /**
  * Splits a period between ClickHouse and Redis at one instant: everything
- * before the boundary comes from ClickHouse, everything after it from Redis.
- * Every event is in both stores for a while, so reading each instant from
- * exactly one of them is what keeps it from being counted twice.
+ * before the boundary comes from ClickHouse, everything after it from the live
+ * counters in Redis. Every event is in both for a while, so reading each instant
+ * from exactly one of them is what keeps it from being counted twice. Events of
+ * the earlier part that still wait for ClickHouse: PendingEvents.
  */
 final readonly class SourcePlan
 {
     /** Buckets this close to expiring in Redis are read from ClickHouse. */
     private const MARGIN = 60;
+
+    /** Allowance for the clocks of Redis and the application servers, in seconds. */
+    private const SKEW = 5;
 
     private function __construct(public TimeRange $range, public int $boundary) {}
 
@@ -28,7 +32,7 @@ final readonly class SourcePlan
             return new self($range, $range->to);
         }
         // A bucket is complete in Redis only if counting had begun when it opened.
-        $oldest = $range->bucket->ceil(max(Carbon::now()->getTimestamp() - $liveTtl + self::MARGIN, $epoch));
+        $oldest = $range->bucket->ceil(max(Carbon::now()->getTimestamp() - $liveTtl + self::MARGIN, $epoch + self::SKEW));
 
         return new self($range, max($range->from, min($range->to, $oldest)));
     }

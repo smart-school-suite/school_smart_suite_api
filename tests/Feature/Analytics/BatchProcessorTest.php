@@ -36,6 +36,11 @@ class BatchProcessorTest extends TestCase
                     throw $this->fail;
                 }
             }
+
+            public function existing(Dataset $dataset, array $rows): array
+            {
+                return [];
+            }
         };
         $this->app->instance(AnalyticsStore::class, $this->store);
     }

@@ -23,18 +23,13 @@ use App\AnalyticsEngine\Storage\StoreRejected;
 use App\AnalyticsEngine\Storage\StoreUnavailable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Tests\Concerns\UsesAnalyticsRedis;
+use Tests\Concerns\UsesAnalyticsClickHouse;
 use Tests\TestCase;
 
-/**
- * The whole path against a real ClickHouse. Skipped unless
- * ANALYTICS_TEST_CLICKHOUSE names one: "host:port/database" or
- * "user:password@host:port/database". The database name must end with "_test";
- * the tests add tables and rows to it and delete nothing.
- */
+/** The whole path against a real ClickHouse (see UsesAnalyticsClickHouse). */
 class ClickHouseIntegrationTest extends TestCase
 {
-    use UsesAnalyticsRedis;
+    use UsesAnalyticsClickHouse;
 
     private string $school;
     private string $branch;
@@ -42,16 +37,7 @@ class ClickHouseIntegrationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $target = parse_url('http://' . getenv('ANALYTICS_TEST_CLICKHOUSE'));
-        $database = trim($target['path'] ?? '', '/');
-        if (! getenv('ANALYTICS_TEST_CLICKHOUSE') || ! str_ends_with($database, '_test')) {
-            $this->markTestSkipped('Set ANALYTICS_TEST_CLICKHOUSE to a database whose name ends with "_test".');
-        }
-        config(['database.connections.clickhouse' => array_merge(config('database.connections.clickhouse'), [
-            'host' => $target['host'], 'port' => $target['port'] ?? 8123, 'database' => $database, 'username' => $target['user'] ?? 'default', 'password' => $target['pass'] ?? '',
-        ])]);
-        $this->enableAnalyticsRedis();
-        app(SchemaInstaller::class)->install(fn () => null);
+        $this->useTestClickHouse();
 
         // New ids each time, so earlier runs do not count.
         $this->school = 'school-' . Str::random(8);
@@ -97,7 +83,7 @@ class ClickHouseIntegrationTest extends TestCase
         $starts = [$hour - 3600, $hour];
         foreach ([AnalyticsScope::tenant($this->school), AnalyticsScope::branch($this->branch)] as $scope) {
             foreach ([Bucket::Hour, Bucket::FiveMinute] as $bucket) {
-                $expected = array_filter(array_reduce($live->counters($scope, $bucket, range($hour - 3600, $hour + 3599, $bucket->seconds())), Measures::add(...), []));
+                $expected = array_filter(array_reduce($live->counters($live->epoch(), $scope, $bucket, range($hour - 3600, $hour + 3599, $bucket->seconds())), Measures::add(...), []));
                 $actual = [];
                 foreach (['http', 'events', 'errors', 'jobs', 'notifications', 'scheduler', 'database'] as $group) {
                     $actual += array_reduce($history->counters($group, $scope, $hour - 3600, $hour + 3600, $bucket), Measures::add(...), []);
@@ -109,7 +95,7 @@ class ClickHouseIntegrationTest extends TestCase
                 $this->assertSame($expected, $actual, "{$scope->level} by {$bucket->value}");
             }
             foreach (['endpoints', 'statuses', 'applications', 'features', 'errors', 'jobs', 'notifications', 'scheduler', 'metrics'] as $dimension) {
-                $this->assertEquals($this->clean($live->breakdown($dimension, $scope, $starts)), $this->clean($history->breakdown($dimension, $scope, $hour - 3600, $hour + 3600)), $dimension);
+                $this->assertEquals($this->clean($live->breakdown($live->epoch(), $dimension, $scope, $starts)), $this->clean($history->breakdown($dimension, $scope, $hour - 3600, $hour + 3600)), $dimension);
             }
             $this->assertSame([2], array_values($history->uniqueUsers($scope, $hour - 3600, $hour + 3600, false)));
         }

@@ -17,4 +17,15 @@ interface AnalyticsStore
      * @throws StoreRejected the store refuses these rows
      */
     public function insert(Dataset $dataset, array $rows, string $token): void;
+
+    /**
+     * Which of these rows are stored already, by event id.
+     *
+     * @param array<array<string, mixed>> $rows with at least event_id, occurred_at and tenant_id
+     * @return string[] event ids
+     *
+     * @throws StoreUnavailable
+     * @throws StoreRejected
+     */
+    public function existing(Dataset $dataset, array $rows): array;
 }

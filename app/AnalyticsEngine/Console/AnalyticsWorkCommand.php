@@ -5,6 +5,7 @@ namespace App\AnalyticsEngine\Console;
 use App\AnalyticsEngine\Buffer\BatchOutcome;
 use App\AnalyticsEngine\Buffer\BatchProcessor;
 use App\AnalyticsEngine\Enums\Dataset;
+use App\AnalyticsEngine\Reliability\Maintenance;
 use App\AnalyticsEngine\Support\RecordingGuard;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
@@ -26,7 +27,7 @@ class AnalyticsWorkCommand extends Command
 
     private bool $stop = false;
 
-    public function handle(BatchProcessor $processor, RecordingGuard $guard): int
+    public function handle(BatchProcessor $processor, RecordingGuard $guard, Maintenance $maintenance): int
     {
         if (! config('analytics.enabled')) {
             $this->warn('Analytics is disabled (ANALYTICS_ENABLED=false).');
@@ -42,11 +43,12 @@ class AnalyticsWorkCommand extends Command
             $this->stop = true; // The current batch is finished first.
         });
 
-        return $guard->silently(function () use ($processor, $datasets) {
+        return $guard->silently(function () use ($processor, $datasets, $maintenance) {
             $started = time();
             $failures = 0;
 
             while (! $this->stop) {
+                $maintenance->tick();
                 $busy = false;
                 $failed = false;
                 foreach ($datasets as $dataset) {
@@ -62,13 +64,16 @@ class AnalyticsWorkCommand extends Command
                         $failed = true;
                         break;
                     }
-                    $busy = $busy || $outcome !== BatchOutcome::Idle;
+                    // TableUnavailable concerns one dataset, and its batch waits: the others go on.
+                    $busy = $busy || ! in_array($outcome, [BatchOutcome::Idle, BatchOutcome::TableUnavailable], true);
+                    $maintenance->processed((int) ($outcome === BatchOutcome::Stored), (int) in_array($outcome, [BatchOutcome::Rejected, BatchOutcome::DeadLettered, BatchOutcome::TableUnavailable], true));
                 }
 
                 $failures = $failed ? $failures + 1 : 0;
                 if ($failed) {
+                    $maintenance->processed(0, 1);
                     // One worker, one probe: claiming more batches would only park them.
-                    $this->rest(min($processor->delay($failures), 60));
+                    $this->rest(min($processor->delay($failures), (float) config('analytics.retry.worker_max_seconds')), $maintenance);
                 } elseif (! $busy) {
                     $this->rest(max(10, (int) $this->option('sleep')) / 1000);
                 }
@@ -78,6 +83,7 @@ class AnalyticsWorkCommand extends Command
                     break;
                 }
             }
+            $maintenance->leave();
 
             return self::SUCCESS;
         });
@@ -100,11 +106,12 @@ class AnalyticsWorkCommand extends Command
     }
 
     /** Sleeps in short steps, so a stop signal is answered at once. */
-    private function rest(float $seconds): void
+    private function rest(float $seconds, ?Maintenance $maintenance = null): void
     {
         $until = microtime(true) + $seconds;
         while (! $this->stop && ($left = $until - microtime(true)) > 0) {
             usleep((int) (min($left, 0.25) * 1e6));
+            $maintenance?->tick(); // Important events still move on to Redis while ClickHouse is away.
         }
     }
 }

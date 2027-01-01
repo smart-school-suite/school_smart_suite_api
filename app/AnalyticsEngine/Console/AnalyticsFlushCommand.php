@@ -5,6 +5,7 @@ namespace App\AnalyticsEngine\Console;
 use App\AnalyticsEngine\Buffer\BatchOutcome;
 use App\AnalyticsEngine\Buffer\BatchProcessor;
 use App\AnalyticsEngine\Enums\Dataset;
+use App\AnalyticsEngine\Reliability\Maintenance;
 use App\AnalyticsEngine\Support\RecordingGuard;
 use Illuminate\Console\Command;
 
@@ -15,7 +16,7 @@ class AnalyticsFlushCommand extends Command
 
     protected $description = 'Send all waiting analytics to ClickHouse once';
 
-    public function handle(BatchProcessor $processor, RecordingGuard $guard): int
+    public function handle(BatchProcessor $processor, RecordingGuard $guard, Maintenance $maintenance): int
     {
         $datasets = $this->argument('dataset') === null ? Dataset::cases() : array_filter([Dataset::tryFrom($this->argument('dataset'))]);
         if ($datasets === []) {
@@ -24,7 +25,8 @@ class AnalyticsFlushCommand extends Command
             return self::INVALID;
         }
 
-        return $guard->silently(function () use ($processor, $datasets) {
+        return $guard->silently(function () use ($processor, $datasets, $maintenance) {
+            $maintenance->tick(all: true);
             $failed = false;
             foreach ($datasets as $dataset) {
                 $batches = 0;
@@ -33,6 +35,10 @@ class AnalyticsFlushCommand extends Command
                         $this->error('ClickHouse is unavailable; the events stay in the buffer. See analytics:status.');
 
                         return self::FAILURE;
+                    }
+                    if ($outcome === BatchOutcome::TableUnavailable) {
+                        $failed = true;
+                        break;
                     }
                     $failed = $failed || $outcome !== BatchOutcome::Stored;
                     $batches += (int) ($outcome === BatchOutcome::Stored);

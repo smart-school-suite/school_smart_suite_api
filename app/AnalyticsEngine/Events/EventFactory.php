@@ -50,6 +50,8 @@ class EventFactory
         if ($age > config('analytics.events.max_age_seconds') || -$age > config('analytics.events.max_future_seconds')) {
             throw new InvalidAnalyticsEvent("Event [{$name}] occurred outside the accepted period.");
         }
+        // Within the tolerated skew the sender's clock runs ahead; nothing happens later than it arrives.
+        $occurredAt = min($occurredAt, $receivedAt);
 
         $category ??= EventCategory::forName($name);
         $properties = $this->sanitizer->clean($properties);

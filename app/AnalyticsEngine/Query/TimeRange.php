@@ -55,6 +55,12 @@ final readonly class TimeRange
         return new self($bucket->floor($start), $bucket->ceil($end), $bucket);
     }
 
+    /** A period the engine itself asks for. */
+    public static function between(int $from, int $to, Bucket $bucket): self
+    {
+        return new self($bucket->floor($from), $bucket->ceil($to), $bucket);
+    }
+
     /** The same period in buckets of another size, widened where needed. */
     public function in(Bucket $bucket): self
     {
@@ -66,7 +72,13 @@ final readonly class TimeRange
     {
         [$from, $to] = [$from ?? $this->from, $to ?? $this->to];
 
-        return $from >= $to ? [] : range($from, $to - 1, $this->bucket->seconds());
+        // Not range(): it refuses a step longer than the span, so a single bucket.
+        $starts = [];
+        for ($start = $from; $start < $to; $start += $this->bucket->seconds()) {
+            $starts[] = $start;
+        }
+
+        return $starts;
     }
 
     public function toArray(): array

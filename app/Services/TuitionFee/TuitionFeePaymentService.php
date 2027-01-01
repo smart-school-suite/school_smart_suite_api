@@ -97,12 +97,13 @@ class TuitionFeePaymentService
 
             $newAmountLeft = round(max(0, $amountLeft - $paymentAmount), 2);
 
-            DB::commit();
+            // Before the commit: the payment and its event are saved together.
             Analytics::critical('tuition_fee.paid', [
                 'transaction_id' => $paymentId,
                 'amount' => $paymentAmount,
                 'method' => $data['payment_method'],
             ]);
+            DB::commit();
 
             $paymentDetails = [
                 'amountPaid' => $paymentAmount,

@@ -5,6 +5,7 @@ namespace App\AnalyticsEngine\Storage;
 use App\AnalyticsEngine\Contracts\AnalyticsStore;
 use App\AnalyticsEngine\Enums\Dataset;
 use ClickHouse\Laravel\Connection;
+use Illuminate\Support\Str;
 use JsonException;
 
 /**
@@ -45,5 +46,38 @@ class ClickHouseStore implements AnalyticsStore
             "INSERT INTO {$dataset->value} ({$columns}) SETTINGS {$settings} FORMAT JSONEachRow",
             $data,
         ));
+    }
+
+    public function existing(Dataset $dataset, array $rows): array
+    {
+        $found = [];
+        foreach (array_chunk($rows, 4000) as $chunk) {
+            $ids = array_values(array_filter(array_column($chunk, 'event_id'), static fn ($id) => is_string($id) && Str::isUuid($id)));
+            if ($ids === []) {
+                continue;
+            }
+            // The hours lead to few parts and granules; without them every row ever stored would be read.
+            $times = array_column($chunk, 'occurred_at');
+            $hours = array_unique(array_map(static fn ($time) => substr($time, 0, 13) . ':00:00', $times));
+            $where = 'occurred_at >= ? AND occurred_at <= ?';
+            $bindings = [min($times), max($times)];
+            if (count($hours) <= 48) {
+                $where .= ' AND toStartOfHour(occurred_at) IN (' . implode(', ', array_fill(0, count($hours), "toDateTime(?, 'UTC')")) . ')';
+                array_push($bindings, ...array_values($hours));
+            }
+            $tenants = array_values(array_unique(array_column($chunk, 'tenant_id')));
+            if (count($tenants) <= 50) {
+                $where .= ' AND tenant_id IN (' . implode(', ', array_fill(0, count($tenants), '?')) . ')';
+                array_push($bindings, ...$tenants);
+            }
+            $seconds = (int) config('analytics.clickhouse.insert_max_seconds');
+            $stored = $this->clickhouse->call(static fn (Connection $connection) => $connection->select(
+                "SELECT DISTINCT toString(event_id) AS id FROM {$dataset->value} WHERE {$where} AND event_id IN ('" . implode("', '", $ids) . "') SETTINGS max_execution_time = {$seconds}",
+                $bindings,
+            ));
+            array_push($found, ...array_column($stored, 'id'));
+        }
+
+        return $found;
     }
 }

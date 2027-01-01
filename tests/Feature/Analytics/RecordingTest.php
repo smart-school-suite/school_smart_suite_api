@@ -144,10 +144,10 @@ class RecordingTest extends TestCase
         $this->assertSame(RuntimeException::class, $this->recorded(Dataset::BackgroundJobs, 'job.failed')[0]['properties']['exception']);
     }
 
-    public function test_a_critical_event_travels_through_the_queue_without_measuring_itself(): void
+    public function test_a_critical_event_travels_through_the_queue_when_there_is_no_outbox(): void
     {
         config(['queue.default' => 'database']);
-        $this->enableAnalytics();
+        $this->enableAnalytics(['analytics.outbox.enabled' => false]);
         Analytics::critical('tuition_fee.paid', ['amount' => 5000], AnalyticsContext::forUser(Student::find('stu-1')));
         $this->assertDatabaseCount('jobs', 1);
         $this->assertSame([], $this->recorded(Dataset::ApplicationEvents));

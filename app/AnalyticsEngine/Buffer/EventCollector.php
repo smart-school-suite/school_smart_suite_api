@@ -3,6 +3,7 @@
 namespace App\AnalyticsEngine\Buffer;
 
 use App\AnalyticsEngine\Events\AnalyticsEvent;
+use App\AnalyticsEngine\Reliability\LossLedger;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -14,19 +15,22 @@ class EventCollector
 {
     /** @var AnalyticsEvent[] */
     private array $events = [];
-    private int $dropped = 0;
+    /** @var AnalyticsEvent[] */
+    private array $dropped = [];
 
-    public function __construct(private readonly EventIngestor $ingestor) {}
+    public function __construct(private readonly EventIngestor $ingestor, private readonly LossLedger $losses) {}
 
     public function add(AnalyticsEvent $event): void
     {
         // A long job may wait for the network; a request may not, so there the
-        // excess is dropped instead.
+        // excess is dropped instead: first requests and metrics, other events
+        // only far beyond the limit.
         if (app()->runningInConsole() && count($this->events) >= config('analytics.collector.chunk')) {
             $this->flush();
         }
-        if (count($this->events) >= config('analytics.collector.max_events')) {
-            $this->dropped++;
+        $max = (int) config('analytics.collector.max_events');
+        if (count($this->events) >= ($event->dataset()->sheddable() ? $max : $max * 10)) {
+            $this->dropped[] = $event;
 
             return;
         }
@@ -37,9 +41,10 @@ class EventCollector
     {
         $events = $this->events;
         $this->events = [];
-        if ($this->dropped > 0) {
-            Log::warning('Analytics events dropped: too many in one request or job.', ['dropped' => $this->dropped]);
-            $this->dropped = 0;
+        if ($this->dropped !== []) {
+            Log::warning('Analytics events dropped: too many in one request or job.', ['dropped' => count($this->dropped)]);
+            $this->losses->add($this->dropped, LossLedger::TOO_MANY_AT_ONCE);
+            $this->dropped = [];
         }
         $this->ingestor->ingestQuietly($events);
     }

@@ -64,7 +64,7 @@ class ExamResultService
         );
         // Published now: tell the candidates now. Scheduled: notifications:send-due will.
         app(DueStudentNotifications::class)->examResults($exam->id);
-        Analytics::track($payload['status'] === 'scheduled' ? 'result.scheduled' : 'result.published', ['exam_id' => $exam->id]);
+        Analytics::critical($payload['status'] === 'scheduled' ? 'result.scheduled' : 'result.published', ['exam_id' => $exam->id]);
 
         return $publication;
     }

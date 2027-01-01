@@ -214,10 +214,10 @@ class ElectionResultService
                 'results_published_at' => Carbon::now(),
             ]);
             $this->electionService->notifyTransition($election, Election::STATUS_COMPLETED);
+            Analytics::critical('election.results_published', ['election_id' => $election->id]);
 
             return $election;
         });
-        Analytics::track('election.results_published', ['election_id' => $result->id]);
 
         return $this->getResults($result->id, $currentSchool);
     }

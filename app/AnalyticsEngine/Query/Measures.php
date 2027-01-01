@@ -2,6 +2,7 @@
 
 namespace App\AnalyticsEngine\Query;
 
+use App\AnalyticsEngine\Enums\Dataset;
 use App\AnalyticsEngine\Live\LatencyHistogram;
 
 /** The counters each part of a report needs. LiveProjector writes the same names. */
@@ -22,6 +23,30 @@ final class Measures
             'notifications' => array_map(static fn ($name) => "notification_{$name}", self::NOTIFICATION_EVENTS),
             'scheduler' => [...array_map(static fn ($name) => "scheduler_{$name}", self::SCHEDULER_EVENTS), 'scheduler_us'],
             'database' => ['db_queries', 'db_us', 'db_slow', 'db_errors'],
+        };
+    }
+
+    /** Where the events of a group of counters are kept. */
+    public static function dataset(string $group): Dataset
+    {
+        return match ($group) {
+            'http' => Dataset::HttpRequests,
+            'events' => Dataset::ApplicationEvents,
+            'errors' => Dataset::ApplicationErrors,
+            'jobs' => Dataset::BackgroundJobs,
+            'notifications' => Dataset::NotificationEvents,
+            'scheduler' => Dataset::SchedulerEvents,
+            'database' => Dataset::DatabaseMetrics,
+        };
+    }
+
+    public static function datasetOfDimension(string $dimension): Dataset
+    {
+        return match ($dimension) {
+            'endpoints', 'statuses', 'applications', 'tenants', 'branches' => Dataset::HttpRequests,
+            'features' => Dataset::ApplicationEvents,
+            'metrics' => Dataset::SystemMetrics,
+            default => self::dataset($dimension),
         };
     }
 

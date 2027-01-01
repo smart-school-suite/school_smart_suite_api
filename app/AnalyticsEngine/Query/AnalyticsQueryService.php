@@ -52,15 +52,26 @@ class AnalyticsQueryService
         $key = $this->redis->key('cache', 'report', sha1(implode('|', [$scope->key(), $report->value, $range->from, $range->to, $range->bucket->value, $limit])));
 
         $hit = $ttl > 0 ? $this->cache(fn () => $this->redis->connection()->command('get', [$key])) : null;
-        if (is_string($hit) && is_array($data = json_decode($hit, true))) {
-            return $data;
+        $kept = is_string($hit) ? json_decode($hit, true) : null;
+        if (is_array($kept) && isset($kept['data'])) {
+            if ($kept['until'] > Carbon::now()->getTimestamp()) {
+                return $kept['data'];
+            }
+            // Many dashboards ask at the same moment. One request computes the new
+            // answer; the others get the one that just ran out ("generated_at" tells).
+            if (! $this->cache(fn () => $this->redis->connection()->command('set', ["{$key}:lock", '1', ['nx', 'ex' => 15]]))) {
+                return $kept['data'];
+            }
         }
 
         $data = $this->reader->report($report, $scope, $range, $limit);
         if ($ttl > 0 && $data['meta']['unavailable'] === []) {
             // Incomplete numbers will soon be better: do not keep them for long.
             $seconds = $data['meta']['complete'] ? $ttl : min($ttl, 15);
-            $this->cache(fn () => $this->redis->connection()->command('setex', [$key, $seconds, json_encode($data, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)]));
+            $this->cache(function () use ($key, $seconds, $data) {
+                $this->redis->connection()->command('setex', [$key, $seconds + 15, json_encode(['until' => Carbon::now()->getTimestamp() + $seconds, 'data' => $data], JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION)]);
+                $this->redis->connection()->command('del', ["{$key}:lock"]);
+            });
         }
 
         return $data;
@@ -68,7 +79,7 @@ class AnalyticsQueryService
 
     private function cache(callable $callback): mixed
     {
-        if (config('analytics.driver') !== 'redis' || $this->breaker->open()) {
+        if (config('analytics.driver') !== 'redis' || $this->breaker->tripped()) {
             return null;
         }
         try {

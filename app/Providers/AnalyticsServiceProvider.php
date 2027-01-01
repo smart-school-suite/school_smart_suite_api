@@ -15,10 +15,14 @@ use App\AnalyticsEngine\Contracts\EventBuffer;
 use App\AnalyticsEngine\Instrumentation;
 use App\AnalyticsEngine\Recorders\DatabaseRecorder;
 use App\AnalyticsEngine\Recorders\JobRecorder;
+use App\AnalyticsEngine\Reliability\LossLedger;
+use App\AnalyticsEngine\Reliability\Maintenance;
+use App\AnalyticsEngine\Reliability\Outbox;
 use App\AnalyticsEngine\Storage\ClickHouseConnection;
 use App\AnalyticsEngine\Storage\ClickHouseStore;
 use App\AnalyticsEngine\Support\AnalyticsRedis;
 use App\AnalyticsEngine\Support\CircuitBreaker;
+use App\AnalyticsEngine\Support\ClickHouseBreaker;
 use App\AnalyticsEngine\Support\RecordingGuard;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
@@ -39,7 +43,13 @@ class AnalyticsServiceProvider extends ServiceProvider
         ] as $class) {
             $this->app->singleton($class);
         }
-        $this->app->singleton(CircuitBreaker::class, fn () => new CircuitBreaker(storage_path('framework/cache/analytics-redis-down')));
+        // Files of this server, for what must work while Redis does not.
+        $file = static fn (string $name) => storage_path("framework/cache/analytics-{$name}");
+        $this->app->singleton(CircuitBreaker::class, fn () => new CircuitBreaker($file('redis-down')));
+        $this->app->singleton(ClickHouseBreaker::class, fn () => new ClickHouseBreaker($file('clickhouse-down')));
+        $this->app->when(LossLedger::class)->needs('$file')->give(fn () => $file('losses'));
+        $this->app->when(Outbox::class)->needs('$sizeFile')->give(fn () => $file('outbox-size'));
+        $this->app->when(Maintenance::class)->needs('$stateFile')->give(fn () => $file('redis-server'));
         $this->app->singleton(EventBuffer::class, fn ($app) => $app->make(match (config('analytics.driver')) {
             'redis' => RedisEventBuffer::class,
             'memory' => InMemoryEventBuffer::class,
@@ -67,6 +77,8 @@ class AnalyticsServiceProvider extends ServiceProvider
                 Console\AnalyticsStatusCommand::class,
                 Console\AnalyticsDeadLettersCommand::class,
                 Console\AnalyticsClickHouseInstallCommand::class,
+                Console\AnalyticsHealthCommand::class,
+                Console\AnalyticsReconcileCommand::class,
             ]);
         }
 
@@ -74,6 +86,14 @@ class AnalyticsServiceProvider extends ServiceProvider
             return;
         }
         $this->app->make(Instrumentation::class)->register();
+        $this->callAfterResolving(Schedule::class, function (Schedule $schedule) {
+            if (config('analytics.health.alerts')) {
+                $schedule->command('analytics:health --alert')->everyMinute()->withoutOverlapping(5)->onOneServer();
+            }
+            if (config('analytics.driver') === 'redis') {
+                $schedule->command('analytics:reconcile')->hourlyAt(25)->withoutOverlapping(30)->onOneServer();
+            }
+        });
         if (config('analytics.system.enabled')) {
             $this->callAfterResolving(Schedule::class, fn (Schedule $schedule) => $schedule
                 ->command('analytics:sample')->everyMinute()->withoutOverlapping(5)->onOneServer());

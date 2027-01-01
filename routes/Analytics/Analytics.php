@@ -16,6 +16,7 @@ Route::middleware(['auth:sanctum', 'throttle:analytics-read'])
     ->whereIn('report', array_column(Report::cases(), 'value'))
     ->group(function () {
         Route::get('ably-token', [AnalyticsReportController::class, 'ablyToken'])->name('analytics.ably-token');
+        Route::get('health', [AnalyticsReportController::class, 'health'])->name('analytics.health');
         Route::get('platform/{report}', [AnalyticsReportController::class, 'platform'])->name('analytics.platform');
         Route::get('tenant/{report}', [AnalyticsReportController::class, 'ownTenant'])->name('analytics.tenant');
         Route::get('branch/{report}', [AnalyticsReportController::class, 'ownBranch'])->name('analytics.branch');
