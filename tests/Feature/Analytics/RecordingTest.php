@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use RuntimeException;
+use Tests\Concerns\ActivatesStudents;
 use Tests\Concerns\SeedsNotificationUsers;
 use Tests\Concerns\UsesAnalytics;
 use Tests\TestCase;
@@ -31,12 +32,13 @@ use Tests\TestCase;
 /** What reaches the buffer when the application is used. */
 class RecordingTest extends TestCase
 {
-    use RefreshDatabase, SeedsNotificationUsers, UsesAnalytics;
+    use ActivatesStudents, RefreshDatabase, SeedsNotificationUsers, UsesAnalytics;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->seedNotificationUsers();
+        $this->activateStudents();
         Route::middleware(['auth:sanctum', \App\Http\Middleware\IdentifyTenant::class])->get('api/test-analytics/{studentId}', function () {
             Analytics::track('course.viewed', ['course_id' => 'c-1']);
 

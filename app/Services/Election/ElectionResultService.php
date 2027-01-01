@@ -2,7 +2,6 @@
 
 namespace App\Services\Election;
 
-use App\AnalyticsEngine\Facades\Analytics;
 use App\Notifications\ElectionNames;
 use App\Notifications\ElectionWinner;
 use App\Models\Election\Election;
@@ -214,7 +213,6 @@ class ElectionResultService
                 'results_published_at' => Carbon::now(),
             ]);
             $this->electionService->notifyTransition($election, Election::STATUS_COMPLETED);
-            Analytics::critical('election.results_published', ['election_id' => $election->id]);
 
             return $election;
         });

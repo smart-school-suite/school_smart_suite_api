@@ -2,7 +2,6 @@
 
 namespace App\Services\SemesterTimetable;
 
-use App\AnalyticsEngine\Recorders\SchedulerRunRecorder;
 use App\Exceptions\AppException;
 use App\Models\SchoolSemester;
 use App\Services\JointCourse\JointCoursePeriods;
@@ -69,7 +68,7 @@ class GeneratePreferenceSemesterTimetableService
 
         TimetableContext::setPreferenceMode(true);
         $schedular = app(SchedularEngine::class);
-        $response = app(SchedulerRunRecorder::class)->record('semester', $currentSchool->id, $payload, fn () => $schedular->run($payload));
+        $response = $schedular->run($payload);
         return [
             "timetable" => $response
         ];

@@ -3,8 +3,6 @@
 namespace App\Services\Ably;
 
 use Ably\AblyRest;
-use App\AnalyticsEngine\Broadcasting\AnalyticsUpdated;
-use App\AnalyticsEngine\Query\AnalyticsAuthorizer;
 use App\Models\Election\Election;
 use App\Models\Schooladmin;
 use App\Models\Student;
@@ -74,13 +72,6 @@ class AblyService
         foreach ($branches as $branchId) {
             foreach ($this->recentElectionIds((string) $branchId) as $electionId) {
                 $channels[] = "private:election.results.{$branchId}.{$electionId}";
-            }
-        }
-
-        // Live analytics, for admins who may read the matching reports.
-        if (config('analytics.enabled') && config('analytics.publishing.enabled')) {
-            foreach (app(AnalyticsAuthorizer::class)->liveScopes($user) as $scope) {
-                $channels[] = 'private:' . AnalyticsUpdated::channel($scope);
             }
         }
 

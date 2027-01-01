@@ -28,10 +28,16 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
 
-/** The analytics engine (app/AnalyticsEngine, docs/analytics.md). */
+/**
+ * The analytics engine (app/AnalyticsEngine, docs/analytics.md).
+ *
+ * Not in bootstrap/providers.php yet, so nothing of the engine is loaded. Adding
+ * it there brings its routes, channels, migration, commands and schedule.
+ */
 class AnalyticsServiceProvider extends ServiceProvider
 {
     public function register(): void
@@ -64,6 +70,12 @@ class AnalyticsServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->loadMigrationsFrom(database_path('analytics'));
+        if (! $this->app->routesAreCached()) {
+            Route::prefix('api/v1/analytics')->group(base_path('routes/Analytics/Analytics.php'));
+        }
+        require base_path('routes/Analytics/channels.php');
+
         RateLimiter::for('analytics-ingest', fn (Request $request) => Limit::perMinute((int) config('analytics.ingest.rate_per_minute'))->by('analytics-ingest:' . $request->ip()));
         RateLimiter::for('analytics-read', fn (Request $request) => Limit::perMinute((int) config('analytics.query.rate_per_minute'))
             ->by('analytics-read:' . ($request->user() ? class_basename($request->user()) . ':' . $request->user()->getKey() : $request->ip())));

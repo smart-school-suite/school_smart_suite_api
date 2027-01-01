@@ -407,7 +407,7 @@ class FailureReportTest extends TestCase
             'REDIS_PREFIX' => config('database.redis.options.prefix'),
         ];
         for ($i = 0; $i < 3; $i++) {
-            $workers[$i] = new Process([PHP_BINARY, base_path('artisan'), 'analytics:work', '--sleep=10', '--max-time=60'], base_path(), $environment);
+            $workers[$i] = new Process([PHP_BINARY, base_path('tests/analytics-artisan.php'), 'analytics:work', '--sleep=10', '--max-time=60'], base_path(), $environment);
             $workers[$i]->start();
         }
         try {

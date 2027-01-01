@@ -83,10 +83,28 @@ Why it is built this way:
 | `Broadcasting/` | Live updates through Ably |
 | `Console/` | `analytics:*` commands |
 
-`AnalyticsServiceProvider` wires them. ClickHouse is reached through the installed
+`AnalyticsServiceProvider` connects them, see [Connecting the engine](#connecting-the-engine). ClickHouse is reached through the installed
 `laravel-clickhouse/laravel-clickhouse` package, on the `clickhouse` connection of
 `config/database.php`. The engine adds only connect and read timeouts, because the package's own
 default waits forever.
+
+## Connecting the engine
+
+**The engine is built but not connected.** The application does not load its provider, no code sends events,
+and it has no routes, commands, schedule or tables in a running app. To connect it:
+
+1. Add `App\Providers\AnalyticsServiceProvider::class` to `bootstrap/providers.php`. This brings the routes
+   under `api/v1/analytics`, the channels, the `analytics_outbox` migration (`database/analytics`), the commands
+   and, with `ANALYTICS_ENABLED=true`, the schedule and the automatic recording.
+2. Add the permission `schoolAdmin.systemAnalytics.view` (guard `schooladmin`) to `PermissionSeeder`.
+3. Copy `docker/laravel-analytics-*.conf` in the `Dockerfile`, and start them and
+   `analytics:clickhouse-install` from `docker/entrypoint.sh`.
+4. Add the channels of `AnalyticsAuthorizer::liveScopes()` to `AblyService::capability()`.
+5. Allow the headers `X-SSS-Application`, `X-SSS-Version` and `traceparent` in `config/cors.php`.
+6. Call `Analytics::track()` and `critical()` where things happen, and wrap timetable runs in `SchedulerRunRecorder`.
+
+Commits `bdfedf06` and `b3c23b8e` contain an earlier version of steps 2 to 6. Then follow
+[analytics-operations.md](analytics-operations.md).
 
 ## Recording events
 

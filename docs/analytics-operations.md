@@ -23,6 +23,8 @@ Failures, monitoring, service levels: [analytics-reliability.md](analytics-relia
 The Redis and ClickHouse tests skip themselves when there is no `redis-server` binary or no
 `ANALYTICS_TEST_CLICKHOUSE`.
 
+> The engine is not connected to the application yet. Do [that](analytics.md#connecting-the-engine) first.
+
 ## Set-up
 
 1. **Redis 6.2 or later**, not a cluster, with:

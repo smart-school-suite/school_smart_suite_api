@@ -16,11 +16,23 @@ use App\AnalyticsEngine\Reliability\Maintenance;
 use App\AnalyticsEngine\Reliability\Outbox;
 use App\AnalyticsEngine\Support\CircuitBreaker;
 use App\AnalyticsEngine\Support\ClickHouseBreaker;
+use App\Providers\AnalyticsServiceProvider;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Queue\Queue;
+use Illuminate\Support\Facades\Schema;
 
-/** Switches the analytics engine on inside a test; it is off by default. */
+/** Connects and switches on the analytics engine inside a test; the application does not load it. */
 trait UsesAnalytics
 {
+    /** Runs once the test database is there (Laravel calls setUp{Trait}). */
+    protected function setUpUsesAnalytics(): void
+    {
+        $this->app->register(AnalyticsServiceProvider::class);
+        if (isset(class_uses_recursive(static::class)[RefreshDatabase::class]) && ! Schema::hasTable('analytics_outbox')) {
+            (require database_path('analytics/2027_01_01_090000_create_analytics_outbox_table.php'))->up();
+        }
+    }
+
     protected function enableAnalytics(array $config = [], bool $instrument = true): void
     {
         config(['analytics.enabled' => true, 'analytics.driver' => 'memory', ...$config]);

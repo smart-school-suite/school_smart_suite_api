@@ -18,7 +18,6 @@ use App\Models\AppAdmin;
 use App\Models\Schooladmin;
 use App\Models\Student;
 use App\Models\Teacher;
-use App\Services\Ably\AblyService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -247,18 +246,18 @@ class ReportApiTest extends TestCase
         $this->assertSame(0, $this->app->make(AnalyticsPublisher::class)->publish());
     }
 
-    public function test_ably_tokens_open_only_the_channels_the_user_may_read(): void
+    public function test_live_channels_are_only_those_the_user_may_read(): void
     {
         config(['analytics.publishing.enabled' => true]);
         $admin = Schooladmin::find('adm-1');
-        $channels = function () use (&$admin) {
-            return array_values(array_filter(array_keys(app(AblyService::class)->capability($admin)), fn ($name) => str_contains($name, 'analytics')));
+        $scopes = function () use (&$admin) {
+            return array_map(fn ($scope) => $scope->key(), app(AnalyticsAuthorizer::class)->liveScopes($admin));
         };
-        $this->assertSame([], $channels());
+        $this->assertSame([], $scopes());
         $admin = $this->permit();
-        $this->assertSame(['private:analytics.branch.branch-1'], $channels());
+        $this->assertSame(['branch:branch-1'], $scopes());
         config(['analytics.access.tenant_admin_ids' => ['adm-1']]);
-        $this->assertSame(['private:analytics.branch.branch-1', 'private:analytics.tenant.school-1'], $channels());
+        $this->assertSame(['branch:branch-1', 'tenant:school-1'], $scopes());
 
         $this->signIn('student', 'stu-1');
         $this->getJson('/api/v1/analytics/ably-token')->assertForbidden();

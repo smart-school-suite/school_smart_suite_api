@@ -2,7 +2,6 @@
 
 namespace App\Services\Election;
 
-use App\AnalyticsEngine\Facades\Analytics;
 use App\Jobs\NotificationJobs\SendAdminElectionConcludedNotificationJob;
 use App\Jobs\NotificationJobs\SendElectionConcludedNotificationJob;
 use App\Jobs\NotificationJobs\SendElectionOpenNotificationJob;
@@ -265,7 +264,6 @@ class ElectionService
         $status = $election->statusForDate();
         $election->update(['status' => $status]);
         $this->notifyTransition($election, $status);
-        Analytics::track('election.published', ['election_id' => $election->id, 'voters' => $summary['total_voters']]);
         return $election->fresh(['electionType', 'systemAcademicYear']);
     }
 
