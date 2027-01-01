@@ -68,6 +68,12 @@ class TeacherAppController extends Controller
         return $this->ok('Teacher Exams Fetched Successfully', $exams->bySemester($this->teacher($request)));
     }
 
+    /** GET exam/teacher/exams/{examId}/grades */
+    public function examGrades(Request $request, TeacherExams $exams, string $examId)
+    {
+        return $this->ok('Grade Scale Fetched Successfully', $exams->grades($this->teacher($request), $examId));
+    }
+
     /** GET exam/teacher/exams/{examId}/courses/{courseId}/marks */
     public function marks(Request $request, TeacherMarks $marks, string $examId, string $courseId)
     {

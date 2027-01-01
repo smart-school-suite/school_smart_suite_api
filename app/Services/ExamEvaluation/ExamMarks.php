@@ -9,6 +9,7 @@ use App\Models\Exam\ExamCandidate;
 use App\Models\Exam\ExamScore;
 use App\Models\Examtype;
 use App\Models\GradeScale\SchoolGradeScale;
+use App\Models\ResitExam;
 use App\Services\Resit\ExamResits;
 use Illuminate\Support\Collection;
 
@@ -55,7 +56,7 @@ class ExamMarks
     }
 
     /** The exam's grade scale, highest grade first. */
-    public function scale(Exam $exam): Collection
+    public function scale(Exam|ResitExam $exam): Collection
     {
         if (! $exam->grades_category_id) {
             return collect();
@@ -66,6 +67,18 @@ class ExamMarks
             ->with('grade')
             ->orderByDesc('minimum_score')
             ->get();
+    }
+
+    /**
+     * The same scale for the teacher app:
+     * [{ letter_grade, grade_points, minimum_score, maximum_score, result, resit_result, performance }].
+     */
+    public function grades(Exam|ResitExam $exam): array
+    {
+        return $this->scale($exam)->map(fn ($grade) => [
+            'letter_grade' => $grade->grade?->letter_grade,
+            ...$grade->only(['grade_points', 'minimum_score', 'maximum_score', 'result', 'resit_result', 'performance']),
+        ])->values()->all();
     }
 
     /**

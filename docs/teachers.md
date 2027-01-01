@@ -79,6 +79,7 @@ evaluated by the administration.
 | Request (teachers) | Does |
 | --- | --- |
 | `GET /api/v1/exam/teacher/exams` | The exams their courses are written in, at all their branches, with `mark_entry` (`can_enter`, `reason`) and marks entered per course |
+| `GET /api/v1/exam/teacher/exams/{exam}/grades` | The grade scale of an exam or resit of theirs, whoever enters the marks. No grades until the school sets them |
 | `GET /api/v1/exam/teacher/exams/{exam}/courses/{course}/marks` | The mark sheet: every candidate, and the grades to evaluate a mark as it is typed |
 | `PUT` the same | Saves `marks: [{ candidate_id, mark }]`, all or none. A null mark removes it. Safe to send again |
 

@@ -262,6 +262,28 @@ class TeacherMarksTest extends TestCase
         return $this->getJson('/api/v1/exam/teacher/exams')->assertOk()->json('data.0.exams');
     }
 
+    public function test_teachers_see_the_grade_scale_of_their_exams_whoever_enters_the_marks(): void
+    {
+        $this->setting('exam.score_entry', 'admin');
+        $this->actAs('tea-1');
+        $grades = fn (string $exam) => $this->getJson("/api/v1/exam/teacher/exams/$exam/grades");
+
+        $final = $grades('final')->assertOk()->json('data');
+        $this->assertEquals([100, 30], [$final['max_score'], $final['ca_max']]);
+        $this->assertSame(['A', 'C', 'F'], array_column($final['grades'], 'letter_grade'));
+        $this->assertEquals([30, null], [$grades('ca')->json('data.max_score'), $grades('ca')->json('data.ca_max')]);
+
+        DB::table('exam_types')->insert(['id' => 'type-resit', 'exam_name' => 'First resit', 'semester' => 'first', 'type' => 'resit', 'program_name' => 'r', 'semester_id' => 'first']);
+        DB::table('resit_exams')->insert(['id' => 'resit', 'school_branch_id' => 'branch-1', 'exam_type_id' => 'type-resit', 'school_year_id' => 'sy', 'start_date' => '2027-02-08', 'end_date' => '2027-02-09']);
+        $this->assertSame([], $grades('resit')->assertOk()->json('data.grades'));
+        DB::table('resit_exams')->where('id', 'resit')->update(['max_score' => 100, 'grades_category_id' => 'cat-exam']);
+        $this->assertCount(3, $grades('resit')->json('data.grades'));
+
+        $grades('other')->assertNotFound();
+        DB::table('exams')->where('id', 'final')->update(['school_branch_id' => 'branch-2']);
+        $grades('final')->assertNotFound();
+    }
+
     public function test_the_exams_say_how_many_marks_are_in(): void
     {
         $this->save(self::CA, ['ca-ada' => 20])->assertOk();
