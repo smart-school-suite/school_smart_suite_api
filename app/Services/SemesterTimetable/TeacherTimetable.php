@@ -73,9 +73,11 @@ class TeacherTimetable
      * [
      *   'classes' => one row per class and semester: ['id' => school semester id, 'semester_key',
      *       'semester_name', 'semester_count', 'school_year', 'specialty_id', 'specialty_name', 'level_name',
-     *       'level_number', 'start_date', 'end_date', 'status', 'timetable_published', 'school_branch'],
+     *       'level_number', 'start_date', 'end_date', 'status', 'timetable_published',
+     *       'courses_count' => how many courses the teacher gives the class, 'school_branch'],
      *   'timetable' => [['day', 'slots']], slots as current() gives them,
      *   'papers', 'exam_periods' => see TeacherExams::duties,
+     *   'closed_schools' => see TeacherSemesters::closedBranches: nothing of theirs is in the rest,
      * ]
      */
     public function schedule(Teacher $teacher): array
@@ -89,7 +91,7 @@ class TeacherTimetable
                     'id' => $class['school_semester_id'],
                     'semester_key' => $semester['id'],
                     ...Arr::only($semester, ['semester_name', 'semester_count', 'school_year']),
-                    ...Arr::except($class, ['school_semester_id', 'courses', 'courses_count']),
+                    ...Arr::except($class, ['school_semester_id', 'courses']),
                     'school_branch' => $semester['school_branch'],
                 ], $semester['classes'])),
                 'days' => $this->days($lessons, $semesters, BranchTag::for($inBranch->school_branch_id)),
@@ -110,6 +112,7 @@ class TeacherTimetable
                 ->all(),
             'papers' => $all('papers')->sortBy(fn (array $p) => $p['date'] . ' ' . $p['start_time'])->values()->all(),
             'exam_periods' => $all('exam_periods')->all(),
+            'closed_schools' => $this->semesters->closedBranches($teacher),
         ];
     }
 
