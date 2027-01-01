@@ -62,13 +62,7 @@ use App\Http\Middleware\SchoolAdminAccountControl\CheckSchoolAdminAccountStatus;
     Route::get('/{studentId}/enrollments', [StudentEnrollmentController::class, 'index'])
         ->name('students.enrollments.index');
 
-    Route::get('/{studentId}/transfer-options', [StudentEnrollmentController::class, 'transferOptions'])
-        ->middleware(CheckSchoolAdminAccountStatus::class)
-        ->name('students.transfer.options');
-
-    Route::post('/{studentId}/transfer', [StudentEnrollmentController::class, 'transfer'])
-        ->middleware(CheckSchoolAdminAccountStatus::class)
-        ->name('students.transfer');
+    // Transfers are requests: routes/Student/StudentTransfer.php.
 
     Route::get('/{studentId}', [StudentController::class, 'getStudentDetails'])
         ->name('students.show');

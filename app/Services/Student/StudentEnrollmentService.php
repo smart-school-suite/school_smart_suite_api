@@ -4,10 +4,12 @@ namespace App\Services\Student;
 
 use App\Exceptions\AppException;
 use App\Models\AcademicYear\SchoolAcademicYear;
+use App\Models\Parents;
 use App\Models\Schoolbranches;
 use App\Models\Specialty;
 use App\Models\Student;
 use App\Models\Student\StudentEnrollment;
+use App\Models\Student\StudentTransferRequest;
 use App\Models\Studentbatch;
 use App\Services\Auth\Student\CreateStudentService;
 use App\Services\TuitionFee\TuitionFeeGenerationService;
@@ -118,34 +120,37 @@ class StudentEnrollmentService
     }
 
     /**
-     * Moves a student from the branch they are enrolled in ($fromBranchId,
-     * the admin's) to another branch of the same school, in one transaction:
-     * the current enrolment ends as transferred on $effectiveAt and a new
-     * active one starts in the destination branch. The student keeps their
-     * account; their records stay with the branch they were made in.
+     * Moves a student from the branch they are enrolled in ($fromBranchId)
+     * to another branch, of the same school or another one, in one
+     * transaction: the current enrolment ends as transferred on $effectiveAt
+     * and a new active one starts in the destination branch, with the
+     * guardian brought into that branch. The student keeps their account;
+     * their records stay with the branch they were made in. Only called when
+     * the destination approves a transfer request.
      *
      * @param array{school_branch_id:string, specialty_id:string, student_batch_id:string, school_academic_year_id?:?string, effective_at?:?string, matricule?:?string} $destination
      * @return array{from: StudentEnrollment, to: StudentEnrollment}
      */
-    public function transfer(Student $student, string $fromBranchId, array $destination): array
+    public function transfer(Student $student, string $fromBranchId, array $destination, ?callable $within = null): array
     {
         $effectiveAt = isset($destination['effective_at']) ? Carbon::parse($destination['effective_at']) : now();
         if ($effectiveAt->isAfter(now()->endOfDay())) {
             throw $this->refusal('Transfer Date In The Future', 'A transfer takes effect today or on an earlier date.');
         }
 
-        $result = DB::transaction(function () use ($student, $fromBranchId, $destination, $effectiveAt) {
+        $result = DB::transaction(function () use ($student, $fromBranchId, $destination, $effectiveAt, $within) {
             // Locks the student's current enrolment: two transfers of the same student cannot both pass.
             $current = StudentEnrollment::where('current_student_id', $student->id)->lockForUpdate()->first();
             if (!$current || $current->school_branch_id !== $fromBranchId) {
                 throw new AppException('The student is not enrolled in this school branch.', 404, 'Student Not Enrolled Here', 'This student is not currently enrolled in your school branch, so you cannot transfer them.');
             }
 
+            // Any branch, of this school or another: a transfer is only made once the receiving
+            // branch approves the request (StudentTransferRequestService::approve()).
             $to = Schoolbranches::find($destination['school_branch_id']);
             $from = Schoolbranches::find($fromBranchId);
-            if (!$to || !$from || $to->school_id !== $from->school_id) {
-                // Only branches of the same school: a transfer never reaches another institution.
-                throw $this->refusal('Destination Branch Not Found', 'Choose another branch of your school to transfer the student to.', 404);
+            if (!$to || !$from) {
+                throw $this->refusal('Destination Branch Not Found', 'The branch the student is transferring to no longer exists.', 404);
             }
             if ($to->id === $from->id) {
                 throw $this->refusal('Same Branch', 'The student is already enrolled in this branch. Choose another branch.');
@@ -154,11 +159,8 @@ class StudentEnrollmentService
                 throw $this->refusal('Transfer Date Too Early', 'A transfer cannot take effect before the student enrolled in their current branch (' . $current->enrolled_at->toDateString() . ').');
             }
 
+            // Any specialty of the receiving branch, at any level: that school places the student.
             $specialty = $this->specialtyIn($to->id, $destination['specialty_id']);
-            $currentSpecialty = Specialty::find($current->specialty_id);
-            if ($currentSpecialty && $specialty->level_id !== $currentSpecialty->level_id) {
-                throw $this->refusal('Specialty Not Compatible', "The student is at {$currentSpecialty->level?->name} level; choose a specialty of that level in the destination branch.");
-            }
 
             $year = !empty($destination['school_academic_year_id'])
                 ? $this->academicYearFor($specialty, $destination['school_academic_year_id'], $effectiveAt)
@@ -178,10 +180,19 @@ class StudentEnrollmentService
             $current->update(['enrollment_status' => StudentEnrollment::TRANSFERRED, 'ended_at' => $effectiveAt]);
             $new = $this->open($student, $to->id, $specialty->id, $year?->id, $effectiveAt);
 
-            $student->forceFill(['student_batch_id' => $destination['student_batch_id'], 'matricule' => $matricule]);
+            $student->forceFill([
+                'student_batch_id' => $destination['student_batch_id'],
+                'matricule' => $matricule,
+                'guardian_id' => $this->guardianIn($student, $to->id),
+            ]);
             $this->mirror($student, $new);
+            $result = ['from' => $current->fresh(), 'to' => $new];
+            // Work that must succeed or fail with the transfer (recording the approved request).
+            if ($within) {
+                $within($result);
+            }
 
-            return ['from' => $current->fresh(), 'to' => $new];
+            return $result;
         });
 
         // Bills the destination year's tuition as registration does; earlier bills stay with the old branch.
@@ -205,9 +216,9 @@ class StudentEnrollmentService
 
     /**
      * The enrolment history a viewer may see. A student sees all of their
-     * own. A school admin sees a student who is or was enrolled in their
-     * branch, and only the enrolments in branches of their own school. Anyone
-     * else sees nothing.
+     * own. A school admin sees the whole history of a student who is or was
+     * enrolled in their branch, or whom another branch asked them to take in
+     * (a pending transfer request). Anyone else sees nothing.
      *
      * @return Collection<int, StudentEnrollment>
      */
@@ -224,73 +235,43 @@ class StudentEnrollmentService
             throw new AppException('Only school administrators can see enrolment histories.', 403, 'Not Allowed', 'You are not allowed to see this student\'s enrolment history.');
         }
 
-        $student = Student::enrolledIn($currentSchool->id, StudentEnrollment::STATUSES)->find($studentId);
+        $student = Student::where(fn($query) => $query
+            ->enrolledIn($currentSchool->id, StudentEnrollment::STATUSES)
+            ->orWhereHas('transferRequests', fn($requests) => $requests
+                ->where('to_school_branch_id', $currentSchool->id)
+                ->where('status', StudentTransferRequest::PENDING)))
+            ->find($studentId);
         if (!$student) {
             throw new AppException('Student not found.', 404, 'Student Not Found', 'This student is not and was never enrolled in your school branch.');
         }
-        $schoolBranches = Schoolbranches::where('school_id', $currentSchool->school_id)->pluck('id')->flip();
 
-        return $this->history($student)->filter(fn(StudentEnrollment $enrollment) => $schoolBranches->has($enrollment->school_branch_id))->values();
+        return $this->history($student);
     }
 
     /**
-     * Where a student enrolled in $currentSchool can be transferred: the other
-     * branches of the school, each with its specialties at the student's
-     * level, its batches and the academic years of those specialties that
-     * have not ended.
+     * The student's guardian as a guardian of $branchId: guardians belong to
+     * a branch, so one of another branch is copied into it, or matched to a
+     * guardian there with the same phone number. The original stays with
+     * the branch the student left.
      */
-    public function transferOptions(object $currentSchool, string $studentId): array
+    private function guardianIn(Student $student, string $branchId): ?string
     {
-        $student = Student::inBranch($currentSchool->id)->with('specialty.level')->find($studentId);
-        if (!$student) {
-            throw new AppException('Student not found.', 404, 'Student Not Found', 'This student is not currently enrolled in your school branch.');
+        $guardian = $student->guardian_id ? Parents::find($student->guardian_id) : null;
+        if (!$guardian || $guardian->school_branch_id === $branchId) {
+            return $student->guardian_id;
         }
 
-        $branches = Schoolbranches::where('school_id', $currentSchool->school_id)
-            ->where('id', '!=', $currentSchool->id)
-            ->orderBy('name')
-            ->get(['id', 'name', 'abbreviation']);
-        $branchIds = $branches->pluck('id');
-        $levelId = $student->specialty?->level_id;
+        $phone = trim((string) $guardian->phone);
+        $existing = $phone !== '' ? Parents::where('school_branch_id', $branchId)->where('phone', $phone)->first() : null;
 
-        $specialties = Specialty::whereIn('school_branch_id', $branchIds)
-            ->when($levelId, fn($query) => $query->where('level_id', $levelId))
-            ->orderBy('specialty_name')
-            ->get(['id', 'specialty_name', 'school_branch_id', 'level_id'])
-            ->groupBy('school_branch_id');
-        $years = SchoolAcademicYear::whereIn('specialty_id', $specialties->flatten()->pluck('id'))
-            ->whereDate('end_date', '>=', now()->toDateString())
-            ->with('systemAcademicYear:id,name')
-            ->orderByDesc('start_date')
-            ->get(['id', 'specialty_id', 'start_date', 'end_date', 'system_academic_year_id'])
-            ->groupBy('specialty_id');
-        $batches = Studentbatch::whereIn('school_branch_id', $branchIds)->orderBy('name')->get(['id', 'name', 'school_branch_id'])->groupBy('school_branch_id');
-
-        return [
-            'student' => [
-                'id' => $student->id,
-                'name' => $student->name,
-                'matricule' => $student->matricule,
-                'specialty' => $student->specialty?->specialty_name,
-                'level_name' => $student->specialty?->level?->name,
-            ],
-            'branches' => $branches->map(fn($branch) => [
-                'id' => $branch->id,
-                'name' => $branch->name,
-                'abbreviation' => $branch->abbreviation,
-                'specialties' => $specialties->get($branch->id, collect())->map(fn($specialty) => [
-                    'id' => $specialty->id,
-                    'name' => $specialty->specialty_name,
-                    'academic_years' => $years->get($specialty->id, collect())->map(fn($year) => [
-                        'id' => $year->id,
-                        'name' => $year->systemAcademicYear?->name,
-                        'start_date' => substr((string) $year->start_date, 0, 10),
-                        'end_date' => substr((string) $year->end_date, 0, 10),
-                    ])->values(),
-                ])->values(),
-                'batches' => $batches->get($branch->id, collect())->map(fn($batch) => ['id' => $batch->id, 'name' => $batch->name])->values(),
-            ])->values(),
-        ];
+        return ($existing ?? Parents::create([
+            'name' => $guardian->name,
+            'address' => $guardian->address,
+            'phone' => $guardian->phone,
+            'preferred_language' => $guardian->preferred_language,
+            'preferred_contact_method' => $guardian->preferred_contact_method,
+            'school_branch_id' => $branchId,
+        ]))->id;
     }
 
     private function open(Student $student, string $branchId, string $specialtyId, ?string $academicYearId, CarbonInterface $at, string $status = StudentEnrollment::ACTIVE): StudentEnrollment

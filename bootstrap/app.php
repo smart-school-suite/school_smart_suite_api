@@ -56,6 +56,9 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/student')
                 ->group(base_path('routes/Student/Student.php'));
 
+            Route::middleware(['auth:sanctum', IdentifyTenant::class, CheckSchoolAdminAccountStatus::class])->prefix('api/v1/student-transfer')
+                ->group(base_path('routes/Student/StudentTransfer.php'));
+
             Route::middleware(['auth:sanctum', IdentifyTenant::class])->prefix('api/v1/role')
                 ->group(base_path('routes/RoleAndPermission/Role.php'));
 

@@ -19,9 +19,10 @@ use Tests\Concerns\ActivatesStudents;
 use Tests\TestCase;
 
 /**
- * A student is one identity with enrolments: registration enrols them, a
- * transfer ends one enrolment and starts another in a branch of the same
- * school, and nothing recorded under the old enrolment moves.
+ * A student is one identity with enrolments: registration enrols them, an
+ * approved transfer request ends one enrolment and starts another in the
+ * receiving branch, and nothing recorded under the old enrolment moves.
+ * (The request workflow itself: StudentTransferRequestTest.)
  *
  * School 1 has branches 1 (Main) and 2 (North); school 2 has branch X.
  */
@@ -90,14 +91,32 @@ class StudentEnrollmentTest extends TestCase
         $this->actingAs($admin, 'schooladmin');
     }
 
-    private function transfer(array $payload = [], string $student = 'ada')
+    /** Branch 1 asks to transfer Ada to $to; returns the request's id. */
+    private function requestTransfer(string $to = 'branch-2'): string
     {
-        return $this->postJson("/api/v1/student/{$student}/transfer", $payload + [
-            'school_branch_id' => 'branch-2',
+        $this->actAs('1');
+
+        return $this->postJson('/api/v1/student-transfer', ['student_id' => 'ada', 'to_school_branch_id' => $to, 'reason' => 'The family is moving.'])
+            ->assertCreated()
+            ->json('data.id');
+    }
+
+    /** The receiving branch approves the request, placing Ada (default: North, Software Engineering level 100). */
+    private function approve(string $requestId, array $placement = [], string $as = '2')
+    {
+        $this->actAs($as);
+
+        return $this->postJson("/api/v1/student-transfer/{$requestId}/approve", $placement + [
             'specialty_id' => 'spec-2',
             'student_batch_id' => 'batch-2',
             'effective_at' => '2026-12-15',
         ]);
+    }
+
+    /** Branch 1 requests Ada's transfer to North, which approves it. */
+    private function transfer(array $placement = [])
+    {
+        return $this->approve($this->requestTransfer(), $placement);
     }
 
     public function test_registering_a_student_creates_their_identity_and_first_enrolment(): void
@@ -134,6 +153,16 @@ class StudentEnrollmentTest extends TestCase
         $this->assertSame(1, $student->enrollments()->count(), 'Filling in the year is not a new enrolment');
     }
 
+    public function test_the_add_student_options_show_the_year_a_new_student_joins(): void
+    {
+        $this->actAs('1');
+
+        $specialties = collect($this->getJson('/api/v1/student/creation-options')->assertOk()->json('data.specialties'))->keyBy('id');
+
+        $this->assertSame(['id' => 'year-1', 'name' => '2026/2027', 'start_date' => '2026-09-01', 'end_date' => '2027-07-31'], $specialties['spec-1']['academic_year']);
+        $this->assertNull($specialties['spec-1b']['academic_year'], 'No academic year yet for level 200');
+    }
+
     public function test_the_current_enrolment_is_the_active_one(): void
     {
         $student = Student::find('ada');
@@ -152,15 +181,14 @@ class StudentEnrollmentTest extends TestCase
 
         $this->transfer()
             ->assertOk()
-            ->assertJsonPath('data.from.status', 'transferred')
-            ->assertJsonPath('data.from.ended_at', '2026-12-15')
-            ->assertJsonPath('data.from.school_branch.name', 'Main')
-            ->assertJsonPath('data.to.status', 'active')
-            ->assertJsonPath('data.to.enrolled_at', '2026-12-15')
-            ->assertJsonPath('data.to.school_branch.name', 'North')
-            ->assertJsonPath('data.to.specialty.name', 'Software Engineering')
+            ->assertJsonPath('data.status', 'approved')
+            ->assertJsonPath('data.from_school_branch.name', 'Main')
+            ->assertJsonPath('data.from_placement.specialty', 'Software Engineering')
+            ->assertJsonPath('data.to_school_branch.name', 'North')
+            ->assertJsonPath('data.to_placement.specialty', 'Software Engineering')
+            ->assertJsonPath('data.to_placement.enrolled_at', '2026-12-15')
             // No year sent: the specialty's current one.
-            ->assertJsonPath('data.to.academic_year.id', 'year-2');
+            ->assertJsonPath('data.to_placement.academic_year', '2026/2027');
 
         $old = StudentEnrollment::find('enr-ada-branch-1');
         $this->assertSame(StudentEnrollment::TRANSFERRED, $old->enrollment_status);
@@ -244,30 +272,36 @@ class StudentEnrollmentTest extends TestCase
         $this->actAs('1');
         $this->transfer()->assertOk();
 
-        // Branch 1 no longer has them.
-        $this->transfer()->assertStatus(404);
+        // Branch 1 no longer has them, so it cannot ask again.
+        $this->actAs('1');
+        $this->postJson('/api/v1/student-transfer', ['student_id' => 'ada', 'to_school_branch_id' => 'branch-2', 'reason' => 'Again'])->assertStatus(404);
         $this->assertSame(1, StudentEnrollment::where('student_id', 'ada')->current()->count());
     }
 
-    public function test_the_destination_must_be_valid(): void
+    public function test_the_destination_and_placement_must_be_valid(): void
     {
         $this->actAs('1');
-
-        $this->transfer(['school_branch_id' => 'branch-x', 'specialty_id' => 'spec-x', 'student_batch_id' => 'batch-x'])
-            ->assertStatus(404)->assertJsonPath('errors.title', 'Destination Branch Not Found');
-        $this->transfer(['school_branch_id' => 'branch-1', 'specialty_id' => 'spec-1', 'student_batch_id' => 'batch-1'])
+        $this->postJson('/api/v1/student-transfer', ['student_id' => 'ada', 'to_school_branch_id' => 'branch-1', 'reason' => 'x'])
             ->assertStatus(422)->assertJsonPath('errors.title', 'Same Branch');
-        $this->transfer(['specialty_id' => 'spec-1'])->assertStatus(404)->assertJsonPath('errors.title', 'Specialty Not Found');
-        $this->transfer(['specialty_id' => 'spec-2b'])->assertStatus(422)->assertJsonPath('errors.title', 'Specialty Not Compatible');
-        $this->transfer(['school_academic_year_id' => 'year-1'])->assertStatus(422)->assertJsonPath('errors.title', 'Academic Year Not Compatible');
-        $this->transfer(['school_academic_year_id' => 'year-2-old'])->assertStatus(422)->assertJsonPath('errors.title', 'Academic Year Ended');
-        $this->transfer(['student_batch_id' => 'batch-1'])->assertStatus(404)->assertJsonPath('errors.title', 'Batch Not Found');
-        $this->transfer(['effective_at' => '2027-02-01'])->assertStatus(422);
-        $this->transfer(['effective_at' => '2026-08-01'])->assertStatus(422)->assertJsonPath('errors.title', 'Transfer Date Too Early');
+        $this->postJson('/api/v1/student-transfer', ['student_id' => 'ada', 'to_school_branch_id' => 'nowhere', 'reason' => 'x'])
+            ->assertStatus(404)->assertJsonPath('errors.title', 'School Branch Not Found');
 
-        // Nothing happened.
+        $id = $this->requestTransfer();
+        $this->approve($id, ['specialty_id' => 'spec-1'])->assertStatus(404)->assertJsonPath('errors.title', 'Specialty Not Found');
+        $this->approve($id, ['school_academic_year_id' => 'year-1'])->assertStatus(422)->assertJsonPath('errors.title', 'Academic Year Not Compatible');
+        $this->approve($id, ['school_academic_year_id' => 'year-2-old'])->assertStatus(422)->assertJsonPath('errors.title', 'Academic Year Ended');
+        $this->approve($id, ['student_batch_id' => 'batch-1'])->assertStatus(404)->assertJsonPath('errors.title', 'Batch Not Found');
+        $this->approve($id, ['effective_at' => '2027-02-01'])->assertStatus(422);
+        $this->approve($id, ['effective_at' => '2026-08-01'])->assertStatus(422)->assertJsonPath('errors.title', 'Transfer Date Too Early');
+
+        // Nothing happened, and the request can still be approved.
         $this->assertSame(1, StudentEnrollment::where('student_id', 'ada')->count());
         $this->assertSame(StudentEnrollment::ACTIVE, StudentEnrollment::find('enr-ada-branch-1')->enrollment_status);
+        $this->assertDatabaseHas('student_transfer_requests', ['id' => $id, 'status' => 'pending']);
+
+        // The receiving school places the student at any level it chooses.
+        $this->approve($id, ['specialty_id' => 'spec-2b'])->assertOk();
+        $this->assertSame('spec-2b', Student::find('ada')->specialty_id);
     }
 
     public function test_a_matricule_taken_in_the_destination_is_refused_and_nothing_changes(): void
@@ -277,13 +311,13 @@ class StudentEnrollmentTest extends TestCase
             'matricule' => 'MN001', 'school_branch_id' => 'branch-2', 'specialty_id' => 'spec-2', 'guardian_id' => 'guardian-1',
             'student_batch_id' => 'batch-2', 'gender_id' => 'gender-1', 'relationship_id' => 'rel-1',
         ]);
-        $this->actAs('1');
+        $id = $this->requestTransfer();
 
-        $this->transfer()->assertStatus(409)->assertJsonPath('errors.title', 'Matricule Already Used');
+        $this->approve($id)->assertStatus(409)->assertJsonPath('errors.title', 'Matricule Already Used');
         $this->assertSame(StudentEnrollment::ACTIVE, StudentEnrollment::find('enr-ada-branch-1')->enrollment_status);
         $this->assertSame('spec-1', Student::find('ada')->specialty_id);
 
-        $this->transfer(['matricule' => 'NT777'])->assertOk();
+        $this->approve($id, ['matricule' => 'NT777'])->assertOk();
         $this->assertSame('NT777', Student::find('ada')->matricule);
     }
 
@@ -313,6 +347,7 @@ class StudentEnrollmentTest extends TestCase
         $this->transfer()->assertOk();
 
         // The old branch still sees the student's history.
+        $this->actAs('1');
         $this->getJson('/api/v1/student/ada/enrollments')
             ->assertOk()
             ->assertJsonCount(2, 'data')
@@ -366,11 +401,17 @@ class StudentEnrollmentTest extends TestCase
         $this->actAs('x');
         $this->getJson('/api/v1/student/ada/enrollments')->assertStatus(404);
         $this->getJson('/api/v1/student/ada')->assertJsonPath('data', null);
-        $this->transfer(['school_branch_id' => 'branch-x', 'specialty_id' => 'spec-x', 'student_batch_id' => 'batch-x'])->assertStatus(404);
+        $this->postJson('/api/v1/student-transfer', ['student_id' => 'ada', 'to_school_branch_id' => 'branch-x', 'reason' => 'x'])->assertStatus(404);
 
         // An admin of the other branch of the same school cannot pull the student across either.
         $this->actAs('2');
-        $this->transfer()->assertStatus(404);
+        $this->postJson('/api/v1/student-transfer', ['student_id' => 'ada', 'to_school_branch_id' => 'branch-2', 'reason' => 'x'])->assertStatus(404);
+
+        // A request to North is not another school's to see or decide.
+        $id = $this->requestTransfer();
+        $this->approve($id, ['specialty_id' => 'spec-x', 'student_batch_id' => 'batch-x'], 'x')->assertStatus(404);
+        $this->getJson("/api/v1/student-transfer/{$id}")->assertStatus(404);
+        $this->getJson('/api/v1/student/ada/enrollments')->assertStatus(404);
 
         // A student sees their own history only, and cannot transfer anyone.
         static::insertStudents([
@@ -382,20 +423,9 @@ class StudentEnrollmentTest extends TestCase
         Sanctum::actingAs(Student::find('bob'));
         $this->getJson('/api/v1/student/ada/enrollments')->assertStatus(403);
         // Admin-only routes refuse any other token (CheckSchoolAdminAccountStatus).
-        $this->transfer()->assertStatus(401);
+        $this->postJson('/api/v1/student-transfer', ['student_id' => 'ada', 'to_school_branch_id' => 'branch-2', 'reason' => 'x'])->assertStatus(401);
+        $this->postJson("/api/v1/student-transfer/{$id}/approve", ['specialty_id' => 'spec-2', 'student_batch_id' => 'batch-2'])->assertStatus(401);
 
         $this->assertSame(1, StudentEnrollment::where('student_id', 'ada')->count());
-    }
-
-    public function test_the_transfer_options_are_the_other_branches_of_the_school_at_the_students_level(): void
-    {
-        $this->actAs('1');
-
-        $options = $this->getJson('/api/v1/student/ada/transfer-options')->assertOk()->json('data');
-
-        $this->assertSame(['branch-2'], collect($options['branches'])->pluck('id')->all());
-        $this->assertSame(['spec-2'], collect($options['branches'][0]['specialties'])->pluck('id')->all());
-        $this->assertSame(['year-2'], collect($options['branches'][0]['specialties'][0]['academic_years'])->pluck('id')->all());
-        $this->assertSame(['batch-2'], collect($options['branches'][0]['batches'])->pluck('id')->all());
     }
 }
