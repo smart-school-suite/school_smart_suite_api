@@ -5,6 +5,7 @@ namespace App\Models\Exam;
 use App\Models\Exam\Exam;
 use App\Models\Student;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -30,6 +31,13 @@ class ExamCandidate extends Model
     public function isEvaluated(): bool
     {
         return ! $this->pending_courses && $this->examScores->isNotEmpty();
+    }
+
+    /** Candidates with every mark in: the query form of isEvaluated(). */
+    public function scopeEvaluated(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q) => $q->whereNull('pending_courses')->orWhere('pending_courses', 0))
+            ->whereHas('examScores');
     }
 
     public function student(): BelongsTo

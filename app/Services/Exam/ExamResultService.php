@@ -46,6 +46,8 @@ class ExamResultService
             );
         }
 
+        app(ExamResultPublishPolicy::class)->ensureCanPublish($exam);
+
         $publishedAt = $payload['status'] === 'scheduled'
             ? $payload['published_at']
             : now();

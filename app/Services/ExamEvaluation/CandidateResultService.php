@@ -3,6 +3,9 @@
 namespace App\Services\ExamEvaluation;
 
 use App\Models\Exam\ExamCandidate;
+use App\Models\Exam\ExamResultPublication;
+use App\Services\Notification\StudentNotifier;
+use Illuminate\Support\Carbon;
 use App\Models\SchoolBranchSetting;
 use App\Models\SettingDefination;
 use App\Models\StudentResults;
@@ -88,6 +91,7 @@ class CandidateResultService
         if ($existing) {
             $existing->update($values);
         } else {
+            $this->notifyIfReleased($candidate);
             $result = new StudentResults($values + [
                 'school_branch_id' => $candidate->school_branch_id,
                 'student_id' => $candidate->student_id,
@@ -98,6 +102,23 @@ class CandidateResultService
         }
 
         return $summary;
+    }
+
+    /**
+     * The candidate's result is complete for the first time. If the exam's
+     * results are already out (published before every candidate was
+     * evaluated), the student is told now; otherwise they are told when the
+     * results are published.
+     */
+    private function notifyIfReleased(ExamCandidate $candidate): void
+    {
+        $publishedAt = ExamResultPublication::where('school_branch_id', $candidate->school_branch_id)
+            ->where('exam_id', $candidate->exam_id)
+            ->value('published_at');
+
+        if ($publishedAt && Carbon::parse($publishedAt)->lte(Carbon::now())) {
+            app(StudentNotifier::class)->examResultReady($candidate);
+        }
     }
 
     private function countPending(ExamCandidate $candidate): void

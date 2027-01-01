@@ -102,6 +102,7 @@ class SettingUpdateRegistry
           'exam.resit_exam_default_max_score' => ResitDefaultScoreHandler::class,
           'exam.score_entry' => ScoreEntryHandler::class,
           'exam.level_score_entry' => LevelScoreEntryHandler::class,
+          'exam.publish_before_full_evaluation' => AutoCreateExamHandler::class,
 
           //
 
