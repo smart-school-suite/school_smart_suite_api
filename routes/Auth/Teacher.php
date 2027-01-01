@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\Teacher\CreateTeacherController;
 use App\Http\Controllers\Auth\Teacher\GetAuthTeacherController;
 use App\Http\Controllers\Auth\Teacher\ChangePasswordController;
 use App\Http\Controllers\Auth\Teacher\ResetPasswordController;
+use App\Http\Controllers\Auth\Teacher\UpdateTeacherProfileController;
 use App\Http\Controllers\Auth\Teacher\ValidateOtpController;
 use App\Http\Controllers\Auth\Teacher\TeacherSubscriptionController;
 use App\Http\Middleware\IdentifyTenant;
@@ -61,6 +62,11 @@ Route::middleware(['auth:sanctum', IdentifyTenant::class])->group(function () {
 
         Route::post('/password/change', [ChangePasswordController::class, 'changeTeacherPassword'])
             ->name('teacher.password.change');
+
+        // Only the fields in UpdateTeacherProfileService::EDITABLE.
+        Route::patch('/profile', [UpdateTeacherProfileController::class, 'update'])
+            ->middleware('throttle:20,1')
+            ->name('teacher.profile.update');
     });
 
     // Creating a teacher is a school admin action (the desktop app), never a teacher's.
