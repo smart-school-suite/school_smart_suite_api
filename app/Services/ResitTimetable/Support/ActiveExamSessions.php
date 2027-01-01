@@ -8,7 +8,9 @@ use App\Models\ExamTimetable\ExamTimetableSlot;
 use App\Models\ResitExam;
 use App\Models\Resitexamtimetable;
 use App\Models\ResitTimetable\ResitSessionInvigilator;
+use App\Models\Teacher;
 use App\Schedular\ExamTimetable\Placement\Support\Time;
+use App\Support\Teacher\TeacherSharing;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 
@@ -95,6 +97,66 @@ class ActiveExamSessions
     {
         return $this->exams($schoolBranchId, $startDate, $endDate, $exceptExamId, $withStudents)
             ->concat($this->resits($schoolBranchId, $startDate, $endDate, $exceptResitExamId, $withStudents))
+            ->values();
+    }
+
+    /**
+     * When teachers invigilate in other branches between two dates. They work
+     * there too but can only be in one place, so these sessions count. Only
+     * the time and, in words the branch may see (see TeacherSharing), the
+     * place are returned: never the other branch's course, halls or students.
+     *
+     * @param array<int, string> $people person keys (see personKey()); only teachers work in several branches
+     */
+    public function elsewhere(string $schoolBranchId, array $people, string $startDate, string $endDate): Collection
+    {
+        $teachers = collect($people)
+            ->filter(fn(?string $person) => str_starts_with((string) $person, self::personKey(Teacher::class, '')))
+            ->unique()
+            ->values()
+            ->all();
+        if (!$teachers) {
+            return collect();
+        }
+
+        $prefix = strlen(self::personKey(Teacher::class, ''));
+        $ofTeachers = fn($query) => $query
+            ->where('actorable_type', Teacher::class)
+            ->whereIn('actorable_id', array_map(fn(string $person) => substr($person, $prefix), $teachers));
+
+        $exams = ExamTimetableSlot::where('school_branch_id', '!=', $schoolBranchId)
+            ->whereDate('date', '>=', $startDate)
+            ->whereDate('date', '<=', $endDate)
+            ->whereHas('version')
+            ->whereHas('examSessionInvig.invigilator', $ofTeachers)
+            ->with('examSessionInvig.invigilator')
+            ->get()
+            ->map(fn(ExamTimetableSlot $slot) => [self::KIND_EXAM, $slot->exam_id, $slot, $slot->examSessionInvig]);
+        $resits = Resitexamtimetable::where('school_branch_id', '!=', $schoolBranchId)
+            ->whereNotNull('version_id')
+            ->whereDate('date', '>=', $startDate)
+            ->whereDate('date', '<=', $endDate)
+            ->whereHas('sessionInvigilators.invigilator', $ofTeachers)
+            ->with('sessionInvigilators.invigilator')
+            ->get()
+            ->map(fn(Resitexamtimetable $slot) => [self::KIND_RESIT, $slot->resit_exam_id, $slot, $slot->sessionInvigilators]);
+
+        $sessions = $exams->concat($resits);
+        $labels = TeacherSharing::labels($schoolBranchId, $sessions->map(fn(array $session) => $session[2]->school_branch_id));
+
+        return $sessions
+            ->map(function (array $row) use ($teachers, $labels) {
+                [$kind, $ownerId, $slot, $invigilators] = $row;
+                $session = $this->session($kind, $ownerId, $slot, 'another exam', collect(), $invigilators->map(fn($row) => $row->invigilator), null, $labels[$slot->school_branch_id]);
+
+                return $session ? [
+                    ...$session,
+                    'owner_id' => null,
+                    'course_id' => null,
+                    'people' => array_values(array_intersect($session['people'], $teachers)),
+                ] : null;
+            })
+            ->filter()
             ->values();
     }
 

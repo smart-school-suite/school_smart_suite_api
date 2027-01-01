@@ -22,7 +22,7 @@ class BulkAddGraduationDateRequest extends FormRequest
             'grad_dates.*.graduation_date' => 'required|date',
             'grad_dates.*.specialty_id' => 'required|string|exists:specialty,id',
             'grad_dates.*.level_id' => 'required|string|exists:education_levels,id',
-            'grad_dates.*.student_batch_id' => 'required|string|exists:student_batch,id'
+            'grad_dates.*.student_batch_id' => 'required|string|exists:student_batches,id'
         ];
     }
 }

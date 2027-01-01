@@ -111,6 +111,17 @@ class ExamCandidateOrderService
         ];
     }
 
+    /**
+     * The wall lists of several exams (one exam type, every specialty): each
+     * sitting with its halls and their candidates, halls shared by exams merged.
+     *
+     * @param string[] $examIds
+     */
+    public function sheets(object $currentSchool, array $examIds): array
+    {
+        return app(CandidateSheetBuilder::class)->build($examIds, fn (string $examId) => $this->show($currentSchool, $examId));
+    }
+
     /** Puts the exam's candidates in order, alphabetically or at random, replacing any earlier order. */
     public function configure(object $currentSchool, string $examId, string $method): array
     {
@@ -239,6 +250,8 @@ class ExamCandidateOrderService
             'student_id' => $candidate->student_id,
             'position' => $position,
             'name' => $this->displayName($candidate),
+            'first_name' => $student?->first_name,
+            'last_name' => $student?->last_name,
             'matricule' => $student?->matricule,
         ];
     }

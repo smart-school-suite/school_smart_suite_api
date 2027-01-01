@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use Laravel\Sanctum\Sanctum;
 use App\Models\Role;
 use Tests\TestCase;
@@ -64,6 +65,7 @@ class GuardianTest extends TestCase
             'student_batch_id' => 'batch-1',
             'relationship_id' => 'rel-1',
             'gender_id' => 'gender-1',
+            'DOB' => '2008-05-14',
         ]);
     }
 
@@ -121,5 +123,25 @@ class GuardianTest extends TestCase
         $this->assertSame('Engineering', $student['specialty']['department']['department_name']);
         $this->assertSame('Level 100', $student['specialty']['level']['name']);
         $this->assertSame('Father', $student['relationship']['name']);
+    }
+
+    public function test_details_select_only_columns_the_students_table_has(): void
+    {
+        $this->register()->assertCreated();
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries) {
+            $queries[] = $query->sql;
+        });
+        $this->getJson('/api/v1/parent/guardian-1')->assertOk();
+
+        $studentQuery = collect($queries)->first(fn ($sql) => preg_match('/^select .+ from "students"/i', $sql));
+        $this->assertNotNull($studentQuery);
+        preg_match('/^select (.+?) from "students"/i', $studentQuery, $match);
+        preg_match_all('/"([a-z_]+)"/i', $match[1], $columns);
+
+        foreach ($columns[1] as $column) {
+            $this->assertTrue(Schema::hasColumn('students', $column), "students.{$column} does not exist");
+        }
     }
 }

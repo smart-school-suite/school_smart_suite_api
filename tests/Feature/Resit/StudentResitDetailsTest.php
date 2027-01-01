@@ -42,9 +42,34 @@ class StudentResitDetailsTest extends TestCase
         $this->assertNull($details['resit_score'], 'Not evaluated yet.');
     }
 
+    public function test_the_details_list_each_payment_newest_first(): void
+    {
+        DB::table('resit_fee_transactions')->insert(['id' => 't2', 'transaction_id' => 'TX2', 'amount' => 1500, 'payment_method' => 'mobile money', 'resitfee_id' => 'resit', 'school_branch_id' => 'branch-1', 'created_at' => '2026-11-20 09:00:00']);
+
+        $details = app(ResitService::class)->getStudentResitDetails((object) ['id' => 'branch-1'], 'resit');
+
+        $this->assertSame(['TX2', 'TX1'], $details['payments']->pluck('transaction_id')->all());
+        $this->assertSame([1500.0, 2000.0], $details['payments']->pluck('amount')->all());
+        $this->assertSame('mobile money', $details['payments'][0]['payment_method']);
+        $this->assertSame([], $details['marks']->all(), 'Not evaluated yet.');
+    }
+
     public function test_a_resit_from_another_branch_is_not_found(): void
     {
         $this->expectException(AppException::class);
         app(ResitService::class)->getStudentResitDetails((object) ['id' => 'branch-2'], 'resit');
+    }
+
+    public function test_the_details_list_every_marked_attempt_newest_first(): void
+    {
+        DB::table('resit_marks')->insert([
+            ['id' => 'm1', 'score' => 32, 'school_branch_id' => 'branch-1', 'candidate_id' => 'c1', 'resit_id' => 'resit', 'resit_exam_id' => 're1', 'grade_id' => 'g-f', 'created_at' => '2027-02-01 09:00:00', 'updated_at' => '2027-02-01 09:00:00'],
+            ['id' => 'm2', 'score' => 61.5, 'school_branch_id' => 'branch-1', 'candidate_id' => 'c2', 'resit_id' => 'resit', 'resit_exam_id' => 're2', 'grade_id' => 'g-c', 'created_at' => '2027-06-01 09:00:00', 'updated_at' => '2027-06-01 09:00:00'],
+        ]);
+
+        $details = app(ResitService::class)->getStudentResitDetails((object) ['id' => 'branch-1'], 'resit');
+
+        $this->assertSame([61.5, 32.0], $details['marks']->pluck('score')->all());
+        $this->assertSame(61.5, $details['resit_score'], 'The latest attempt is the resit score.');
     }
 }

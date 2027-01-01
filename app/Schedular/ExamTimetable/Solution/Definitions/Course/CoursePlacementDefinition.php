@@ -38,7 +38,7 @@ class CoursePlacementDefinition extends AbstractDefinition
     public function adjustRequest(Issue $issue, SolutionContext $context): array
     {
         $duration = (int) $issue->subject->get('duration', 0);
-        return $duration > 0 ? $this->moreExamTime($issue->subject, $context, $duration) : [];
+        return $duration > 0 ? $this->moreExamTime($issue->subject, $context, $duration, $issue->subject->get('course_id'), orMoreDates: false) : [];
     }
 
     public function applyToRequest(array $request, array $step, RequestEdit $edit): array

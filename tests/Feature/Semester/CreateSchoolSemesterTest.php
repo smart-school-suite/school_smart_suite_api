@@ -5,7 +5,7 @@ namespace Tests\Feature\Semester;
 use App\Exceptions\AppException;
 use App\Models\InstructorAvailability;
 use App\Models\SchoolSemester;
-use App\Notifications\TeacherNewSemesterAvailable;
+use App\Notifications\Teacher\TeacherNotification;
 use App\Services\Semester\SchoolSemesterService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +37,7 @@ class CreateSchoolSemesterTest extends TestCase
         ]);
         DB::table('specialties')->insert(['id' => 'swe', 'specialty_name' => 'Software Engineering', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'branch-1', 'department_id' => 'dep', 'level_id' => 'lvl']);
         DB::table('school_academic_years')->insert(['id' => 'sy-swe', 'start_date' => '2099-09-01', 'end_date' => '2100-06-30', 'specialty_id' => 'swe', 'system_academic_year_id' => 'year-2099', 'school_branch_id' => 'branch-1']);
-        DB::table('teachers')->insert(['id' => 't-1', 'name' => 'Ada Teacher', 'first_name' => 'Ada', 'last_name' => 'Teacher', 'password' => 'x', 'username' => 'ada', 'email' => 'ada@example.com', 'gender_id' => 'g-1', 'school_branch_id' => 'branch-1']);
+        $this->seedTeacher(['id' => 't-1', 'name' => 'Ada Teacher', 'first_name' => 'Ada', 'last_name' => 'Teacher', 'password' => 'x', 'username' => 'ada', 'email' => 'ada@example.com', 'gender_id' => 'g-1', 'school_branch_id' => 'branch-1']);
         DB::table('teacher_specialty_preferences')->insert(['id' => 'tsp-1', 'school_branch_id' => 'branch-1', 'teacher_id' => 't-1', 'specialty_id' => 'swe']);
     }
 

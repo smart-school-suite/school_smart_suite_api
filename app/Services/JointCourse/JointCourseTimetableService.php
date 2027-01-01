@@ -19,9 +19,11 @@ use App\Models\Student;
 use App\Models\SemesterTimetable\SemesterTimetableVersion;
 use App\Schedular\SemesterTimetable\Solution\Support\Text;
 use App\Schedular\SemesterTimetable\Solution\Support\Time;
+use App\Services\Notification\TeacherNotifier;
 use App\Services\SemesterTimetable\Support\ActiveCommitments;
 use App\Services\SemesterTimetable\TimetableGenerationDispatcher;
 use Carbon\Carbon;
+use App\Support\Teacher\TeacherSharing;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -234,6 +236,8 @@ class JointCourseTimetableService
         // the write. A conflict throws inside the transaction and rolls it back.
         $warnings = DB::transaction(function () use ($currentSchool, $jointCourse, $candidates) {
             Schoolbranches::whereKey($currentSchool->id)->lockForUpdate()->first();
+            // The teachers too: another branch may be booking them.
+            TeacherSharing::lock($candidates->pluck('teacher_id')->all());
 
             $busy = $this->busy(
                 $jointCourse,
@@ -266,6 +270,9 @@ class JointCourseTimetableService
                 throw new JointCourseSlotConflict($conflicts);
             }
 
+            $notifier = app(TeacherNotifier::class);
+            $lessonsBefore = $notifier->jointLessonsNow($jointCourse->id);
+
             JointCourseSlot::where('school_branch_id', $currentSchool->id)
                 ->where('semester_joint_course_id', $jointCourse->id)
                 ->delete();
@@ -281,6 +288,8 @@ class JointCourseTimetableService
                     'end_time' => $slot['end_time'],
                 ]);
             }
+
+            $notifier->jointLessonsChanged($jointCourse, $lessonsBefore);
 
             return $warnings;
         });
@@ -976,7 +985,11 @@ class JointCourseTimetableService
             ->reject(fn(array $lesson) => $lesson['course_id'] === $jointCourse->course_id)
             ->map(fn(array $lesson) => [...$lesson, 'kind' => 'linked_timetable']);
 
-        return $otherJointCourses->concat($otherTimetables)->concat($linkedTimetables)->values();
+        $elsewhere = $this->commitments
+            ->teacherLessonsElsewhere($jointCourse->school_branch_id, $teacherIds, $linkedSemesterIds, $day)
+            ->map(fn(array $lesson) => [...$lesson, 'kind' => 'other_branch']);
+
+        return $otherJointCourses->concat($otherTimetables)->concat($linkedTimetables)->concat($elsewhere)->values();
     }
 
     private function clash(array $slot, array $other): ?string

@@ -2,6 +2,7 @@
 
 use illuminate\Support\Facades\Route;
 use App\Http\Controllers\Semester\SchoolSemesterController;
+use App\Http\Controllers\Teacher\TeacherAppController;
 
 
 Route::post('/', [SchoolSemesterController::class, 'createSchoolSemester'])
@@ -16,6 +17,15 @@ Route::get('/creation-options', [SchoolSemesterController::class, 'getCreationOp
 
 Route::get('/student/semesters', [SchoolSemesterController::class, 'getStudentSemesters'])
 ->name('school-semesters.student');
+
+Route::get('/teacher/semesters', [TeacherAppController::class, 'semesters'])
+->name('school-semesters.teacher');
+
+Route::get('/teacher/semesters/{schoolSemesterId}/preferred-times', [TeacherAppController::class, 'preferredTimes'])
+->name('school-semesters.teacher.preferred-times');
+
+Route::put('/teacher/semesters/{schoolSemesterId}/preferred-times', [TeacherAppController::class, 'savePreferredTimes'])
+->name('school-semesters.teacher.preferred-times.save');
 
 Route::get('/active', [SchoolSemesterController::class, 'getActiveSchoolSemesters'])
 ->name('school-semesters.active');

@@ -8,6 +8,7 @@ use App\Services\Auth\Student\CreateStudentService;
 use App\Services\Import\ImportLookups;
 use App\Services\Import\ImportRowException;
 use App\Services\Import\ImportType;
+use App\Support\Student\DateOfBirth;
 use Illuminate\Support\Str;
 
 /**
@@ -44,6 +45,7 @@ class StudentImportJob extends BaseImportJob
             'batch' => 'Student Batch',
             'guardian' => 'Guardian',
             'relationship' => 'Relationship',
+            'date_of_birth' => 'Date of Birth',
         ];
     }
 
@@ -62,6 +64,7 @@ class StudentImportJob extends BaseImportJob
             'relationship_id' => ['required'],
             'student_source_id' => ['nullable'],
             'matricule' => ['nullable', 'string', 'max:50', 'regex:/^[A-Z0-9\/_-]+$/'],
+            'DOB' => DateOfBirth::rules(),
         ];
     }
 
@@ -78,6 +81,7 @@ class StudentImportJob extends BaseImportJob
             'relationship_id' => 'relationship',
             'student_source_id' => 'student source',
             'matricule' => 'matricule',
+            'DOB' => 'date of birth',
         ];
     }
 
@@ -85,6 +89,7 @@ class StudentImportJob extends BaseImportJob
     {
         return [
             'matricule.regex' => 'Matricule may only use letters, numbers, /, - and _.',
+            ...DateOfBirth::messages(),
         ];
     }
 
@@ -148,6 +153,8 @@ class StudentImportJob extends BaseImportJob
             'student_source_id' => $source?->id,
             'matricule' => CreateStudentService::normalizeMatricule(isset($row['matricule']) ? (string) $row['matricule'] : null),
             'payment_format' => $this->paymentFormat($row['fee_payment_format'] ?? null),
+            // 2008-05-14, 14/05/2008, "14 May 2008" or an Excel date.
+            'DOB' => ImportLookups::date(isset($row['date_of_birth']) ? (string) $row['date_of_birth'] : null, 'date_of_birth'),
         ];
     }
 

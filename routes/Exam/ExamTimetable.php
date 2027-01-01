@@ -4,11 +4,13 @@ use App\Http\Controllers\Exam\StudentExamTimetableController;
 use App\Http\Controllers\ExamTimetable\ExamCandidateOrderController;
 use App\Http\Controllers\ExamEvaluation\ExamEvaluationController;
 use App\Http\Controllers\ExamTimetable\ExamTimetableGenerationController;
+use App\Http\Controllers\Teacher\TeacherAppController;
 use Illuminate\Support\Facades\Route;
 
 // Registered before GET /{examId}, which would otherwise catch them.
 // Which candidates sit in which hall: the order an exam's candidates fill its halls in.
 Route::get('/candidate-order/exams', [ExamCandidateOrderController::class, 'exams'])->name('examTimetable.candidateOrder.exams');
+Route::get('/candidate-order/sheets', [ExamCandidateOrderController::class, 'sheets'])->name('examTimetable.candidateOrder.sheets');
 Route::get('/candidate-order/exam/{examId}', [ExamCandidateOrderController::class, 'show'])->name('examTimetable.candidateOrder.show');
 Route::post('/candidate-order/exam/{examId}', [ExamCandidateOrderController::class, 'configure'])->name('examTimetable.candidateOrder.configure');
 Route::delete('/candidate-order/exam/{examId}', [ExamCandidateOrderController::class, 'reset'])->name('examTimetable.candidateOrder.reset');
@@ -39,6 +41,10 @@ Route::middleware(['permission:schoolAdmin.exam.timetable.delete'])->delete('/ex
 Route::get('/student/{studentId}/exam/{examId}/timetable', [StudentExamTimetableController::class, 'show'])->name('get.exam-timetable.studentid.examid');
 Route::get('/student/{studentId}/resit/{resitExamId}/timetable', [StudentExamTimetableController::class, 'resit'])->name('exam-timetable.student.resit');
 Route::get('/student/{studentId}/current', [StudentExamTimetableController::class, 'current'])->name('exam-timetable.student.current');
+
+// The signed-in teacher's exam timetables (the teacher app).
+Route::get('/teacher/exam/{examId}/timetable', [TeacherAppController::class, 'examTimetable'])->name('exam-timetable.teacher.exam');
+Route::get('/teacher/resit/{resitExamId}/timetable', [TeacherAppController::class, 'resitTimetable'])->name('exam-timetable.teacher.resit');
 
 // Automatic generation, following the semester timetable flow.
 Route::post('/generate', [ExamTimetableGenerationController::class, 'generateTimetable'])->name('examTimetable.generate');

@@ -107,6 +107,32 @@ class ResitCandidateOrderTest extends TestCase
         $this->assertSame(['Luc Zang'], $this->names($db['unplaced']));
     }
 
+    public function test_sheets_list_each_resit_sitting_by_hall_without_seat_numbers(): void
+    {
+        $this->service->configure($this->school, 'resit', 'alphabetical');
+        $sheets = $this->service->sheets($this->school, ['resit']);
+
+        $this->assertSame(['resit'], array_column($sheets['exams'], 'exam_id'));
+        $this->assertNotEmpty($sheets['sittings']);
+        foreach ($sheets['sittings'] as $sitting) {
+            foreach ($sitting['halls'] as $hall) {
+                $candidates = collect($hall['groups'])->flatMap(fn ($group) => $group['candidates']);
+                $this->assertSame($candidates->count(), $hall['candidate_count'], "{$sitting['key']} {$hall['hall_name']}");
+                $this->assertLessThanOrEqual($hall['seats'], $hall['candidate_count']);
+                $this->assertFalse($candidates->contains(fn ($candidate) => array_key_exists('seat', $candidate)));
+            }
+        }
+        // Algorithms' first hall: its own students, first in the order.
+        $algoHallA = collect($sheets['sittings'])->flatMap(fn ($s) => $s['halls'])
+            ->first(fn ($hall) => $hall['hall_name'] === 'Hall A' && $hall['groups'][0]['course_title'] === $this->courseTitle('algo'));
+        $this->assertSame(['Marie Abanda', 'Rose Mbarga'], $this->names($algoHallA['groups'][0]['candidates']));
+    }
+
+    private function courseTitle(string $id): string
+    {
+        return DB::table('courses')->where('id', $id)->value('course_title');
+    }
+
     public function test_a_new_resit_student_makes_the_order_out_of_date_until_configured_again(): void
     {
         $this->service->configure($this->school, 'resit', 'random');

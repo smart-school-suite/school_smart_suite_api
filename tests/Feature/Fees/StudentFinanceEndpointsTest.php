@@ -15,6 +15,7 @@ use Tests\TestCase;
  */
 class StudentFinanceEndpointsTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -48,6 +49,8 @@ class StudentFinanceEndpointsTest extends TestCase
             ['id' => 'add-other', 'reason' => 'Lab', 'amount' => 5000, 'status' => 'unpaid', 'due_date' => '2027-01-10', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-2', 'additionalfee_category_id' => 'cat-lab', 'student_id' => 'stu-2'],
         ]);
         DB::table('additional_fee_transactions')->insert(['id' => 'at-1', 'transaction_id' => 'ADD-1', 'amount' => 15000, 'payment_method' => 'cash', 'fee_id' => 'add-1', 'school_branch_id' => 'branch-1', 'created_at' => '2026-09-20 09:00:00', 'updated_at' => '2026-09-20 09:00:00']);
+
+        $this->activateStudents();
     }
 
     private function asStudent(string $id = 'stu-1')

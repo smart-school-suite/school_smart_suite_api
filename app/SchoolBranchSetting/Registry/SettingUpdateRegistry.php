@@ -9,7 +9,9 @@ use App\SchoolBranchSetting\Handlers\Exam\AutoCreateExamHandler;
 use App\SchoolBranchSetting\Handlers\Exam\AutoCreateExamTypesHandler;
 use App\SchoolBranchSetting\Handlers\Exam\CaDefaultScoreHandler;
 use App\SchoolBranchSetting\Handlers\Exam\ExamDefaultScoreHandler;
+use App\SchoolBranchSetting\Handlers\Exam\LevelScoreEntryHandler;
 use App\SchoolBranchSetting\Handlers\Exam\ResitDefaultScoreHandler;
+use App\SchoolBranchSetting\Handlers\Exam\ScoreEntryHandler;
 use App\SchoolBranchSetting\Handlers\GradeScale\AllowedLetterGradeHandler;
 use App\SchoolBranchSetting\Handlers\GradeScale\MaxGpaHandler;
 use App\SchoolBranchSetting\Handlers\GradeScale\PassingGpaHandler;
@@ -98,6 +100,8 @@ class SettingUpdateRegistry
           'exam.ca_default_max_score' => CaDefaultScoreHandler::class,
           'exam.exam_default_max_score' => ExamDefaultScoreHandler::class,
           'exam.resit_exam_default_max_score' => ResitDefaultScoreHandler::class,
+          'exam.score_entry' => ScoreEntryHandler::class,
+          'exam.level_score_entry' => LevelScoreEntryHandler::class,
 
           //
 

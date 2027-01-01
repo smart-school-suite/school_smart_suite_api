@@ -7,6 +7,7 @@ use App\Models\Exam\ExamScore;
 use App\Models\Exam\ExamCandidate;
 use App\Models\Studentresit;
 use App\Services\ExamEvaluation\CandidateResultService;
+use App\Services\ExamEvaluation\ScoreEntry;
 
 class ExamScoreService
 {
@@ -214,11 +215,13 @@ class ExamScoreService
             );
         }
 
+        app(ScoreEntry::class)->assertAdminsMay($candidate->exam);
+
         $deletedCount = ExamScore::where('candidate_id', $candidateId)
             ->where('school_branch_id', $currentSchool->id)
             ->delete();
 
-        app(CandidateResultService::class)->forget($candidate);
+        app(CandidateResultService::class)->record($candidate, recount: true);
 
         $resitDeleteCount = Studentresit::
                      where("school_branch_id", $currentSchool->id)
@@ -258,10 +261,12 @@ class ExamScoreService
             );
         }
 
+        app(ScoreEntry::class)->assertAdminsMay($candidate->exam);
+
         $deletedCount = ExamScore::where('candidate_id', $candidateId)
             ->where('school_branch_id', $currentSchool->id)
             ->delete();
-        app(CandidateResultService::class)->forget($candidate);
+        app(CandidateResultService::class)->record($candidate, recount: true);
 
         return [
             "message" => "Successfully deleted all exam scores for the candidate.",

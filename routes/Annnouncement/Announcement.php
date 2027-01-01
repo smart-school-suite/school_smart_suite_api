@@ -1,4 +1,5 @@
 <?php
+use App\Http\Controllers\Teacher\TeacherAppController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Stats\AnnouncementStatController;
 use App\Http\Controllers\Announcement\AnnouncementController;
@@ -14,4 +15,6 @@ Route::put('/daft/update', [AnnouncementController::class, 'updateAnnouncementDr
 Route::get('/student/announcements', [AnnouncementController::class, 'getAllStudentAnnouncement'])->name('student.announcements.get');
 Route::post('/student/announcements/{announcementId}/seen', [AnnouncementController::class, 'markStudentAnnouncementSeen'])->name('student.announcements.seen');
 Route::get('/student/announcements/label/{labelId}', [AnnouncementController::class, 'getAllStudentAnnouncementLabelId'])->name('student.announcements.label.get');
+Route::get('/teacher/announcements', [TeacherAppController::class, 'announcements'])->name('teacher.announcements.get');
+Route::post('/teacher/announcements/{announcementId}/seen', [TeacherAppController::class, 'markAnnouncementSeen'])->name('teacher.announcements.seen');
 Route::get('/stats/summary', [AnnouncementController::class, 'getAnnouncementSummary'])->name('announcement.summary');

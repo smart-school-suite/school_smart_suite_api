@@ -5,6 +5,7 @@ namespace App\Services\Semester;
 use App\Support\Deletion\DeletionChecks;
 use App\Constant\Enums\SystemState;
 use App\Jobs\DataCreationJob\CreateInstructorAvailabilityJob;
+use App\Services\Notification\TeacherNotifier;
 use App\Models\SchoolSemester;
 use App\Models\SchoolBranchSetting;
 use Exception;
@@ -160,6 +161,7 @@ class SchoolSemesterService
             // Locked so two admins editing at once are checked one after the other.
             $locked = SchoolSemester::lockForUpdate()->find($schoolSemester->id);
             $locked->update($policy->validatedChanges($locked, $semesterData));
+            $this->tellTeachersOfNewDates($locked);
         });
 
         $schoolSemester->refresh();
@@ -212,6 +214,7 @@ class SchoolSemesterService
 
                 if ($changes) {
                     $schoolSemester->update($changes);
+                    $this->tellTeachersOfNewDates($schoolSemester);
                 }
                 $result[] = $schoolSemester;
             }
@@ -222,6 +225,13 @@ class SchoolSemesterService
     public function getUpdateRules(object $currentSchool, string $schoolSemesterId): array
     {
         return app(SchoolSemesterUpdatePolicy::class)->describe($this->findForBranch($currentSchool, $schoolSemesterId));
+    }
+
+    private function tellTeachersOfNewDates(SchoolSemester $updated): void
+    {
+        if ($updated->wasChanged(['start_date', 'end_date'])) {
+            app(TeacherNotifier::class)->semesterDatesChanged($updated);
+        }
     }
 
     private function findForBranch(object $currentSchool, string $schoolSemesterId): SchoolSemester

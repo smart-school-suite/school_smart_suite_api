@@ -1,27 +1,56 @@
 <?php
 
 namespace App\Services\Auth\AppAdmin;
+
+use App\Exceptions\AuthException;
 use App\Jobs\AuthenticationJobs\SendPasswordVaiMailJob;
-use App\Jobs\SendPasswordMailJob;
-use App\Models\Edumanageadmin;
+use App\Models\AppAdmin;
+use Exception;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+
 class CreateAppAdminService
 {
-    // Implement your logic here
-    public function createAppAdmin($adminData){
-        $password = $this->generateRandomPassword();
-        $appAdmin = new Edumanageadmin();
-        $appAdmin->name = $adminData["name"];
-        $appAdmin->email = $adminData["email"];
-        $appAdmin->phone_number = $adminData["phone_number"];
-        $appAdmin->password = Hash::make($password);
-        $appAdmin->save();
-        SendPasswordVaiMailJob::dispatch($password, $adminData['email']);
-        return $appAdmin;
-    }
-
-    private function generateRandomPassword($length = 10)
+    /** Creates the admin and emails them a generated password. */
+    public function createAppAdmin(array $adminData, string $role = 'appAdmin'): AppAdmin
     {
-        return bin2hex(random_bytes($length / 2));
+        try {
+            if (AppAdmin::where('email', $adminData['email'])->exists()) {
+                throw new AuthException(
+                    "This email address is already in use.",
+                    409,
+                    "Email Already Exists",
+                    "The email '{$adminData['email']}' is already associated with an app admin account. Please use a different email."
+                );
+            }
+
+            $password = bin2hex(random_bytes(6));
+
+            $appAdmin = DB::transaction(function () use ($adminData, $password, $role) {
+                $appAdmin = AppAdmin::create([
+                    'name'         => $adminData['name'],
+                    'email'        => $adminData['email'],
+                    'phone_number' => $adminData['phone_number'],
+                    'password'     => Hash::make($password),
+                ]);
+                $appAdmin->assignRole($role);
+
+                return $appAdmin;
+            });
+
+            SendPasswordVaiMailJob::dispatch($password, $appAdmin->email);
+
+            return $appAdmin->unsetRelation('roles');
+        } catch (AuthException $e) {
+            throw $e;
+        } catch (Exception $e) {
+            throw new AuthException(
+                "An unexpected error occurred. Please try again later.",
+                500,
+                "Server Error",
+                "We were unable to create the app admin account due to an unexpected issue.",
+                $e
+            );
+        }
     }
 }

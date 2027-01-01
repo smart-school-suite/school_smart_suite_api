@@ -16,6 +16,8 @@ use Tests\TestCase;
 /** Registering push tokens and choosing which pushes to receive. */
 class PushDeviceAndPreferenceTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
+    use \Tests\Concerns\ActivatesTeachers;
     use RefreshDatabase, SeedsNotificationUsers;
 
     private const TOKEN = 'fcm-token-aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -24,6 +26,8 @@ class PushDeviceAndPreferenceTest extends TestCase
     {
         parent::setUp();
         $this->seedNotificationUsers();
+
+        $this->activateStudents();
     }
 
     private function registration(array $overrides = []): array
@@ -91,6 +95,7 @@ class PushDeviceAndPreferenceTest extends TestCase
     {
         // Teacher is not an Authenticatable model, so it signs in with a
         // real Sanctum token, as the teacher app does.
+        $this->activateTeachers(['tea-1']);
         $token = Teacher::find('tea-1')->createToken('test')->plainTextToken;
         $this->withToken($token)->postJson('/api/v1/teacher/devices', $this->registration(['token' => 'teacher-token-cccccccccccccccc']))->assertOk();
         $this->withToken($token)->getJson('/api/v1/teacher/notifications/unread-count')->assertOk()->assertJsonPath('data.unread', 0);

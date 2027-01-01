@@ -141,6 +141,122 @@ class ExamTimetableSolutionTest extends TestCase
         }
     }
 
+    public function test_exam_days_too_short_for_every_exam_get_longer_hours_on_every_day(): void
+    {
+        $payload = $this->payload(['hard_constraints' => ['operational_period' => ['start_time' => '08:00', 'end_time' => '09:00']]]);
+        $response = $this->generate($payload);
+        $paths = collect($this->paths($response));
+
+        $everyDay = $paths->first(fn($path) => ($path['steps'][0]['result']['scope'] ?? null) === 'period_hours');
+        $this->assertNotNull($everyDay, 'Longer hours on every day are offered');
+        $this->assertCount(1, $everyDay['steps']);
+        $this->assertSame(['scope' => 'period_hours', 'start_time' => '08:00', 'end_time' => '10:00'], $everyDay['steps'][0]['result']);
+        $this->assertCount(3, $everyDay['issue_ids'], 'One change fixes every exam that was too long');
+        $this->assertTrue($everyDay['verified']);
+        $this->assertTrue($paths->contains(fn($path) => ($path['steps'][0]['result']['scope'] ?? null) === 'course_duration'), 'A shorter exam is still offered');
+
+        $this->assertNotSame('error', $this->applyAndGenerate($payload, $response, $everyDay)->status);
+    }
+
+    public function test_one_exam_too_long_gets_a_shorter_exam_or_longer_exam_hours(): void
+    {
+        $payload = $this->payload(['hard_constraints' => [
+            'operational_period' => ['start_time' => '08:00', 'end_time' => '10:00'],
+            'session_duration' => ['course_exceptions' => [['course_id' => 'c3', 'duration' => 180]]],
+        ]]);
+        $response = $this->generate($payload);
+        $scopes = collect($this->paths($response))->map(fn($path) => $path['steps'][0]['result']['scope'] ?? null)->unique()->values()->all();
+
+        $this->assertContains('course_duration', $scopes);
+        $this->assertContains('period_hours', $scopes);
+    }
+
+    public function test_request_at_a_time_its_candidates_sit_another_exam_gets_verified_moves(): void
+    {
+        $payload = $this->payload(['soft_constraints' => ['course_requested_slot' => [
+            ['course_id' => 'c1', 'date' => '2026-12-08', 'start_time' => '09:00', 'end_time' => '11:00'],
+        ]]]);
+        $payload['courses'][0] += ['candidate_count' => 2, 'student_ids' => ['s1', 's2']];
+        $payload['candidate_busy_periods'] = [['student_id' => 's1', 'date' => '2026-12-08', 'start_time' => '08:00', 'end_time' => '12:00', 'source' => 'other_exam']];
+        $response = $this->generate($payload);
+
+        $move = collect($this->paths($response))->first(fn($path) => $path['steps'][0]['action'] === 'move');
+        $this->assertNotNull($move, 'A move to a time the candidates are free is offered');
+        $this->assertTrue($move['verified']);
+        $this->assertGreaterThanOrEqual('12:00', $move['steps'][0]['result']['start_time']);
+        $this->assertSame('optimal', $this->applyAndGenerate($payload, $response, $move)->status);
+    }
+
+    public function test_hall_requested_when_no_exam_runs_can_get_an_exam_then(): void
+    {
+        $payload = $this->payload(['soft_constraints' => ['hall_requested_slot' => [
+            ['hall_id' => 'h-a', 'date' => '2026-12-08', 'start_time' => '13:00', 'end_time' => '15:00'],
+        ]]]);
+        $response = $this->generate($payload);
+
+        $hold = collect($this->paths($response))->first(fn($path) => str_starts_with($path['summary'], 'Hold the '));
+        $this->assertNotNull($hold, 'Holding an exam at the requested time is offered');
+        $this->assertTrue($hold['verified']);
+        $this->assertSame('2026-12-08', $hold['steps'][0]['result']['date']);
+        $this->assertSame('13:00', $hold['steps'][0]['result']['start_time']);
+        $this->assertSame('optimal', $this->applyAndGenerate($payload, $response, $hold)->status);
+    }
+
+    public function test_too_strict_invigilator_ratio_gets_one_that_is_enough(): void
+    {
+        $payload = $this->payload();
+        $payload['candidates_per_invigilator'] = 10;
+        $response = $this->generate($payload);
+
+        $ratios = collect($this->paths($response))
+            ->filter(fn($path) => ($path['steps'][0]['result']['scope'] ?? null) === 'candidates_per_invigilator');
+        $this->assertNotEmpty($ratios);
+        foreach ($ratios as $path) {
+            $this->assertCount(1, $path['steps'], 'No manual step is paired with it');
+            $this->assertTrue($path['verified'], $path['summary']);
+        }
+    }
+
+    public function test_clashing_joint_courses_get_a_step_to_move_one_in_the_joint_schedule(): void
+    {
+        $response = $this->generate($this->payload(['hard_constraints' => ['required_joint_course_periods' => [
+            ['course_id' => 'c2', 'date' => '2026-12-09', 'start_time' => '09:00', 'end_time' => '11:00'],
+            ['course_id' => 'c3', 'date' => '2026-12-09', 'start_time' => '10:00', 'end_time' => '12:00'],
+        ]]]));
+        $paths = $this->paths($response);
+
+        $this->assertNotEmpty($paths);
+        foreach ($paths as $path) {
+            // Joint courses are never changed automatically.
+            $this->assertSame(['review'], array_unique(array_column($path['steps'], 'action')));
+            $this->assertStringContainsString('joint course schedule', $path['summary']);
+        }
+    }
+
+    public function test_more_exams_than_the_period_holds_get_longer_hours_or_more_dates(): void
+    {
+        $payload = $this->payload(['start_date' => '2026-12-07', 'end_date' => '2026-12-07', 'hard_constraints' => [
+            'operational_period' => ['start_time' => '08:00', 'end_time' => '12:00', 'date_exclusions' => []],
+        ]]);
+        $summaries = array_column($this->paths($this->generate($payload)), 'summary');
+
+        $this->assertTrue(collect($summaries)->contains(fn($text) => str_starts_with($text, 'Open Monday 7 December')));
+        $this->assertTrue(collect($summaries)->contains(fn($text) => str_starts_with($text, 'Add more dates to the exam period')));
+    }
+
+    public function test_not_enough_seats_in_all_halls_never_offers_more_time(): void
+    {
+        $payload = $this->payload();
+        $payload['candidate_count'] = 200;
+        $summaries = array_column($this->paths($this->generate($payload)), 'summary');
+
+        $this->assertNotEmpty($summaries);
+        foreach ($summaries as $summary) {
+            $this->assertStringNotContainsString('Open ', $summary);
+            $this->assertStringNotContainsString('more dates', $summary);
+        }
+    }
+
     public function test_daily_maximum_breach_offers_a_higher_maximum_on_that_date(): void
     {
         $payload = $this->payload([

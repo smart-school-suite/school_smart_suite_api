@@ -47,7 +47,8 @@ class StudentController extends Controller
     {
         $authAdmin = $this->resolveUser();
         $currentSchool = $request->attributes->get('currentSchool');
-        $updateStudent = $this->studentService->updateStudent($studentId, $currentSchool, $request->all(), $authAdmin);
+        // Only validated fields: anything else sent (status, school, ...) is ignored.
+        $updateStudent = $this->studentService->updateStudent($studentId, $currentSchool, $request->validated(), $authAdmin);
         return ApiResponseService::success('Student Updated Successfully', $updateStudent, null, 200);
     }
     public function getStudentDetails(Request $request, string $studentId)

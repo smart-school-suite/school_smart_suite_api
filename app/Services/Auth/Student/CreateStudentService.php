@@ -83,6 +83,7 @@ class CreateStudentService
             $student->matricule = $matricule;
             $student->phone = $studentData['phone'] ?? null;
             $student->last_name = $studentData["last_name"];
+            $student->DOB = $studentData['DOB'] ?? null;
             $student->guardian_id = $studentData["guardian_id"];
             $student->email = $studentData["email"];
             $student->relationship_id = $studentData['relationship_id'];

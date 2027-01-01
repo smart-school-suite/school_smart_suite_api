@@ -89,8 +89,9 @@ class EvaluationHelperPartialDataTest extends TestCase
 
     public function test_the_exam_helper_leaves_out_ca_scores_of_deleted_courses(): void
     {
+        // Algorithms already has its exam mark.
         $caScores = $this->helper()->getExamEvaluationHelperData($this->school, 'cand-exam')['ca_scores'];
 
-        $this->assertEqualsCanonicalizing(['algo', 'db'], collect($caScores)->pluck('course_id')->all());
+        $this->assertSame(['db'], collect($caScores)->pluck('course_id')->all());
     }
 }

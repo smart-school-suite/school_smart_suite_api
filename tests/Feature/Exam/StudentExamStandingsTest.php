@@ -12,6 +12,7 @@ use Tests\TestCase;
 
 class StudentExamStandingsTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase;
 
     private const URL = '/api/v1/exam-results/exams/exam-now/students/stu-1/standings';
@@ -52,6 +53,8 @@ class StudentExamStandingsTest extends TestCase
         $this->candidate('stu-2', ['c-alg' => [65, 'g-a'], 'c-mat' => [60, 'g-a']]);
         $this->candidate('stu-3', ['c-alg' => [60, 'g-a'], 'c-mat' => [20, 'g-f']]);
         DB::table('student_avatars')->insert(['id' => '00000000-0000-0000-0000-000000000001', 'student_id' => 'stu-2', 'school_branch_id' => 'branch-1', 'object_key' => 'avatars/stu-2.jpg', 'mime_type' => 'image/jpeg', 'size_bytes' => 10, 'is_current' => true, 'created_at' => '2026-10-01 09:00:00']);
+
+        $this->activateStudents();
     }
 
     private function grade(string $id, string $letter, float $points, float $min, float $max, string $result, string $performance, string $resit): void

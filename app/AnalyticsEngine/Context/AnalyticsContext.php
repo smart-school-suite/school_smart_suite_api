@@ -3,7 +3,7 @@
 namespace App\AnalyticsEngine\Context;
 
 use App\Constant\System\Guards;
-use App\Models\Edumanageadmin;
+use App\Models\AppAdmin;
 use App\Models\Parents;
 use App\Models\Schooladmin;
 use App\Models\Schoolbranches;
@@ -88,7 +88,7 @@ class AnalyticsContext
             $user instanceof Schooladmin => Guards::SCHOOL_ADMIN,
             $user instanceof Student => Guards::STUDENT,
             $user instanceof Teacher => Guards::TEACHER,
-            $user instanceof Edumanageadmin => Guards::APP_ADMIN,
+            $user instanceof AppAdmin => Guards::APP_ADMIN,
             $user instanceof Parents => 'parent',
             default => 'unknown',
         };

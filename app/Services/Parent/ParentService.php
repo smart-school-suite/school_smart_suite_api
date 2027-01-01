@@ -145,7 +145,7 @@ class ParentService
         $parent->load([
             'student' => fn ($query) => $query->select(
                 'id', 'name', 'first_name', 'last_name', 'matricule', 'status', 'dropout_status',
-                'guardian_id', 'specialty_id', 'level_id', 'relationship_id'
+                'guardian_id', 'specialty_id', 'relationship_id'
             ),
             'student.specialty.level',
             'student.specialty.department',

@@ -58,9 +58,7 @@ return [
         'api-key',
         'X-OTP-Token',
         'X-PASSWORD-RESET-Token',
-        'X-SSS-Application', // Analytics: which client sent the request
-        'X-SSS-Version',
-        'traceparent',
+        'X-School-Branch', // The branch a teacher is working in
     ],
 
     'exposed_headers' => [

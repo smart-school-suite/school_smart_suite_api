@@ -2,8 +2,6 @@
 
 namespace App\Services\Auth\Student;
 
-use App\AnalyticsEngine\Context\AnalyticsContext;
-use App\AnalyticsEngine\Facades\Analytics;
 use App\Exceptions\AuthException;
 use App\Mail\SendOtpMail;
 use App\Models\OTP;
@@ -59,13 +57,14 @@ class ValidateOtpService
                 );
             }
 
-            // The account may have been deactivated between login and OTP verification.
+            // The account may have been deactivated, or its activation may
+            // have run out, between login and OTP verification.
             $this->ensureStudentCanAuthenticate($student);
+            $this->ensureStudentIsActivated($student);
 
             $token = $student->createToken('studentToken')->plainTextToken;
 
             $otpRecord->delete();
-            Analytics::track('authentication.login', [], AnalyticsContext::forUser($student));
 
             // Same as the school admin: the token is all the client needs. The
             // school is resolved from the token by IdentifyTenant (the old

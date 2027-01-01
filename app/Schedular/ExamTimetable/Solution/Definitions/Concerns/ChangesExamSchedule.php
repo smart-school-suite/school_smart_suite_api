@@ -13,7 +13,7 @@ use App\Schedular\ExamTimetable\Solution\Support\SolutionContext;
 use App\Schedular\ExamTimetable\Solution\Support\Text;
 
 /**
- * Changes to when exams can take place: longer opening hours on a date,
+ * Changes to when exams can take place: longer exam hours on every date or on one date,
  * exams on a date that was excluded, the default hours back on a date, or a
  * different exam length for a course. Every remedy carries a 'scope' in its
  * result, which applySchedule() turns into a change of the request.
@@ -21,6 +21,46 @@ use App\Schedular\ExamTimetable\Solution\Support\Text;
 trait ChangesExamSchedule
 {
     protected const LATEST_END = 22 * 60;
+    protected const EARLIEST_START = 6 * 60;
+
+    /**
+     * Longer exam hours on every date of the period, so an exam of $minutes
+     * fits any day. Later closing first; an earlier opening only past LATEST_END.
+     */
+    protected function extendPeriodHours(Subject $target, SolutionContext $context, int $minutes): ?Remedy
+    {
+        $hours = $context->input()->operationalHours();
+        $start = Time::toMinutes($hours['start_time']);
+        $end = Time::toMinutes($hours['end_time']);
+        if ($minutes <= 0 || $end - $start >= $minutes) {
+            return null;
+        }
+
+        $newEnd = max($end, $start + $minutes);
+        $newStart = $start;
+        if ($newEnd > self::LATEST_END) {
+            $newEnd = max($end, self::LATEST_END);
+            $newStart = min($start, $newEnd - $minutes);
+        }
+        if ($newStart < self::EARLIEST_START) {
+            return null;
+        }
+
+        $from = Text::time($hours['start_time'], $hours['end_time']);
+        $to = Text::time(Time::toTime($newStart), Time::toTime($newEnd));
+
+        return new Remedy(
+            action: Remedy::MODIFY,
+            target: $target,
+            label: "Open every exam day from {$to} (it is {$from} now)",
+            changes: [
+                ['field' => 'start_time', 'from' => $hours['start_time'], 'to' => Time::toTime($newStart)],
+                ['field' => 'end_time', 'from' => $hours['end_time'], 'to' => Time::toTime($newEnd)],
+            ],
+            result: ['scope' => 'period_hours', 'start_time' => Time::toTime($newStart), 'end_time' => Time::toTime($newEnd)],
+            cost: Cost::EXTEND_OPENING_HOURS + Cost::shift(($start - $newStart) + ($newEnd - $end)),
+        );
+    }
 
     protected function extendHours(Subject $target, SolutionContext $context, string $date, int $start, int $end): ?Remedy
     {
@@ -67,8 +107,32 @@ trait ChangesExamSchedule
         ), array_slice($excluded, 0, $limit));
     }
 
-    /** More time for an exam of $duration minutes: the least busy date opened longer, or an excluded date allowed. */
-    protected function moreExamTime(Subject $target, SolutionContext $context, int $duration): array
+    /**
+     * More time for an exam of $duration minutes: the least busy date opened
+     * longer, an excluded date allowed, the exam shortened to the longest free
+     * time left, or (by hand) more dates in the exam period.
+     */
+    protected function moreExamTime(Subject $target, SolutionContext $context, int $duration, ?string $courseId = null, bool $orMoreDates = true): array
+    {
+        return [
+            ...$this->longerExamDays($target, $context, $duration),
+            ...array_filter([$courseId ? $this->shorterToFit($target, $context, $courseId, $duration) : null]),
+            ...($orMoreDates ? [$this->review($target, 'Add more dates to the exam period (change its end date), then generate again')] : []),
+        ];
+    }
+
+    /** The exam shortened to the longest free time of any date; null when that would leave under half of it. */
+    protected function shorterToFit(Subject $target, SolutionContext $context, string $courseId, int $duration): ?Remedy
+    {
+        $free = collect($context->dates())->map(fn(string $date) => $context->longestFreeTime($date, $courseId))->max() ?? 0;
+        $minutes = intdiv((int) $free, 15) * 15;
+
+        return $minutes >= max(30, intdiv($duration, 2)) && $minutes < $duration
+            ? $this->courseDuration($target, $context, $courseId, $minutes)
+            : null;
+    }
+
+    protected function longerExamDays(Subject $target, SolutionContext $context, int $duration): array
     {
         $dates = $context->dates();
         usort($dates, fn(string $a, string $b) => [count($context->sessions($a)), $a] <=> [count($context->sessions($b)), $b]);
@@ -111,6 +175,11 @@ trait ChangesExamSchedule
                     'start_time' => $result['start_time'],
                     'end_time' => $result['end_time'],
                 ]);
+
+            case 'period_hours':
+                $request[$key]['start_time'] = $result['start_time'];
+                $request[$key]['end_time'] = $result['end_time'];
+                return $request;
 
             case 'default_hours':
                 $request[$key]['date_exceptions'] = array_values(array_filter(

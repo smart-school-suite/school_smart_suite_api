@@ -68,6 +68,12 @@ class AdditionalFeeCategoryController extends Controller
         $getAdditionalFeeCategory = $this->additionalFeeCategoryService->getAdditionalFeeCategory($currentSchool);
         return ApiResponseService::success("Additional Fee Category Fetched Succesfully", $getAdditionalFeeCategory, null, 200);
     }
+    public function getAdditionalFeeCategoryDetails(Request $request, string $feeCategoryId)
+    {
+        $currentSchool = $request->attributes->get('currentSchool');
+        $details = $this->additionalFeeCategoryService->getAdditionalFeeCategoryDetails($currentSchool, $feeCategoryId);
+        return ApiResponseService::success("Additional Fee Category Details Fetched Successfully", $details, null, 200);
+    }
     public function importAdditionalFeeCategories(ImportAdditionalFeeCategoryRequest $request)
     {
         $job = app(ImportJobDispatcher::class)->dispatch(

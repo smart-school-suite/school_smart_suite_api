@@ -38,6 +38,8 @@ class StudentPromotionJob implements ShouldQueue
     public $timeout = 300;
     protected string $schoolBranchId;
     protected string $runId;
+    /** Whether the run's specialty is a graduation class (see Specialty::graduation_level). */
+    private bool $graduating = false;
     public function __construct(string $runId, string $schoolBranchId)
     {
         $this->runId = $runId;
@@ -67,6 +69,7 @@ class StudentPromotionJob implements ShouldQueue
 
         $log = new PromotionRunLogBuilder();
         [$specialty, $students, $nextSpecialty] = $this->checkCanRun($promotionRun, $log);
+        $this->graduating = (bool) $specialty?->graduation_level;
 
         if ($log->hasErrors()) {
             $promotionRun->update(['status' => 'failed', 'completed_at' => now()]);
@@ -83,7 +86,8 @@ class StudentPromotionJob implements ShouldQueue
         }])->where("type", "!=", "resit")->get();
 
         $studentMarks = ExamScore::where("school_branch_id", $schoolBranchId)
-            ->whereHas('candidate', fn($q) => $q->whereIn("student_id", $studentIds))
+            // Without exams still missing marks: those count as incomplete, not as passed.
+            ->whereHas('candidate', fn($q) => $q->whereIn("student_id", $studentIds)->where('pending_courses', 0))
             ->with(['exam.examType.semesters', 'candidate.student', 'course', 'exam.examType', 'grade'])
             ->get();
         // Grades with the students' evaluated resits applied; exam scores themselves are never changed.
@@ -141,16 +145,17 @@ class StudentPromotionJob implements ShouldQueue
             $needsReview = $rules->contains(fn($rule) => $rule->needsReview === true);
             $overallPassed = $rules->every(fn($rule) => $rule->passed === true);
 
+            // Students of a graduation class who pass graduate: they move to no other specialty.
             if ($needsReview) {
                 $needsReviewCount++;
                 $outcome = 'pending_review';
                 $status = 'pending';
-                $toSpecialtyId = $nextSpecialty->id;
+                $toSpecialtyId = $nextSpecialty?->id;
             } elseif ($overallPassed) {
                 $passedCount++;
-                $outcome = 'promoted';
+                $outcome = $this->graduating ? 'graduated' : 'promoted';
                 $status = 'completed';
-                $toSpecialtyId = $nextSpecialty->id;
+                $toSpecialtyId = $nextSpecialty?->id;
             } else {
                 $failedCount++;
                 $outcome = 'retained';
@@ -192,17 +197,17 @@ class StudentPromotionJob implements ShouldQueue
         $promotionRun->update([
             'total_students' => $students->count(),
             'processed_students' => $processed,
-            'promoted_count' => $passedCount,
+            ...$this->passedColumns($passedCount),
             'repeated_count' => $failedCount,
             'review_count' => $needsReviewCount,
             'status' => 'completed',
             'completed_at' => now(),
         ]);
 
-        $log->save($promotionRun, 'completed', 'Promotion run completed', [
+        $log->save($promotionRun, 'completed', $this->graduating ? 'Graduation run completed' : 'Promotion run completed', [
             'total' => $students->count(),
             'processed' => $processed,
-            'promoted' => $passedCount,
+            ...$this->passedCounts($passedCount),
             'retained' => $failedCount,
             'needs_review' => $needsReviewCount,
         ]);
@@ -241,6 +246,11 @@ class StudentPromotionJob implements ShouldQueue
                 "{$from} has no enrolled students, so there is no one to promote.",
                 ['specialty' => $this->specialtyDetails($specialty)]
             );
+        }
+
+        // A graduation class has no next level: its students graduate instead.
+        if ($specialty->graduation_level) {
+            return [$specialty, $students, null];
         }
 
         $levelSettings = $this->levelSetting($promotionRun->school_branch_id);
@@ -341,14 +351,28 @@ class StudentPromotionJob implements ShouldQueue
         $promotionRun->forceFill([
             'total_students' => $total,
             'processed_students' => $processed,
-            'promoted_count' => $passed,
+            ...$this->passedColumns($passed),
             'repeated_count' => $failed,
             'review_count' => $review,
         ])->save();
 
         $log->save($promotionRun, 'cancelled', 'Promotion run cancelled', [
-            'total' => $total, 'processed' => $processed, 'promoted' => $passed, 'retained' => $failed, 'needs_review' => $review,
+            'total' => $total, 'processed' => $processed, ...$this->passedCounts($passed), 'retained' => $failed, 'needs_review' => $review,
         ]);
+    }
+
+    /** Students who passed are graduates in a graduation class, else promoted. */
+    private function passedColumns(int $passed): array
+    {
+        return $this->graduating
+            ? ['promoted_count' => 0, 'graduated_count' => $passed]
+            : ['promoted_count' => $passed, 'graduated_count' => 0];
+    }
+
+    /** The log's counts for the students who passed (see passedColumns). */
+    private function passedCounts(int $passed): array
+    {
+        return $this->graduating ? ['promoted' => 0, 'graduated' => $passed] : ['promoted' => $passed];
     }
 
     private function getNextSpecialty(Specialty $specialty, Collection $levels): ?Specialty

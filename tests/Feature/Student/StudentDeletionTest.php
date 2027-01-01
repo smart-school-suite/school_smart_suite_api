@@ -64,6 +64,7 @@ class StudentDeletionTest extends TestCase
             'student_batch_id' => 'batch-1',
             'relationship_id' => 'rel-1',
             'gender_id' => 'gender-1',
+            'DOB' => '2008-05-14',
         ]);
     }
 

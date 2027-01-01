@@ -2,6 +2,8 @@
 
 namespace App\Jobs\Push;
 
+use App\Models\Teacher;
+use App\Support\Teacher\TeacherBranchContext;
 use App\Models\PushDelivery;
 use App\Models\UserDevices;
 use App\Services\Push\NotificationPreferenceService;
@@ -39,6 +41,9 @@ class SendPushNotification implements ShouldQueue
 
     /** Failures caused by our side (credentials, permissions), not by the device. */
     private const NOT_THE_DEVICE = ['CONFIGURATION', 'AUTHENTICATION_ERROR', 'THIRD_PARTY_AUTH_ERROR', 'PERMISSION_DENIED', 'UNAUTHENTICATED'];
+
+    /** Failures worth an error in the log: they stop every push, not one device's. */
+    private const OUR_CONFIGURATION = [...self::NOT_THE_DEVICE, 'SENDER_ID_MISMATCH'];
 
     public int $timeout = 60;
 
@@ -101,8 +106,8 @@ class SendPushNotification implements ShouldQueue
             if ($result->status === PushResult::RETRYABLE) {
                 $retry[] = $result->errorCode;
             }
-            if ($result->status === PushResult::FAILED && $result->errorCode === 'CONFIGURATION') {
-                Log::error('Push notifications are misconfigured: ' . $result->errorMessage);
+            if ($result->status === PushResult::FAILED && in_array($result->errorCode, self::OUR_CONFIGURATION, true)) {
+                Log::error('Push notifications are misconfigured (' . $result->errorCode . '): ' . $result->errorMessage . ' Run "php artisan push:diagnose".');
             }
         }
 
@@ -140,7 +145,13 @@ class SendPushNotification implements ShouldQueue
         if (! class_exists($class)) {
             return null;
         }
-        return $class::query()->find($this->notifiableId);
+        $user = $class::query()->find($this->notifiableId);
+        if ($user instanceof Teacher) {
+            // For the branch's push default, when the teacher has not chosen themselves.
+            TeacherBranchContext::enter($user);
+        }
+
+        return $user;
     }
 
     private function ensureRows($devices, PushMessage $message, ?string $branchId): void

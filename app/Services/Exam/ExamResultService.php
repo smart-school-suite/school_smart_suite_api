@@ -93,7 +93,7 @@ class ExamResultService
         $totalCandidates = $candidates->count();
 
         $partitioned = $candidates->partition(function ($candidate) {
-            return $candidate->examScores->isNotEmpty();
+            return $candidate->isEvaluated();
         });
 
         $evaluatedCandidates = $partitioned[0];
@@ -140,7 +140,7 @@ class ExamResultService
 
         $maxGpa = (float) ($this->getMaxGpa($currentSchool->id) ?? 4.0);
 
-        $standings = $exam->examCandidate->map(function ($candidate) {
+        $standings = $exam->examCandidate->where('pending_courses', 0)->map(function ($candidate) {
             $totalWeightedPoints = 0;
             $totalCredits = 0;
             $totalRawScore = 0;

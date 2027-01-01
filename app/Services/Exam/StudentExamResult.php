@@ -81,7 +81,9 @@ class StudentExamResult
                 ->with(['examScores.grade.grade', 'examScores.course'])
                 ->first()
             : null;
-        $examScores = $candidate?->examScores ?? collect();
+        // A student never sees a result worked out from half their marks.
+        $complete = $candidate && ($candidate->isEvaluated() || $authUser instanceof Schooladmin);
+        $examScores = $complete ? $candidate->examScores : collect();
         $scores = $this->resits->apply($examScores, publishedOnly: !($authUser instanceof Schooladmin));
         $resitApplied = $scores->contains(fn($score) => ResitResultOverlay::isAdjusted($score));
         $passingGpa = $scores->isNotEmpty() ? $this->results->passingGpa($currentSchool->id) : null;

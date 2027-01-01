@@ -95,8 +95,8 @@ class InvigilatorService
             }
         }
 
-        $validTeacherIds = Teacher::whereIn('id', $teacherIds)
-            ->where('school_branch_id', $currentSchool->id)
+        $validTeacherIds = Teacher::inBranch($currentSchool->id)
+            ->whereIn('id', $teacherIds)
             ->pluck('id')
             ->all();
 
@@ -239,7 +239,7 @@ class InvigilatorService
             ->pluck('actorable_id')
             ->all();
 
-        $teachers = Teacher::where('school_branch_id', $currentSchool->id)
+        $teachers = Teacher::inBranch($currentSchool->id)
             ->whereNotIn('id', $assignedTeacherIds)
             ->get()
             ->map(function ($teacher) {

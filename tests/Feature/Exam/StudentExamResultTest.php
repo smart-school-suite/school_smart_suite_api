@@ -15,6 +15,7 @@ use Tests\TestCase;
  */
 class StudentExamResultTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase;
 
     private const URL = '/api/v1/exam-results/exams/exam-now/students/stu-1/results';
@@ -53,6 +54,8 @@ class StudentExamResultTest extends TestCase
         DB::table('exam_candidates')->insert(['id' => 'cand-1', 'school_branch_id' => 'branch-1', 'exam_id' => 'exam-now', 'student_id' => 'stu-1']);
         $this->score('s-1', 'c-alg', 60, 'g-a');
         $this->score('s-2', 'c-mat', 20, 'g-f');
+
+        $this->activateStudents();
     }
 
     private function grade(string $id, string $letter, float $points, float $min, float $max, string $result, string $performance, string $resit): void

@@ -14,7 +14,7 @@ use App\AnalyticsEngine\Query\AnalyticsScope;
 use App\AnalyticsEngine\Query\HistoryRepository;
 use App\AnalyticsEngine\Storage\StoreUnavailable;
 use App\AnalyticsEngine\Support\AnalyticsRedis;
-use App\Models\Edumanageadmin;
+use App\Models\AppAdmin;
 use App\Models\Schooladmin;
 use App\Models\Student;
 use App\Models\Teacher;
@@ -85,9 +85,9 @@ class ReportApiTest extends TestCase
         return $user;
     }
 
-    private function platformAdmin(bool $listed): Edumanageadmin
+    private function platformAdmin(bool $listed): AppAdmin
     {
-        $admin = Edumanageadmin::create(['name' => 'Root', 'email' => uniqid('root') . '@example.com', 'phone_number' => '1', 'password' => 'x']);
+        $admin = AppAdmin::create(['name' => 'Root', 'email' => uniqid('root') . '@example.com', 'phone_number' => '1', 'password' => 'x']);
         config(['analytics.access.platform_admin_ids' => $listed ? [$admin->id] : []]);
         $this->useTokenOf($admin);
 

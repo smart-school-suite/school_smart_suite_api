@@ -79,7 +79,7 @@ class AudienceService
     }
     public function getTeacherAudience(object $currentSchool)
     {
-       return Teacher::where("school_branch_id", $currentSchool->id)
+       return Teacher::inBranch($currentSchool->id)
             ->get()
             ->map(fn($t) => [
                 "id" => $t->id,
@@ -129,7 +129,10 @@ class AudienceService
         return EducationLevels::whereHas('specialty', function ($query) use ($currentSchool) {
             $query->where('school_branch_id', $currentSchool->id);
         })
-            ->with(['specialty.teachers'])
+            ->with([
+                'specialty' => fn($query) => $query->where('school_branch_id', $currentSchool->id),
+                'specialty.teachers',
+            ])
             ->get()
             ->map(function ($level) {
                 $uniqueTeacherCount = $level->specialty

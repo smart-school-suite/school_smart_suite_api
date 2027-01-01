@@ -3,6 +3,7 @@
 namespace App\Services\ExamTimetable;
 
 use App\Services\Notification\StudentNotifier;
+use App\Services\Notification\TeacherNotifier;
 use App\Exceptions\AppException;
 use App\Exceptions\ExamTimetable\ExamTimetableActivationConflict;
 use App\Models\Exams;
@@ -13,9 +14,11 @@ use App\Models\ExamTimetable\ExamTimetable;
 use App\Models\ExamTimetable\ExamTimetableSlot;
 use App\Models\ExamTimetable\ExamTimetableVersion;
 use App\Models\Schoolbranches;
+use App\Models\Teacher;
 use App\Schedular\ExamTimetable\Placement\Support\Time;
 use App\Schedular\ExamTimetable\Solution\Support\Text;
 use App\Services\ResitTimetable\Support\ActiveExamSessions;
+use App\Support\Teacher\TeacherSharing;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -58,11 +61,19 @@ class ActivateExamTimetableService
 
     public function activate(object $currentSchool, string $versionId): array
     {
-        return DB::transaction(function () use ($currentSchool, $versionId) {
+        // Read before the transaction: see TeacherSharing::lock().
+        [, $exam, $sessions] = $this->prepare($currentSchool, $versionId);
+        $teacherIds = $this->teacherIds($currentSchool->id, $exam->id, $sessions);
+
+        return DB::transaction(function () use ($currentSchool, $versionId, $teacherIds) {
             // One activation at a time per school, so two exams can't take the same hall at once.
+            // And one per teacher, who may be invigilating in another branch too.
             Schoolbranches::whereKey($currentSchool->id)->lockForUpdate()->first();
+            TeacherSharing::lock($teacherIds);
 
             [$version, $exam, $sessions, $input] = $this->prepare($currentSchool, $versionId);
+            TeacherSharing::ensureLocked($this->teacherIds($currentSchool->id, $exam->id, $sessions), $teacherIds);
+            TeacherSharing::ensureInBranch($currentSchool->id, $teacherIds);
             $conflicts = $this->conflicts($currentSchool, $exam, $sessions, $input);
 
             if (!empty($conflicts)) {
@@ -71,9 +82,12 @@ class ActivateExamTimetableService
 
             $previous = $this->currentlyActive($currentSchool, $exam->id, exceptId: $version->id);
 
+            $teachers = app(TeacherNotifier::class);
+            $papersBefore = $teachers->papersNow((string) $exam->id);
             $this->clearExamSlots($currentSchool->id, $exam->id);
             $this->writeSessions($currentSchool->id, $exam->id, $version->id, $input['specialty_id'] ?? null, $sessions);
             // Queued until the commit: nothing is sent if activation fails.
+            $teachers->papersPublished((string) $exam->id, $papersBefore, updated: (bool) $previous);
             app(StudentNotifier::class)->examTimetablePublished((string) $exam->id, updated: (bool) $previous);
 
             return [
@@ -209,7 +223,7 @@ class ActivateExamTimetableService
             }
         }
 
-        $others = $this->otherActiveSessions($currentSchool->id, $exam->id, $sessions->pluck('date')->unique()->values()->all());
+        $others = $this->otherActiveSessions($currentSchool->id, $exam->id, $sessions->pluck('date')->unique()->values()->all(), array_values($people));
 
         foreach ($sessions as $session) {
             foreach ($others as $other) {
@@ -254,8 +268,23 @@ class ActivateExamTimetableService
             ->all();
     }
 
+    /** @return array<int, string> the teachers this timetable gives a session to */
+    private function teacherIds(string $schoolBranchId, string $examId, Collection $sessions): array
+    {
+        $used = $sessions->flatMap(fn(array $session) => $this->invigilatorsOf($session))->pluck('invigilator_id')->unique();
+
+        return ExamInvigilator::where('school_branch_id', $schoolBranchId)
+            ->where('exam_id', $examId)
+            ->where('actorable_type', Teacher::class)
+            ->whereIn('id', $used)
+            ->pluck('actorable_id')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     /** Sessions of other exams' active timetables on these dates, with the seats and people they use. */
-    private function otherActiveSessions(string $schoolBranchId, string $examId, array $dates): Collection
+    private function otherActiveSessions(string $schoolBranchId, string $examId, array $dates, array $people): Collection
     {
         return ExamTimetableSlot::where('school_branch_id', $schoolBranchId)
             ->where('exam_id', '!=', $examId)
@@ -293,6 +322,8 @@ class ActivateExamTimetableService
             ->concat(app(ActiveExamSessions::class)->resits($schoolBranchId, min($dates), max($dates))
                 ->filter(fn(array $session) => in_array($session['date'], $dates, true))
                 ->map(fn(array $session) => [...$session, 'halls' => $session['halls'] ?? [], 'people' => $session['people'] ?? []]))
+            // Teachers also invigilate in the other branches they work in.
+            ->concat(app(ActiveExamSessions::class)->elsewhere($schoolBranchId, $people, min($dates), max($dates)))
             ->values();
     }
 

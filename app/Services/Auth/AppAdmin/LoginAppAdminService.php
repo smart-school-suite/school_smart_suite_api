@@ -2,38 +2,44 @@
 
 namespace App\Services\Auth\AppAdmin;
 
-use App\Jobs\AuthenticationJobs\SendOTPViaEmailJob;
+use App\Exceptions\AuthException;
+use App\Models\AppAdmin;
+use App\Services\Auth\AppAdmin\Concerns\SendsAppAdminOtp;
+use Exception;
 use Illuminate\Support\Facades\Hash;
-use App\Models\Edumanageadmin;
-use Illuminate\Support\Str;
-use Carbon\Carbon;
-use App\Models\OTP;
-use App\Services\ApiResponseService;
 
 class LoginAppAdminService
 {
-    // Implement your logic here
-    public function loginAppAdmin($loginData){
-        $appAdmin = Edumanageadmin::where('email', $loginData['email'])->first();
+    use SendsAppAdminOtp;
 
-        if (!$appAdmin || !Hash::check($loginData["password"], $appAdmin->password)) {
-            return ApiResponseService::error("The provided Credentials Incorrect", null, 400);
+    public function loginAppAdmin(array $payload)
+    {
+        try {
+            $appAdmin = AppAdmin::where('email', $payload['email'])->first();
+
+            if (!$appAdmin) {
+                throw new AuthException(
+                    "The email you entered is not registered.",
+                    401,
+                    "Authentication Failed",
+                    "This email address is not in our records. Please check for typos."
+                );
+            }
+
+            if (!Hash::check($payload['password'], $appAdmin->password)) {
+                throw new AuthException(
+                    "The password you entered is incorrect.",
+                    401,
+                    "Authentication Failed",
+                    "The password you provided does not match our records."
+                );
+            }
+
+            return ['otp_token_header' => $this->issueOtp($appAdmin)];
+        } catch (AuthException $e) {
+            throw $e;
+        } catch (Exception $e) {
+            throw new AuthException("An unexpected error occurred during login. Please try again.", 500, "Server Error", "An unexpected system error occurred. We are investigating the issue.", $e);
         }
-
-        $otp = Str::random(6);
-
-        $otp_header = Str::random(24);
-
-        $expiresAt = Carbon::now()->addMinutes(5);
-
-        OTP::create([
-            'token_header' => $otp_header,
-            'actorable_id' => $appAdmin->id,
-            'actorable_type' => Edumanageadmin::class,
-            'otp' => $otp,
-            'expires_at' => $expiresAt,
-        ]);
-        SendOTPViaEmailJob::dispatch($loginData['email'], $otp);
-        return ['otp_token_header'=>$otp_header];
     }
 }

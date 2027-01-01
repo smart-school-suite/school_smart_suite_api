@@ -9,8 +9,7 @@ use App\Models\Exam\ExamCandidate;
 use App\Models\Exam\ExamScore;
 use App\Models\Examtype;
 use App\Models\Grades;
-use App\Models\Studentresit;
-use App\Services\Resit\ResitFeeResolver;
+use App\Services\Resit\ExamResits;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
@@ -45,6 +44,7 @@ class UpdateExamScoreService
                     'examScores',
                     'student',
                 ])
+                ->lockForUpdate()
                 ->find($candidateId);
 
             if (! $candidate) {
@@ -68,6 +68,7 @@ class UpdateExamScoreService
             }
 
             $exam = $candidate->exam;
+            app(ScoreEntry::class)->assertAdminsMay($exam);
 
             $gradeScales = Grades::with('lettergrade')
                 ->where('school_branch_id', $currentSchool->id)
@@ -169,11 +170,11 @@ class UpdateExamScoreService
                     'grade_id' => $grade->id,
                 ]);
 
-                $resitAction = $this->syncResit(
-                    $targetScoreRecord->course_id,
-                    $candidate->student_id,
-                    $exam->id,
+                $resitAction = app(ExamResits::class)->sync(
                     $currentSchool->id,
+                    $exam->id,
+                    $candidate->student_id,
+                    $targetScoreRecord->course_id,
                     $grade->result === 'failed'
                 );
 
@@ -190,7 +191,7 @@ class UpdateExamScoreService
             $result = app(CandidateResultService::class)->record($candidate);
 
             DB::commit();
-            if ($this->isExamFullyEvaluated($exam->id)) {
+            if (ExamMarks::everyoneIsEvaluated($exam->id)) {
                 SyncResitExamJob::dispatch($exam->id, $currentSchool->id)->afterCommit();
             }
 
@@ -222,51 +223,6 @@ class UpdateExamScoreService
                 null
             );
         }
-    }
-
-    private function isExamFullyEvaluated(string $examId): bool
-    {
-        $exam = Exam::with('examCandidate.examScores')->findOrFail($examId);
-
-        return $exam->examCandidate->every(
-            fn($candidate) => $candidate->examScores->isNotEmpty()
-        );
-    }
-    private function syncResit(
-        string $courseId,
-        string $studentId,
-        string $examId,
-        string $schoolBranchId,
-        bool $hasFailed
-    ): ?string {
-        $existingResit = Studentresit::where('school_branch_id', $schoolBranchId)
-            ->where('student_id', $studentId)
-            ->where('exam_id', $examId)
-            ->where('course_id', $courseId)
-            ->first();
-
-        if ($hasFailed) {
-            if (! $existingResit) {
-                Studentresit::create([
-                    'school_branch_id' => $schoolBranchId,
-                    'student_id' => $studentId,
-                    'course_id' => $courseId,
-                    'exam_id' => $examId,
-                    // Standard or level-specific, from the resit fee settings.
-                    'fee' => app(ResitFeeResolver::class)->feeForExam($schoolBranchId, $examId),
-                ]);
-
-                return 'created';
-            }
-        } else {
-            if ($existingResit) {
-                $existingResit->delete();
-
-                return 'removed';
-            }
-        }
-
-        return null;
     }
 
     private function validateScore(object $exam, float $score): void

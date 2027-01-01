@@ -18,4 +18,11 @@ class GetAuthTeacherController extends Controller
         $getAuthInstructor = $this->getAuthTeacherService->getAuthTeacher();
         return ApiResponseService::success("Authenticated Teacher fetched Succesfully", $getAuthInstructor, null, 200);
     }
+
+    public function getBranches(Request $request)
+    {
+        $branches = $this->getAuthTeacherService->getBranches($request->user());
+
+        return ApiResponseService::success("Teacher Branches Fetched Successfully", $branches, null, 200);
+    }
 }

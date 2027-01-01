@@ -30,7 +30,7 @@ class TeacherPreferedTeachingTimeService
                         ->first();
                 }
                 if ($teacher == null) {
-                    $teacher = Teacher::where("school_branch_id", $currentSchool->id)->find($availability['teacher_id']);
+                    $teacher = Teacher::inBranch($currentSchool->id)->find($availability['teacher_id']);
                 }
                 if ($instructorAvailability == null) {
                     $instructorAvailability =  InstructorAvailability::where("school_branch_id", $currentSchool)
@@ -152,7 +152,7 @@ class TeacherPreferedTeachingTimeService
     {
         $instructorAvailabilities = InstructorAvailability::where("school_branch_id", $currentSchool->id)
             ->with([
-                'teacher',
+                'teacher.currentAvatar',
                 'schoolSemester.semester',
                 'schoolSemester.schoolYear.specialty.level',
                 'schoolSemester.schoolYear.systemAcademicYear',
@@ -162,8 +162,11 @@ class TeacherPreferedTeachingTimeService
         return $instructorAvailabilities->map(fn($availability) => [
             "id" => $availability->id,
             "name" => $availability->teacher->name ?? null,
+            // The table's avatar shows the teacher's initials when there is no photo.
+            "first_name" => $availability->teacher->first_name ?? null,
+            "last_name" => $availability->teacher->last_name ?? null,
             "username" => $availability->teacher->username ?? null,
-            "profile_picture" => $availability->teacher->profile_picture ?? null,
+            "profile_picture" => $availability->teacher?->currentAvatar?->object_key,
             "teacher_id" => $availability->teacher->id ?? null,
             "semester" => $availability->schoolSemester?->semester?->name ?? null,
             "semester_id" => $availability->schoolSemester?->semester?->id ?? null,

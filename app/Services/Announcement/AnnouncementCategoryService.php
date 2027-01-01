@@ -91,6 +91,26 @@ class AnnouncementCategoryService
             );
         }
     }
+    /** One category, with how many of its announcements are in each state and the latest ones. */
+    public function getCategoryDetails(object $currentSchool, string $categoryId): array
+    {
+        $category = AnnouncementCategory::where('school_branch_id', $currentSchool->id)->find($categoryId);
+        if (is_null($category)) {
+            throw new AppException(
+                "Announcement category not found",
+                404,
+                "Category Not Found",
+                "This announcement category could not be found. It may have been deleted.",
+                null
+            );
+        }
+
+        return [
+            ...$category->toArray(),
+            'overview' => app(AnnouncementOverview::class)->forCategory($category),
+        ];
+    }
+
     public function getCategories(object $currentSchool)
     {
         try {
@@ -158,35 +178,6 @@ class AnnouncementCategoryService
                 500,
                 "Deletion Failed 🛑",
                 "A system error occurred while trying to delete the category. Please try again or contact support.",
-                null
-            );
-        }
-    }
-    public function getCategoryDetails(object $currentSchool, string $categoryid)
-    {
-        try {
-            $category = AnnouncementCategory::where("school_branch_id", $currentSchool->id)
-                ->find($categoryid);
-
-            if (!$category) {
-                throw new AppException(
-                    "Announcement Category ID '{$categoryid}' not found for school branch ID '{$currentSchool->id}'.",
-                    404,
-                    "Category Not Found 🔎",
-                    "The announcement category details you requested could not be found. Please verify the ID and ensure it exists at your school.",
-                    null
-                );
-            }
-
-            return $category;
-        } catch (AppException $e) {
-            throw $e;
-        } catch (Throwable $e) {
-            throw new AppException(
-                "Failed to retrieve announcement category details. Error: " . $e->getMessage(),
-                500,
-                "Data Retrieval Failed 🛑",
-                "A system error occurred while trying to load the category details. Please try again or contact support.",
                 null
             );
         }

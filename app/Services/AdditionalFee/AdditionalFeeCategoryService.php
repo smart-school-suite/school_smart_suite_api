@@ -2,6 +2,7 @@
 
 namespace App\Services\AdditionalFee;
 
+use App\Models\AdditionalFees;
 use App\Models\AdditionalFeesCategory;
 use App\Exceptions\AppException;
 
@@ -140,7 +141,66 @@ class AdditionalFeeCategoryService
             );
         }
 
-        return $additionalFeeCategory;
+        return [
+            ...$additionalFeeCategory->toArray(),
+            'overview' => $this->categoryOverview($additionalFeeCategory),
+        ];
+    }
+
+    /**
+     * What has been billed under a category: its fees by payment status, the
+     * amounts billed, collected and still owed, how many students were
+     * billed, and the latest fees. Payments are summed from the transactions,
+     * which are the source of truth for what was paid.
+     */
+    private function categoryOverview(AdditionalFeesCategory $category): array
+    {
+        $fees = AdditionalFees::where('school_branch_id', $category->school_branch_id)
+            ->where('additionalfee_category_id', $category->id)
+            ->withSum('additionalFeeTranctions as amount_paid_sum', 'amount')
+            ->with('student:id,name,first_name,last_name,matricule')
+            ->get();
+
+        $byStatus = array_fill_keys(['paid', 'partially_paid', 'unpaid', 'due'], 0);
+        foreach ($fees as $fee) {
+            $byStatus[$fee->status] = ($byStatus[$fee->status] ?? 0) + 1;
+        }
+        $billed = round((float) $fees->sum(fn (AdditionalFees $fee) => (float) $fee->amount), 2);
+        $paid = round((float) $fees->sum(fn (AdditionalFees $fee) => min($fee->paidAmount(), (float) $fee->amount)), 2);
+
+        return [
+            'fees_count' => $fees->count(),
+            'students_count' => $fees->pluck('student_id')->filter()->unique()->count(),
+            'by_status' => $byStatus,
+            'amount_billed' => $billed,
+            'amount_paid' => $paid,
+            'amount_outstanding' => round(max(0, $billed - $paid), 2),
+            'overdue_count' => $fees->filter(fn (AdditionalFees $fee) => $fee->status !== 'paid'
+                && $fee->due_date && now()->startOfDay()->gt($fee->due_date))->count(),
+            'last_billed_at' => optional($fees->max('created_at'))?->toIso8601String(),
+            'latest' => $fees->sortByDesc('created_at')->take(5)->values()->map(fn (AdditionalFees $fee) => [
+                'id' => $fee->id,
+                'student_name' => $this->studentName($fee),
+                'matricule' => $fee->student?->matricule,
+                'reason' => $fee->reason,
+                'amount' => round((float) $fee->amount, 2),
+                'amount_paid' => min($fee->paidAmount(), round((float) $fee->amount, 2)),
+                'status' => $fee->status,
+                'due_date' => $fee->due_date ? (string) \Illuminate\Support\Carbon::parse($fee->due_date)->toDateString() : null,
+                'created_at' => optional($fee->created_at)?->toIso8601String(),
+            ])->all(),
+        ];
+    }
+
+    private function studentName(AdditionalFees $fee): ?string
+    {
+        $student = $fee->student;
+        if (!$student) {
+            return null;
+        }
+        $name = trim(($student->first_name ?? '') . ' ' . ($student->last_name ?? ''));
+
+        return $name !== '' ? $name : $student->name;
     }
 
     /**

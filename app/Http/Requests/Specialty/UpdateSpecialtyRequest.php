@@ -28,7 +28,8 @@ class UpdateSpecialtyRequest extends FormRequest
             'registration_fee' => 'sometimes|nullable|decimal:0, 2',
             'school_fee' => 'sometimes|nullable|decimal:0, 2',
             'level_id' => 'sometimes|nullable|string|exists:levels,id',
-            'description' => 'sometimes|nullable|string'
+            'description' => 'sometimes|nullable|string',
+            'graduation_level' => 'sometimes|boolean',
         ];
     }
 }

@@ -31,7 +31,7 @@ class ExamResultResource extends JsonResource
         $totalCandidates = $candidates->count();
 
         $evaluatedCount = $candidates->filter(function ($candidate) {
-            return $candidate->examScores && $candidate->examScores->isNotEmpty();
+            return $candidate->isEvaluated();
         })->count();
 
         $notEvaluatedCount = $totalCandidates - $evaluatedCount;

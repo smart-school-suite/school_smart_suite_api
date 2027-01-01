@@ -2,63 +2,86 @@
 
 namespace App\Services\Auth\Teacher;
 
-use App\Jobs\AuthenticationJobs\SendOTPViaEmailJob;
-use App\Models\Teacher;
-use Illuminate\Support\Facades\Hash;
-use Carbon\Carbon;
+use App\Exceptions\AuthException;
+use App\Mail\SendOtpMail;
 use App\Models\OTP;
-use Illuminate\Support\Str;
-use App\Exceptions\AppException;
+use App\Models\Teacher;
+use App\Services\Auth\Teacher\Concerns\EnsuresTeacherCanAuthenticate;
+use Carbon\Carbon;
+use Exception;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+
 class LoginTeacherService
 {
-    // Implement your logic here
-   public function loginTeacher($loginData) {
+    use EnsuresTeacherCanAuthenticate;
 
-    $user = Teacher::where('email', $loginData['email'])->first();
+    public function loginTeacher(array $payload): array
+    {
+        try {
+            if (empty($payload['email']) || empty($payload['password'])) {
+                throw new AuthException(
+                    "Email and password are required.",
+                    400,
+                    "Validation Error",
+                    "Please ensure both email and password are provided."
+                );
+            }
 
-    if (!$user || !Hash::check($loginData['password'], $user->password)) {
-        throw new AppException(
-            "Login failed for email '{$loginData['email']}': Invalid email or password.",
-            401,
-            "Incorrect Credentials 🛑",
-            "The email address or password you entered is incorrect. Please double-check your credentials and try again.",
-            null
-        );
+            $teacher = Teacher::where('email', $payload['email'])->first();
+
+            if (!$teacher) {
+                throw new AuthException(
+                    "The email you entered is not registered.",
+                    401,
+                    "Authentication Failed",
+                    "This email address is not in our records. Please check for typos or contact your school administration."
+                );
+            }
+
+            if (!Hash::check($payload['password'], $teacher->password)) {
+                throw new AuthException(
+                    "The password you entered is incorrect.",
+                    401,
+                    "Authentication Failed",
+                    "The password you provided does not match our records."
+                );
+            }
+
+            $this->ensureTeacherCanAuthenticate($teacher);
+            $this->ensureTeacherIsActivated($teacher);
+
+            $otp = (string) random_int(100000, 999999);
+            $otpHeader = bin2hex(random_bytes(32));
+            $expiresInMinutes = (int) config('auth.otp_expiry_minutes', 5);
+            $expiresAt = Carbon::now()->addMinutes($expiresInMinutes);
+
+            // Invalidate any pending codes for this teacher so only the latest one works.
+            OTP::where('actorable_id', $teacher->id)
+                ->where('actorable_type', Teacher::class)
+                ->delete();
+
+            OTP::create([
+                'token_header'   => Hash::make($otpHeader),
+                'actorable_id'   => $teacher->id,
+                'actorable_type' => Teacher::class,
+                'otp'            => Hash::make($otp),
+                'expires_at'     => $expiresAt,
+            ]);
+
+            Mail::to($teacher->email)->queue(
+                new SendOtpMail(
+                    otp: $otp,
+                    expiresInMinutes: $expiresInMinutes,
+                    recipientName: $teacher->name ?? $teacher->first_name ?? 'Teacher'
+                )
+            );
+
+            return ['otp_token_header' => $otpHeader];
+        } catch (AuthException $e) {
+            throw $e;
+        } catch (Exception $e) {
+            throw new AuthException("An unexpected error occurred during login. Please try again.", 500, "Server Error", "An unexpected system error occurred. We are investigating the issue.");
+        }
     }
-
-    if ($user->status == "inactive") {
-        throw new AppException(
-            "Teacher account with email '{$loginData['email']}' is inactive.",
-            403,
-            "Account Inactive 💤",
-            "Your account is currently inactive. Please contact your school administrator to resolve this issue.",
-            null
-        );
-    }
-
-    $otp = random_int(100000, 999999);
-    $otp_header = Str::random(24);
-    $expiresAt = Carbon::now()->addMinutes(5);
-
-    try {
-        OTP::create([
-            'token_header' => $otp_header,
-            'actorable_id' => $user->id,
-            'actorable_type' => Teacher::class,
-            'otp' => $otp,
-            'expires_at' => $expiresAt,
-        ]);
-    } catch (\Exception $e) {
-        throw new AppException(
-            "Failed to create OTP record during teacher login. Error: " . $e->getMessage(),
-            500,
-            "Login System Error 🚨",
-            "A system error occurred while generating your one-time code. Please try logging in again in a moment.",
-            null
-        );
-    }
-
-    SendOTPViaEmailJob::dispatch($loginData['email'], $otp);
-    return ['otp_token_header' => $otp_header];
-}
 }

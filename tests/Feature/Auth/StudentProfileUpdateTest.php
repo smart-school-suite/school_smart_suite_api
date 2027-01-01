@@ -11,6 +11,7 @@ use Tests\TestCase;
 /** PATCH auth/student/profile: a student changes their own username or phone, nothing else. */
 class StudentProfileUpdateTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase, SeedsNotificationUsers;
 
     private const URL = '/api/v1/auth/student/profile';
@@ -20,6 +21,8 @@ class StudentProfileUpdateTest extends TestCase
         parent::setUp();
         $this->seedNotificationUsers();
         DB::table('students')->where('id', 'stu-2')->update(['username' => 'taken.name', 'phone' => '+237670000002']);
+
+        $this->activateStudents();
     }
 
     public function test_a_student_changes_their_username_and_phone(): void
@@ -121,5 +124,17 @@ class StudentProfileUpdateTest extends TestCase
     public function test_only_students_can_use_it(): void
     {
         $this->patchJson(self::URL, ['username' => 'someone'])->assertUnauthorized();
+    }
+
+    public function test_a_student_cannot_change_their_date_of_birth(): void
+    {
+        DB::table('students')->where('id', 'stu-1')->update(['DOB' => '2008-05-14']);
+        $this->signIn('student', 'stu-1');
+
+        $this->patchJson(self::URL, ['DOB' => '2001-01-01'])->assertStatus(422)->assertJsonValidationErrors('DOB');
+        // Nor through the admin route: managing students needs a school admin.
+        $this->putJson('/api/v1/student/stu-1', ['DOB' => '2001-01-01'])->assertUnauthorized();
+
+        $this->assertSame('2008-05-14', substr((string) Student::find('stu-1')->DOB, 0, 10));
     }
 }

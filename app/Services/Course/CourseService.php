@@ -2,6 +2,7 @@
 
 namespace App\Services\Course;
 
+use App\Services\Notification\TeacherNotifier;
 use App\Support\Deletion\DeletionChecks;
 use App\Notifications\AdminActivity\Messages\CourseActivity;
 use App\Services\Notification\AdminActivityNotifier;
@@ -13,6 +14,7 @@ use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
 use App\Models\Student;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 // use App\Events\Analytics\OperationalAnalyticsEvent;
 // use App\Constant\Analytics\Operational\OperationalAnalyticsEvent as OperationalEvent;
@@ -244,6 +246,8 @@ class CourseService
             $course = Courses::where('school_branch_id', $currentSchool->id)
                 ->with(['courseSpecialty.specialty.level', 'courseSpecialty.specialty.department', 'semester', 'types'])
                 ->findorFail($courseId);
+            // Teachers, weekly load, exams and resits: the details drawer reads these.
+            $course->setAttribute('overview', app(CourseOverview::class)->for($course));
             return $course;
         } catch (AppException $e) {
             throw $e;
@@ -319,6 +323,7 @@ class CourseService
         }
         $course->status = "inactive";
         $course->save();
+        app(TeacherNotifier::class)->courseStatusChanged($course);
         AdminActivityNotifier::notify(CourseActivity::deactivated($course->id, CourseActivity::label($course)), $currentSchool, $authAdmin);
 
         return $course;
@@ -333,6 +338,9 @@ class CourseService
                 $course = Courses::where("school_branch_id", $currentSchool->id)->findOrFail($courseId['course_id']);
                 $course->status = 'inactive';
                 $course->save();
+                if ($course->wasChanged('status')) {
+                    app(TeacherNotifier::class)->courseStatusChanged($course);
+                }
                 $result[] = [
                     $course
                 ];
@@ -378,6 +386,7 @@ class CourseService
         }
         $course->status = "active";
         $course->save();
+        app(TeacherNotifier::class)->courseStatusChanged($course);
         AdminActivityNotifier::notify(CourseActivity::activated($course->id, CourseActivity::label($course)), $currentSchool, $authAdmin);
         return $course;
     }
@@ -391,6 +400,9 @@ class CourseService
                     ->findOrFail($courseId['course_id']);
                 $course->status = 'active';
                 $course->save();
+                if ($course->wasChanged('status')) {
+                    app(TeacherNotifier::class)->courseStatusChanged($course);
+                }
                 $result[] = [
                     $course
                 ];
@@ -678,6 +690,12 @@ class CourseService
     /**
      * The active courses of a branch that are taught in a specialty.
      */
+    /** The courses the student takes: the active ones of their class (a specialty is already per level). */
+    public function coursesOfStudent(Student $student): Builder
+    {
+        return $this->activeCoursesForSpecialty((object) ['id' => $student->school_branch_id], (string) $student->specialty_id);
+    }
+
     private function activeCoursesForSpecialty(object $currentSchool, string $specialtyId)
     {
         return Courses::where('school_branch_id', $currentSchool->id)

@@ -12,12 +12,15 @@ use Tests\TestCase;
 /** GET election/student/upcoming-elections: the shape the app's Home cards read. */
 class StudentUpcomingElectionsTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase, SeedsNotificationUsers;
 
     protected function setUp(): void
     {
         parent::setUp();
         $this->seedNotificationUsers();
+
+        $this->activateStudents();
     }
 
     private function election(string $id, string $status, array $window, bool $canVote = true, bool $canApply = false, string $student = 'stu-1'): void

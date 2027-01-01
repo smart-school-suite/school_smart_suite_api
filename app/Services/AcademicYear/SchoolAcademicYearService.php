@@ -243,7 +243,8 @@ class SchoolAcademicYearService
     public function getSchoolAcademicYearById(object $currentSchool, string $schoolAcademicYearId)
     {
         $academicYear = SchoolAcademicYear::where('school_branch_id', $currentSchool->id)
-            ->with(['systemAcademicYear', 'specialty.level'])
+            ->with(['systemAcademicYear', 'specialty.level', 'specialty.department', 'schoolSemester.semester'])
+            ->withCount(['students', 'exam', 'resitExam', 'tuitionFeeSchedule', 'activationUsages', 'schoolSemester'])
             ->find($schoolAcademicYearId);
 
         if (!$academicYear) {
@@ -255,7 +256,54 @@ class SchoolAcademicYearService
             );
         }
 
-        return $academicYear;
+        $rules = app(SchoolAcademicYearUpdatePolicy::class)->describe($academicYear);
+        $today = now()->startOfDay();
+
+        $base = collect($academicYear->toArray())->except([
+            'school_semester', 'students_count', 'exam_count', 'resit_exam_count',
+            'tuition_fee_schedule_count', 'activation_usages_count', 'school_semester_count',
+        ])->all();
+
+        return array_merge($base, [
+            'status' => $rules['status'],
+            'duration_days' => (int) $academicYear->start_date->diffInDays($academicYear->end_date) + 1,
+            'elapsed_days' => (int) max(0, min(
+                $academicYear->start_date->diffInDays($academicYear->end_date) + 1,
+                $academicYear->start_date->diffInDays($today, false) + 1
+            )),
+            'read_only' => $rules['read_only'],
+            'locks' => [
+                'start_date' => $rules['fields']['start_date']['reasons'],
+                'end_date' => $rules['fields']['end_date']['reasons'],
+            ],
+            'counts' => [
+                'students' => $academicYear->students_count,
+                'activated_students' => $academicYear->activation_usages_count,
+                'semesters' => $academicYear->school_semester_count,
+                'exams' => $academicYear->exam_count,
+                'resit_exams' => $academicYear->resit_exam_count,
+                'fee_schedules' => $academicYear->tuition_fee_schedule_count,
+            ],
+            'semesters' => $academicYear->schoolSemester
+                ->sortBy('start_date')
+                ->values()
+                ->map(function ($semester) use ($today) {
+                    $start = Carbon::parse($semester->start_date)->startOfDay();
+                    $end = Carbon::parse($semester->end_date)->endOfDay();
+                    return [
+                        'id' => $semester->id,
+                        'name' => $semester->semester?->name,
+                        'start_date' => $start->toDateString(),
+                        'end_date' => $end->toDateString(),
+                        'timetable_published' => (bool) $semester->timetable_published,
+                        'status' => match (true) {
+                            $today < $start => 'upcoming',
+                            $today <= $end => 'ongoing',
+                            default => 'expired',
+                        },
+                    ];
+                }),
+        ]);
     }
 
 

@@ -2,6 +2,12 @@
 
 namespace App\Support\Deletion;
 
+use App\Models\ExamTimetable\ExamTimetableSlot;
+use App\Models\Resitexamtimetable;
+use App\Models\Teacher;
+use App\Services\SemesterTimetable\Support\ActiveCommitments;
+use Illuminate\Support\Facades\DB;
+
 /**
  * What keeps each kind of record from being deleted. Each check refuses
  * (409) with the records that still depend on it; the database would
@@ -57,6 +63,8 @@ class DeletionChecks
             'exam timetable slot' => DeletionGuard::countWhere('exam_timetable_slots', 'course_id', $id),
             'resit timetable slot' => DeletionGuard::countWhere('resit_exam_timetable_slots', 'course_id', $id),
             'class timetable slot' => DeletionGuard::countWhere('timetable_slots', 'course_id', $id),
+            // Until their files are gone too: deleting the course would forget where they are.
+            'learning material' => DB::table('course_materials')->where('course_id', $id)->whereNull('file_deleted_at')->count(),
         ], 'Deactivate it instead to stop using it.');
     }
 
@@ -71,13 +79,28 @@ class DeletionChecks
         ], 'Deactivate it instead to stop using it.');
     }
 
-    public static function teacher(object $teacher): void
+    /**
+     * Taking a teacher out of a branch. Only what is still ahead stands in the
+     * way: the timetables of running semesters and sessions they are yet to
+     * supervise. What is past stays in the branch's records either way.
+     */
+    public static function teacherInBranch(object $teacher, string $branchId): void
     {
-        $id = $teacher->id;
         $name = $teacher->name ?: trim(($teacher->first_name ?? '') . ' ' . ($teacher->last_name ?? ''));
+        $commitments = app(ActiveCommitments::class);
+        $supervises = fn($query) => $query->where('actorable_type', Teacher::class)->where('actorable_id', $teacher->id);
+
         DeletionGuard::refuseIfUsed($name ?: 'This teacher', [
-            'class timetable slot' => DeletionGuard::countWhere('timetable_slots', 'teacher_id', $id),
-            'joint course slot' => DeletionGuard::countWhere('joint_course_slots', 'teacher_id', $id),
+            'class timetable slot' => $commitments->timetableLessons($branchId, teacherIds: [$teacher->id])->count(),
+            'joint course slot' => $commitments->jointCourseSlots($branchId, teacherIds: [$teacher->id])->count(),
+            'exam session' => ExamTimetableSlot::where('school_branch_id', $branchId)
+                ->whereDate('date', '>=', now()->toDateString())
+                ->whereHas('examSessionInvig.invigilator', $supervises)
+                ->count(),
+            'resit session' => Resitexamtimetable::where('school_branch_id', $branchId)
+                ->whereDate('date', '>=', now()->toDateString())
+                ->whereHas('sessionInvigilators.invigilator', $supervises)
+                ->count(),
         ], 'Remove them from the timetables first, or deactivate their account.');
     }
 

@@ -25,6 +25,8 @@ class SpecialtyResource extends JsonResource
             'level_number' => $this->level->level ?? null,
             'department' => $this->department->department_name,
             'status' => $this->status,
+            // A graduation class: its students graduate instead of moving up a level.
+            'graduation_level' => (bool) $this->graduation_level,
             'description' => $this->description,
             'num_assigned_hall' => $this->num_assigned_hall,
             'hall_assignment_status' => $this->hall_assignment_status,

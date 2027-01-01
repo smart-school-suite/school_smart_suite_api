@@ -66,8 +66,15 @@ class AblyService
             default => [],
         };
 
-        foreach ($this->recentElectionIds($branch) as $electionId) {
-            $channels[] = "private:election.results.{$branch}.{$electionId}";
+        // A teacher keeps this token when they switch between their branches.
+        $branches = $user instanceof Teacher
+            ? $user->memberships()->current()->where('status', 'active')->pluck('school_branch_id')->all()
+            : [$branch];
+
+        foreach ($branches as $branchId) {
+            foreach ($this->recentElectionIds((string) $branchId) as $electionId) {
+                $channels[] = "private:election.results.{$branchId}.{$electionId}";
+            }
         }
 
         // Live analytics, for admins who may read the matching reports.

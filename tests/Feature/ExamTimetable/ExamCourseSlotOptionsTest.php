@@ -55,7 +55,7 @@ class ExamCourseSlotOptionsTest extends TestCase
         ]);
 
         foreach (['t1' => 'Ada', 't2' => 'Ben', 't3' => 'Cleo'] as $id => $name) {
-            DB::table('teachers')->insert(['id' => $id, 'name' => $name, 'first_name' => $name, 'last_name' => 'T', 'password' => 'x', 'username' => $id, 'email' => "{$id}@example.test", 'gender_id' => 'g', 'school_branch_id' => 'b']);
+            $this->seedTeacher(['id' => $id, 'name' => $name, 'first_name' => $name, 'last_name' => 'T', 'password' => 'x', 'username' => $id, 'email' => "{$id}@example.test", 'gender_id' => 'g', 'school_branch_id' => 'b']);
             DB::table('exam_invigilators')->insert(['id' => "inv-{$id}", 'school_branch_id' => 'b', 'exam_id' => 'exam', 'actorable_id' => $id, 'actorable_type' => Teacher::class]);
         }
         // Ada teaches Algorithms, so she never invigilates it.

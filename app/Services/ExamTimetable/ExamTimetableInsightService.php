@@ -42,6 +42,7 @@ class ExamTimetableInsightService
         'min_sessions' => 'Fewest exams that day',
         'date_exclusions' => 'Excluded date',
         'candidates_per_invigilator' => 'Candidates per invigilator',
+        'course_requested_slot' => 'Requested exam time',
     ];
 
     public function __construct(

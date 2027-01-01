@@ -3,7 +3,7 @@
 namespace App\AnalyticsEngine\Query;
 
 use App\AnalyticsEngine\Context\TenantDirectory;
-use App\Models\Edumanageadmin;
+use App\Models\AppAdmin;
 use App\Models\Schooladmin;
 
 /**
@@ -26,7 +26,7 @@ class AnalyticsAuthorizer
 
     public function allows(?object $user, AnalyticsScope $scope): bool
     {
-        if ($user instanceof Edumanageadmin) {
+        if ($user instanceof AppAdmin) {
             return in_array((string) $user->getKey(), config('analytics.access.platform_admin_ids'), true);
         }
         if (! $user instanceof Schooladmin || ! $user->school_branch_id) {

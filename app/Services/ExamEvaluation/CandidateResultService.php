@@ -22,11 +22,16 @@ use Illuminate\Support\Str;
  *
  * The result is stored in student_results (gpa, total_score, exam_status,
  * score_details) whenever scores are added or updated, and removed with
- * the scores. Stats and the exam update rules read it from there.
+ * the scores. A candidate still missing marks in some courses
+ * (exam_candidates.pending_courses) has no result yet.
+ * Stats and the exam update rules read it from there.
  */
 class CandidateResultService
 {
     public const PASSING_GPA = 'grade.passing_gpa';
+
+    /** @var array<string, Collection> the course ids of each exam */
+    private array $courses = [];
 
     /** The candidate's result from their recorded scores, without storing it. */
     public function evaluate(ExamCandidate $candidate): array
@@ -37,14 +42,22 @@ class CandidateResultService
         return self::summarise($candidate->examScores, $passingGpa);
     }
 
-    /** Evaluates the candidate and stores the result; returns the summary. */
-    public function record(ExamCandidate $candidate): array
+    /**
+     * Evaluates the candidate and stores the result; returns the summary.
+     * With `recount`, when a course's mark was added or removed on its own,
+     * the courses still to mark are counted again. Changing marks never makes
+     * a complete candidate incomplete, even if the class has new courses since.
+     */
+    public function record(ExamCandidate $candidate, bool $recount = false): array
     {
         $candidate->unsetRelation('examScores');
+        if ($recount || $candidate->pending_courses) {
+            $this->countPending($candidate);
+        }
         $candidate->loadMissing(['student', 'exam.schoolYear.specialty']);
         $summary = $this->evaluate($candidate);
 
-        if ($summary['courses'] === 0) {
+        if ($summary['courses'] === 0 || $candidate->pending_courses) {
             $this->forget($candidate);
             return $summary;
         }
@@ -85,6 +98,16 @@ class CandidateResultService
         }
 
         return $summary;
+    }
+
+    private function countPending(ExamCandidate $candidate): void
+    {
+        $marked = $candidate->examScores()->pluck('course_id');
+        $exam = $candidate->exam;
+        $pending = $marked->isEmpty() || ! $exam ? 0 : ($this->courses[$exam->id] ??= ExamCourses::of($exam)->pluck('id'))->diff($marked)->count();
+        if ($pending !== (int) $candidate->pending_courses) {
+            $candidate->forceFill(['pending_courses' => $pending])->save();
+        }
     }
 
     /** Removes the candidate's stored result, e.g. when their scores are deleted. */

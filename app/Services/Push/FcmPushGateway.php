@@ -48,7 +48,13 @@ class FcmPushGateway implements PushGateway
         } catch (AuthenticationError $e) {
             $code = $this->fcmErrorCode($e) ?? 'AUTHENTICATION_ERROR';
             if ($code === 'SENDER_ID_MISMATCH') {
-                return PushResult::invalidToken($code, 'The token belongs to another Firebase project.');
+                // Either an old token from another Firebase project, or (for
+                // every device at once) FIREBASE_CREDENTIALS from a project
+                // other than the apps' google-services.json. The second is a
+                // server mistake that must not wipe every student's device,
+                // so this is a failure (the device goes after repeated ones),
+                // not an invalid token.
+                return PushResult::failed($code, 'The token belongs to another Firebase project than FIREBASE_CREDENTIALS (check FCM_PROJECT_ID matches the apps).');
             }
             return PushResult::failed($code, 'FCM refused the service-account credentials (THIRD_PARTY_AUTH_ERROR or permissions).');
         } catch (QuotaExceeded $e) {
@@ -68,6 +74,37 @@ class FcmPushGateway implements PushGateway
         }
     }
 
+    /**
+     * Checks the service account against FCM without sending anything: a
+     * validate-only request to a made-up token. FCM answering "bad token"
+     * means it accepted the credentials. For push:diagnose.
+     *
+     * @return array{ok: bool, code: string, message: string}
+     */
+    public function verifyCredentials(): array
+    {
+        try {
+            $this->messaging()->validate(new RawMessageFromArray([
+                'token' => 'push-diagnose-check-token',
+                'notification' => ['title' => 'check', 'body' => 'check'],
+            ]));
+            return ['ok' => true, 'code' => 'OK', 'message' => 'FCM accepted the credentials.'];
+        } catch (InvalidMessage | NotFound $e) {
+            return ['ok' => true, 'code' => 'OK', 'message' => 'FCM accepted the credentials (and rejected the made-up token, as expected).'];
+        } catch (AuthenticationError $e) {
+            return ['ok' => false, 'code' => $this->fcmErrorCode($e) ?? 'AUTHENTICATION_ERROR', 'message' => 'FCM refused the service account: wrong project, revoked key, or the account lacks the "Firebase Cloud Messaging API Admin" role / the FCM API is disabled.'];
+        } catch (ApiConnectionFailed $e) {
+            return ['ok' => false, 'code' => 'CONNECTION_FAILED', 'message' => 'Could not reach fcm.googleapis.com / oauth2.googleapis.com from this server.'];
+        } catch (MessagingException $e) {
+            return ['ok' => false, 'code' => $this->fcmErrorCode($e) ?? 'MESSAGING_ERROR', 'message' => 'FCM returned an unexpected error.'];
+        } catch (RuntimeException $e) {
+            return ['ok' => false, 'code' => 'CONFIGURATION', 'message' => $e->getMessage()];
+        } catch (Throwable $e) {
+            // Google's OAuth library throws its own exceptions for a key it cannot use.
+            return ['ok' => false, 'code' => 'UNEXPECTED', 'message' => class_basename($e) . ' while getting an access token (is the private key intact?).'];
+        }
+    }
+
     /** The FCM v1 message. Exposed for tests. */
     public function payload(string $token, PushMessage $message): array
     {
@@ -84,6 +121,13 @@ class FcmPushGateway implements PushGateway
                 'notification' => [
                     'channel_id' => $this->config['android_channel_id'] ?? 'sss-general',
                     'tag' => $message->notificationId,
+                    // Heads-up with sound and vibration, also on Android 7 and
+                    // below (no channels) and if the channel does not exist yet.
+                    'sound' => 'default',
+                    'notification_priority' => 'PRIORITY_HIGH',
+                    'default_vibrate_timings' => true,
+                    // The lock screen shows that a notification came, not its text.
+                    'visibility' => 'PRIVATE',
                 ],
             ],
             'apns' => [

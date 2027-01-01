@@ -4,6 +4,7 @@ namespace App\Services\SemesterTimetable;
 
 use App\Jobs\SemesterTimetable\PushSemesterTimetableUpdated;
 use App\Services\Notification\StudentNotifier;
+use App\Services\Notification\TeacherNotifier;
 use App\Exceptions\AppException;
 use App\Exceptions\SemesterTimetable\TimetableActivationConflict;
 use App\Models\SchoolSemester;
@@ -14,6 +15,7 @@ use App\Models\SemesterTimetable\SemesterTimetableVersion;
 use App\Schedular\SemesterTimetable\Solution\Support\Text;
 use App\Schedular\SemesterTimetable\Solution\Support\Time;
 use App\Services\SemesterTimetable\Support\ActiveCommitments;
+use App\Support\Teacher\TeacherSharing;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -40,10 +42,17 @@ class ActivateSemesterTimetableService
 
     public function activate(object $currentSchool, string $versionId): array
     {
-        return DB::transaction(function () use ($currentSchool, $versionId) {
+        // Read before the transaction: see TeacherSharing::lock().
+        $teacherIds = $this->teacherIds($this->prepare($currentSchool, $versionId)[2]);
+
+        return DB::transaction(function () use ($currentSchool, $versionId, $teacherIds) {
+            // One activation at a time per branch, and per teacher across branches.
             Schoolbranches::whereKey($currentSchool->id)->lockForUpdate()->first();
+            TeacherSharing::lock($teacherIds);
 
             [$version, $semester, $slots] = $this->prepare($currentSchool, $versionId);
+            TeacherSharing::ensureLocked($this->teacherIds($slots), $teacherIds);
+            TeacherSharing::ensureInBranch($currentSchool->id, $teacherIds);
             $conflicts = $this->conflicts($currentSchool, $version, $semester, $slots);
 
             if (!empty($conflicts)) {
@@ -54,6 +63,9 @@ class ActivateSemesterTimetableService
             $semesterVersionIds = SemesterTimetableVersion::where('school_branch_id', $currentSchool->id)
                 ->where('school_semester_id', $semester->id)
                 ->pluck('id');
+
+            $teachers = app(TeacherNotifier::class);
+            $lessonsBefore = $teachers->lessonsNow((string) $semester->id);
 
             SemesterTimetableSlot::where('school_branch_id', $currentSchool->id)
                 ->whereIn('version_id', $semesterVersionIds)
@@ -79,6 +91,7 @@ class ActivateSemesterTimetableService
 
             $semester->update(['timetable_published' => true]);
             // Queued until the commit: nothing is sent if activation fails.
+            $teachers->lessonsPublished((string) $semester->id, $lessonsBefore, updated: (bool) $previous);
             if ($previous) {
                 // Switching versions is an update: students get a push only.
                 PushSemesterTimetableUpdated::dispatch((string) $semester->id)->afterCommit();
@@ -182,7 +195,13 @@ class ActivateSemesterTimetableService
         return [$version, $semester, $slots];
     }
 
-    private function generatedSlots(object $currentSchool, SemesterTimetableVersion $version): Collection
+    /** @return array<int, string> */
+    private function teacherIds(Collection $slots): array
+    {
+        return $slots->pluck('teacher_id')->filter()->unique()->values()->all();
+    }
+
+    protected function generatedSlots(object $currentSchool, SemesterTimetableVersion $version): Collection
     {
         $timetable = SemesterTimetable::where('school_branch_id', $currentSchool->id)
             ->where('timetable_version_id', $version->id)
@@ -238,6 +257,17 @@ class ActivateSemesterTimetableService
             }
         }
 
+        // Teachers may have been booked by another branch since this version was generated.
+        $elsewhere = $this->commitments->teacherLessonsElsewhere($currentSchool->id, $this->teacherIds($lessons), [$semester->id]);
+
+        foreach ($lessons as $slot) {
+            foreach ($elsewhere as $other) {
+                if ($this->clash($slot, $other) === 'teacher') {
+                    $conflicts[] = $this->conflict('teacher', 'other_branch', $slot, $other);
+                }
+            }
+        }
+
         return collect($conflicts)
             ->unique(fn(array $conflict) => implode('|', [
                 $conflict['type'],
@@ -283,12 +313,14 @@ class ActivateSemesterTimetableService
         $where = match ($against) {
             'this_timetable' => 'in this timetable',
             'active_timetable' => 'in ' . ($other['source'] ?? 'another active timetable'),
+            'other_branch' => $other['source'],
             default => 'a joint course still in use',
         };
 
-        $message = match ($clash) {
-            'teacher' => ($slot['teacher_name'] ?? 'The teacher') . " would teach {$course} and {$otherCourse} at the same time on {$when} ({$otherCourse} is {$where}).",
-            'hall' => ($slot['hall_name'] ?? 'The hall') . " would host {$course} and {$otherCourse} at the same time on {$when} ({$otherCourse} is {$where}).",
+        $message = match (true) {
+            $against === 'other_branch' => ($slot['teacher_name'] ?? 'The teacher') . " would teach {$course} on {$when}, but teaches at {$where} " . Text::time($other['start_time'], $other['end_time']) . ' that day.',
+            $clash === 'teacher' => ($slot['teacher_name'] ?? 'The teacher') . " would teach {$course} and {$otherCourse} at the same time on {$when} ({$otherCourse} is {$where}).",
+            $clash === 'hall' => ($slot['hall_name'] ?? 'The hall') . " would host {$course} and {$otherCourse} at the same time on {$when} ({$otherCourse} is {$where}).",
             default => "{$course} on {$when} overlaps the joint course {$otherCourse}, which this class also attends.",
         };
 

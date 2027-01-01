@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Teacher\TeacherAppController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\SchoolEvent\SchoolEventController;
 
@@ -26,3 +27,5 @@ Route::get('/draft', [SchoolEventController::class, 'getDraftSchoolEvents'])->na
 Route::get('/draft/event-category/{eventCategoryId}', [SchoolEventController::class, 'getDraftSchoolEventsByCategory'])->name("get.draft.school.events.by.category");
 Route::get('/student/event-upcoming', [SchoolEventController::class, 'getStudentUpcomingSchoolEvents'])->name("get.upcoming.school.events");
 Route::get('/student/events/{schoolEventId}', [SchoolEventController::class, 'getStudentSchoolEventDetails'])->name("get.student.school.event.details");
+Route::get('/teacher/event-upcoming', [TeacherAppController::class, 'upcomingEvents'])->name('teacher.events.upcoming');
+Route::get('/teacher/events/{schoolEventId}', [TeacherAppController::class, 'event'])->name('teacher.events.show');

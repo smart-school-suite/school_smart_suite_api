@@ -7,6 +7,7 @@ use App\Models\Teacher;
 use App\Models\Teacher\TeacherSpecialty;
 use App\Services\Import\ImportRowException;
 use App\Services\Import\ImportType;
+use App\Services\Notification\TeacherNotifier;
 
 /**
  * Assigns teachers to specialties from a spreadsheet: one row is a teacher
@@ -19,6 +20,9 @@ use App\Services\Import\ImportType;
  */
 class TeacherSpecialtyImportJob extends BaseImportJob
 {
+    /** @var array<string, array<int, string>> teacher id => what they were given, told in one notification each */
+    private array $assigned = [];
+
     public static function importType(): ImportType
     {
         return ImportType::TEACHER_SPECIALTY;
@@ -90,9 +94,9 @@ class TeacherSpecialtyImportJob extends BaseImportJob
             throw ImportRowException::alreadyExists('The teacher is already assigned to this specialty.', 'teacher', $row['teacher_name']);
         }
 
-        $teacher = Teacher::where('school_branch_id', $this->schoolBranchId)->findOrFail($row['teacher_id']);
+        $teacher = Teacher::inBranch($this->schoolBranchId)->findOrFail($row['teacher_id']);
 
-        if (!$teacher->levels()->where('levels.id', $row['level_id'])->exists()) {
+        if (!$teacher->levels()->wherePivot('school_branch_id', $this->schoolBranchId)->where('levels.id', $row['level_id'])->exists()) {
             throw ImportRowException::notAllowed(
                 "The teacher is not allowed to teach this specialty's level. Add the level to the teacher's teaching levels first.",
                 'teacher',
@@ -102,6 +106,15 @@ class TeacherSpecialtyImportJob extends BaseImportJob
 
         $teacher->specialties()->attach($row['specialty_id'], ['school_branch_id' => $this->schoolBranchId]);
 
+        $this->assigned[$row['teacher_id']][] = $row['specialty_id'];
+
         return self::OUTCOME_CREATED;
+    }
+
+    protected function afterImport(): void
+    {
+        foreach ($this->assigned as $teacherId => $ids) {
+            app(TeacherNotifier::class)->specialtiesAssigned((string) $teacherId, $this->schoolBranchId, $ids);
+        }
     }
 }

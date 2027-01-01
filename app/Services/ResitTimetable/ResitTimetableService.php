@@ -3,6 +3,7 @@
 namespace App\Services\ResitTimetable;
 
 use App\Services\Notification\StudentNotifier;
+use App\Services\Notification\TeacherNotifier;
 use App\Exceptions\AppException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -147,6 +148,7 @@ class ResitTimetableService
             $exam->save();
             DB::commit();
             app(StudentNotifier::class)->resitTimetablePublished((string) $exam->id);
+            app(TeacherNotifier::class)->papersPublished((string) $exam->id, [], updated: false, resit: true);
 
             AdminActionEvent::dispatch(
                 [
@@ -264,6 +266,7 @@ class ResitTimetableService
                 ->get()
                 ->keyBy('id');
 
+            $papersBefore = app(TeacherNotifier::class)->papersNow($resitExamId, resit: true);
             $updatedIds = [];
 
             foreach ($entries as $entry) {
@@ -325,6 +328,7 @@ class ResitTimetableService
             DB::commit();
             if (!empty($updatedIds)) {
                 app(StudentNotifier::class)->resitTimetablePublished($resitExamId, updated: true);
+                app(TeacherNotifier::class)->papersPublished((string) $resitExamId, $papersBefore, updated: true, resit: true);
             }
             AdminActionEvent::dispatch(
                 [

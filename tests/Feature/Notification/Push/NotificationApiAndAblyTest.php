@@ -15,6 +15,7 @@ use Tests\TestCase;
 /** The in-app notification endpoints and the Ably token's reach. */
 class NotificationApiAndAblyTest extends TestCase
 {
+    use \Tests\Concerns\ActivatesStudents;
     use RefreshDatabase, SeedsNotificationUsers;
 
     protected function setUp(): void
@@ -26,6 +27,8 @@ class NotificationApiAndAblyTest extends TestCase
             $this->notification("n-$i", 'stu-1', $i <= 2 ? now() : null, now()->subMinutes(10 - $i));
         }
         $this->notification('n-other', 'stu-2');
+
+        $this->activateStudents();
     }
 
     private function notification(string $id, string $studentId, $readAt = null, $createdAt = null): void
@@ -65,6 +68,30 @@ class NotificationApiAndAblyTest extends TestCase
         $this->postJson('/api/v1/student/notification/read')->assertOk()->assertJsonPath('data.updated', 2);
         $this->getJson('/api/v1/student/notifications/unread-count')->assertJsonPath('data.unread', 0);
         $this->assertNull(DB::table('notifications')->where('id', 'n-other')->value('read_at'), "another student's stays unread");
+    }
+
+    public function test_marking_the_notifications_seen_on_screen_as_read(): void
+    {
+        $this->signIn('student', 'stu-1')
+            ->postJson('/api/v1/student/notifications/mark-read', ['ids' => ['n-5', 'n-4', 'n-4', 'n-1', 'n-other', 'missing']])
+            ->assertOk()
+            ->assertJsonPath('data.updated', 2);
+
+        $this->assertNotNull(DB::table('notifications')->where('id', 'n-5')->value('read_at'));
+        $this->assertNotNull(DB::table('notifications')->where('id', 'n-4')->value('read_at'));
+        $this->assertNull(DB::table('notifications')->where('id', 'n-3')->value('read_at'), 'one not on screen stays unread');
+        $this->assertNull(DB::table('notifications')->where('id', 'n-other')->value('read_at'), "another student's stays unread");
+        $this->getJson('/api/v1/student/notifications/unread-count')->assertJsonPath('data.unread', 1);
+    }
+
+    public function test_marking_seen_notifications_needs_a_short_list_of_ids(): void
+    {
+        $this->signIn('student', 'stu-1');
+        $this->postJson('/api/v1/student/notifications/mark-read', [])->assertUnprocessable();
+        $this->postJson('/api/v1/student/notifications/mark-read', ['ids' => []])->assertUnprocessable();
+        $this->postJson('/api/v1/student/notifications/mark-read', ['ids' => array_map(fn ($i) => "n-$i", range(1, 101))])->assertUnprocessable();
+        $this->postJson('/api/v1/student/notifications/mark-read', ['ids' => [['nested']]])->assertUnprocessable();
+        $this->getJson('/api/v1/student/notifications/unread-count')->assertJsonPath('data.unread', 3);
     }
 
     public function test_a_student_cannot_read_or_delete_someone_elses_notification(): void

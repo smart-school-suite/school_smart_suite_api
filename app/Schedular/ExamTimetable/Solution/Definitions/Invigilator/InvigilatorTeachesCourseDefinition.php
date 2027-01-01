@@ -3,6 +3,7 @@
 namespace App\Schedular\ExamTimetable\Solution\Definitions\Invigilator;
 
 use App\Constant\Violation\ExamTimetable\Invigilator\InvigilatorTeachesCourse as Violation;
+use App\Schedular\ExamTimetable\Solution\DTO\Issue;
 use App\Schedular\ExamTimetable\Solution\DTO\Subject;
 use App\Schedular\ExamTimetable\Solution\Support\SolutionContext;
 use App\Schedular\ExamTimetable\Solution\Support\Text;
@@ -31,6 +32,15 @@ class InvigilatorTeachesCourseDefinition extends InvigilatorBusyDefinition
             $obstacle,
             'Assign an invigilator to this exam who does not teach ' . Text::course($obstacle, $context)
         )];
+    }
+
+    /**
+     * When the exam is also short of invigilators, teaching the course is
+     * part of that shortage (its reason counts them), not a second obstacle.
+     */
+    public function coveredBy(Subject $obstacle, Issue $issue): bool
+    {
+        return collect($issue->obstacles)->contains(fn(Subject $other) => $other->type === \App\Constant\Violation\ExamTimetable\Invigilator\InvigilatorUnavailable::KEY);
     }
 
     public function reason(Subject $obstacle, ?SolutionContext $context = null): string

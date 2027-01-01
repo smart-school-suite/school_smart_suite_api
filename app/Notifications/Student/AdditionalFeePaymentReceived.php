@@ -24,7 +24,7 @@ class AdditionalFeePaymentReceived extends StudentNotification
         return "We received your payment of **{$this->amount}** for {$this->category}{$ref}. This fee is now **paid**.";
     }
 
-    public function ids(): array { return ['additional_fee_id' => $this->feeId]; }
+    public function ids(): array { return ['additional_fee_id' => $this->feeId, 'transaction_reference' => $this->reference]; }
 
     public function route(): ?string { return '/setting/finances/AdditionalFee'; }
 }

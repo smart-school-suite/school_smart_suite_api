@@ -21,6 +21,21 @@ class NotificationService
         return ['id' => $id, 'read_at' => $notification->read_at];
     }
 
+    /**
+     * Marks the given notifications read, in one UPDATE. Ids that are not
+     * the user's, or already read, are left alone.
+     *
+     * @param  array<int, string>  $ids
+     * @return array{updated: int, read_at: string}
+     */
+    public function markManyAsRead($user, array $ids): array
+    {
+        $now = now();
+        $updated = $user->unreadNotifications()->whereIn('id', array_values(array_unique($ids)))->update(['read_at' => $now]);
+
+        return ['updated' => $updated, 'read_at' => $now->toIso8601String()];
+    }
+
     /** Newest first, paginated; $status is all, unread or read. */
     public function feed($user, string $status = 'all', int $perPage = 20)
     {

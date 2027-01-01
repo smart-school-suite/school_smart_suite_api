@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Teacher\TeacherAppController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\SemesterTimetable\SemesterTimetableController;
 
@@ -18,4 +19,6 @@ Route::post('/version/{versionId}/activate', [SemesterTimetableController::class
 Route::get('/version/{versionId}/activation-check', [SemesterTimetableController::class, 'checkTimetableActivation'])->name('semesterTimetable.version.activationCheck');
 Route::get('/school-semester/{schoolSemesterId}/active-timetable', [SemesterTimetableController::class, 'getActiveTimetable'])->name('semesterTimetable.active.get');
 Route::get('/student/{studentId}/current', [SemesterTimetableController::class, 'getStudentTimetable'])->name('semesterTimetable.student.current');
+Route::get('/teacher/current', [TeacherAppController::class, 'timetable'])->name('semesterTimetable.teacher.current');
+Route::get('/teacher/schedule', [TeacherAppController::class, 'schedule'])->name('semesterTimetable.teacher.schedule');
 Route::post('/test/test/preference-engine', [SemesterTimetableController::class, 'generateTimetableWithPreference'])->name('semesterTimetable.test.preference');

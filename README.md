@@ -33,7 +33,7 @@ repository. The API also provides sign-in for students and teachers.
 14. [License and support](#license-and-support)
 
 Further reading in [`docs/`](docs):
-[deployment](docs/deployment.md) · [development workflow](docs/development-workflow.md) · [secrets and configuration](docs/secrets.md) · [analytics engine](docs/analytics.md)
+[deployment](docs/deployment.md) · [development workflow](docs/development-workflow.md) · [secrets and configuration](docs/secrets.md) · [course materials](docs/course-materials.md)
 
 ---
 
@@ -97,7 +97,7 @@ routes under `/api/v1`).
 may have configuration, but nothing in `app/` uses them yet. Treat them as planned, not available:
 
 - Laravel Scout with Meilisearch: no model is `Searchable`.
-- `pusher/pusher-php-server` and `spatie/laravel-medialibrary`.
+- `laravel-clickhouse`, `pusher/pusher-php-server` and `spatie/laravel-medialibrary`.
 - `kreait/firebase-php`: `App\Services\FireBaseService` exists but nothing calls it.
 - Gemini: `App\Services\Gemini\GeminiClientService` exists but nothing calls it.
 
@@ -177,6 +177,10 @@ SSS uses **one shared database with row-level tenant isolation**:
 - Controllers pass `currentSchool` to services, and **every service query is scoped with
   `where('school_branch_id', $currentSchool->id)`**. This scoping is what enforces isolation:
   there is no global query scope, so each new query must apply it explicitly.
+- **Teachers can work in several branches**, also of different schools. `teachers` holds who they
+  are (one account, no branch); `teacher_school_branches` holds where they work, with their status
+  and history there. Load a branch's teachers with `Teacher::inBranch($currentSchool->id)`, never
+  with a `school_branch_id` on `teachers`. See [`docs/teachers.md`](docs/teachers.md).
 - Creating a school administrator is also checked against the branch's subscription limit by
   `LimitSchoolAdmin`, which identifies the branch from the `API-KEY` header. Similar middleware
   for students, teachers and parents exists in `app/Http/Middleware` but isn't applied to any
@@ -299,7 +303,7 @@ repository is public.
 | Queue, cache and sessions | `QUEUE_CONNECTION`, `CACHE_STORE`, `SESSION_DRIVER`, `REDIS_*` | `.env.example` uses the `database` drivers |
 | Mail | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`, `MAIL_FROM_NAME`, `RESEND_API_KEY` | `MAIL_MAILER=resend` uses the Resend API |
 | Broadcasting | `BROADCAST_CONNECTION`, `ABLY_KEY` | `ably` broadcasts through Ably; `log` (the `.env.example` value) writes events to the log |
-| File storage | `FILESYSTEM_DISK`, `AWS_*`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT`, `R2_URL` | |
+| File storage | `FILESYSTEM_DISK`, `AWS_*`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT`, `R2_URL`, `R2_MATERIALS_BUCKET`, `COURSE_MATERIAL_MAX_MB` | |
 | Monitoring | `SENTRY_LARAVEL_DSN`, `SENTRY_TRACES_SAMPLE_RATE`, `LOG_CHANNEL`, `LOG_LEVEL` | |
 | Branding | `SSS_EMAIL_LOGO_URL`, `SSS_SUPPORT_EMAIL` | Used by email templates ([`config/sss.php`](config/sss.php)) |
 | Container | `RUN_MIGRATIONS`, `ENABLE_SCHEDULER`, `ENABLE_QUEUE_WORKER` | Read by [`docker/entrypoint.sh`](docker/entrypoint.sh) |
@@ -342,10 +346,17 @@ sequenceDiagram
 
 Every prefix also provides `/password/reset`, `/password/reset/verify-otp`,
 `/password/reset/update`, `/password/change`, `/me` and `/logout`. The OTP routes differ slightly:
-school administrators, teachers and students use `/verify-otp` (with `/resend-otp` or
-`/request-otp`); platform administrators use `/otp/verify` and `/otp/resend`. Sanctum tokens
-don't expire (`expiration` is `null` in [`config/sanctum.php`](config/sanctum.php)) until the
+every prefix has `/verify-otp`, with `/resend-otp` or `/request-otp` to get a new code (platform and
+school administrators use `/resend-otp`). Sanctum tokens don't expire (`expiration` is `null` in [`config/sanctum.php`](config/sanctum.php)) until the
 user logs out.
+
+There is no public sign-up for platform administrators. Create the first one on the server; the
+generated password is emailed to them, and they can add others with
+`POST /api/v1/auth/app-admin/register`:
+
+```bash
+php artisan app-admin:create "Full Name" admin@example.com "+237600000000"
+```
 
 ### Request conventions
 
@@ -354,6 +365,7 @@ user logs out.
 | `Accept` | `application/json` | Required. Structured errors are only rendered for requests that expect JSON |
 | `Authorization` | `Bearer {token}` | Every route except sign-in, OTP and password-reset routes |
 | `Content-Type` | `application/json` or `multipart/form-data` (uploads, imports) | |
+| `X-School-Branch` | Id of the branch a teacher is working in | Optional, on teacher requests. Without it the API uses their default branch |
 | `API-KEY` | The school branch's API key | Only on `POST /api/v1/auth/school-admin/register`, to check the plan limit |
 
 Identifiers are UUID strings. Dates are `YYYY-MM-DD`; date-times are ISO 8601. Bulk endpoints take
@@ -522,7 +534,6 @@ In production, supervisor runs `php artisan schedule:work`. Tasks are defined in
 | `admin:activation-code-renewal-reminder-notification` | Daily 12:00 |
 | `create-system-academic-year-command` | Monthly, 1st at 00:00 |
 | `elections:update-statuses` | Every 15 minutes |
-| `analytics:sample` | Every minute, only with `ANALYTICS_ENABLED=true` |
 
 Staging only runs the scheduler when `ENABLE_SCHEDULER=true`.
 

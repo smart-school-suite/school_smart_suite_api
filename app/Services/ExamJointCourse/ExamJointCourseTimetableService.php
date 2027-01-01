@@ -23,6 +23,7 @@ use App\Models\TeacherCoursePreference;
 use App\Schedular\ExamTimetable\Placement\Support\Time;
 use App\Schedular\ExamTimetable\Solution\Support\Text;
 use App\Services\ExamJointCourse\Support\JointExamSlotFinder;
+use App\Services\ResitTimetable\Support\ActiveExamSessions;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Collection;
@@ -480,7 +481,7 @@ class ExamJointCourseTimetableService
             ->values()
             ->all();
 
-        $invigilators = $this->invigilators($jointCourse, $examIds, $sessions->reject($isThisCourse));
+        $invigilators = $this->invigilators($jointCourse, $examIds, $sessions->reject($isThisCourse), $first, $last);
 
         return [
             'dates' => collect($dates)->mapWithKeys(fn(string $date) => [$date => [$windowStart, $windowEnd]])->all(),
@@ -597,7 +598,7 @@ class ExamJointCourseTimetableService
     }
 
     /** One entry per person who invigilates any linked exam. */
-    private function invigilators(ExamJointCourse $jointCourse, array $examIds, Collection $sessions): array
+    private function invigilators(ExamJointCourse $jointCourse, array $examIds, Collection $sessions, ?string $first, ?string $last): array
     {
         $people = ExamInvigilator::where('school_branch_id', $jointCourse->school_branch_id)
             ->whereIn('exam_id', $examIds)
@@ -609,6 +610,12 @@ class ExamJointCourseTimetableService
             ->where('course_id', $jointCourse->course_id)
             ->pluck('teacher_id')
             ->flip();
+
+        if ($first) {
+            // Teachers also invigilate in the other branches they work in.
+            $keys = $people->map(fn(ExamInvigilator $invigilator) => $this->personKey($invigilator->actorable_type, $invigilator->actorable_id));
+            $sessions = $sessions->concat(app(ActiveExamSessions::class)->elsewhere($jointCourse->school_branch_id, $keys->all(), $first, $last));
+        }
 
         $busy = [];
         foreach ($sessions as $session) {
