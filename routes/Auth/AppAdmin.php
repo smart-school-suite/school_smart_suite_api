@@ -11,6 +11,7 @@ use App\Http\Controllers\Auth\AppAdmin\PasswordResetController;
 
 // Registration
 Route::post('/create-app.apdmin', [CreateAppAdminController::class, 'createAppAdmin'])
+    ->middleware('app-admin')
     ->name('create.app.admin');
 
 // Login
@@ -32,7 +33,7 @@ Route::post('/otp/resend', [ValidateOtpController::class, 'requestNewotpCode'])
     ->name('admin.otp.resend');
 
 // Authenticated routes
-Route::middleware('auth:sanctum')->group(function () {
+Route::middleware(['auth:sanctum', 'app-admin'])->group(function () {
     // Logout
     Route::post('/logout', [LogoutAppAdminController::class, 'logoutAppAdmin'])
         ->name('admin.logout');

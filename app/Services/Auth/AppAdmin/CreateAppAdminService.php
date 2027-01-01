@@ -16,7 +16,7 @@ class CreateAppAdminService
         $appAdmin->phone_number = $adminData["phone_number"];
         $appAdmin->password = Hash::make($password);
         $appAdmin->save();
-        SendPasswordVaiMailJob::dispatch($adminData['email'], $password);
+        SendPasswordVaiMailJob::dispatch($password, $adminData['email']);
         return $appAdmin;
     }
 

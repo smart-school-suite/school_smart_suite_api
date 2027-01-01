@@ -44,6 +44,7 @@ class AppAdminPasswordResetService
 
         $otpRecord = OTP::where('otp', $otp)
             ->where('token_header', $otpTokenHeader)
+            ->where('actorable_type', Edumanageadmin::class)
             ->first();
 
         if (!$otpRecord) {
@@ -72,7 +73,9 @@ class AppAdminPasswordResetService
 
         $password_reset_token = $request->header('PASSWORD_RESET_TOKEN');
 
-        $passwordResetToken = PasswordResetToken::where('token', $password_reset_token)->first();
+        $passwordResetToken = PasswordResetToken::where('token', $password_reset_token)
+            ->where('actorable_type', Edumanageadmin::class)
+            ->first();
 
         if (!$passwordResetToken) {
             return ApiResponseService::error("Invalid Password Reset Token", null, 400);

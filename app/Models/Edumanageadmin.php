@@ -35,7 +35,7 @@ class Edumanageadmin extends Model
     ];
 
     public $keyType = 'string';
-    public $table = 'edumanage_admin';
+    public $table = 'sss_admins';
     public $incrementing = false;
     protected $authTokenColumn = 'token';
 

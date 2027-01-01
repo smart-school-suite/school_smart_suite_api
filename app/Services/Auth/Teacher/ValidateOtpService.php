@@ -82,7 +82,9 @@ class ValidateOtpService
 
     public function requestOtp($otpTokenHeader)
     {
-        $otpRecord = OTP::where('token_header', $otpTokenHeader)->first();
+        $otpRecord = OTP::where('token_header', $otpTokenHeader)
+            ->where('actorable_type', Teacher::class)
+            ->first();
 
         if (!$otpRecord) {
             throw new AppException(

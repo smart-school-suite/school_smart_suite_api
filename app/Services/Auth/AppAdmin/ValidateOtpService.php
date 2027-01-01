@@ -2,6 +2,7 @@
 
 namespace App\Services\Auth\AppAdmin;
 
+use App\Jobs\AuthenticationJobs\SendOTPViaEmailJob;
 use App\Models\OTP;
 use App\Services\ApiResponseService;
 use Carbon\Carbon;
@@ -17,6 +18,7 @@ class ValidateOtpService
 
         $otpRecord = OTP::where('otp', $otp)
             ->where('token_header', $tokenHeader)
+            ->where('actorable_type', Edumanageadmin::class)
             ->first();
 
         if (!$otpRecord) {
@@ -38,11 +40,15 @@ class ValidateOtpService
         return $token;
     }
 
+    /** The new code only goes to the admin's e-mail address, never into the response. */
     public function requestOtp($otpTokenHeader) {
 
-        $otpRecord = OTP::where('token_header', $otpTokenHeader)->first();
+        $otpRecord = OTP::where('token_header', $otpTokenHeader)
+            ->where('actorable_type', Edumanageadmin::class)
+            ->first();
+        $appAdmin = $otpRecord ? Edumanageadmin::find($otpRecord->actorable_id) : null;
 
-        if (!$otpRecord) {
+        if (!$appAdmin) {
             return ApiResponseService::error("Invald OTP token", null, 400);
         }
 
@@ -55,6 +61,8 @@ class ValidateOtpService
             'expires_at' => $expiresAt,
         ]);
 
-        return $newOtp;
+        SendOTPViaEmailJob::dispatch($appAdmin->email, $newOtp, 5);
+
+        return null;
     }
 }

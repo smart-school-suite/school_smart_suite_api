@@ -19,12 +19,10 @@ use App\Models\Schooladmin;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Services\Ably\AblyService;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Schema;
 use Mockery\MockInterface;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\Concerns\SeedsNotificationUsers;
@@ -89,17 +87,7 @@ class ReportApiTest extends TestCase
 
     private function platformAdmin(bool $listed): Edumanageadmin
     {
-        // The migrations create app_admin, the model reads edumanage_admin.
-        if (! Schema::hasTable('edumanage_admin')) {
-            Schema::create('edumanage_admin', function (Blueprint $table) {
-                $table->string('id')->primary();
-                foreach (['name', 'email', 'phone_number', 'profile_picture', 'password'] as $column) {
-                    $table->string($column)->nullable();
-                }
-                $table->timestamps();
-            });
-        }
-        $admin = Edumanageadmin::create(['name' => 'Root', 'email' => 'root@example.com', 'password' => 'x']);
+        $admin = Edumanageadmin::create(['name' => 'Root', 'email' => 'root@example.com', 'phone_number' => '1', 'password' => 'x']);
         config(['analytics.access.platform_admin_ids' => $listed ? [$admin->id] : []]);
         $this->useTokenOf($admin);
 
