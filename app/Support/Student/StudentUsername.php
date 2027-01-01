@@ -5,7 +5,8 @@ namespace App\Support\Student;
 use App\Models\Student;
 
 /**
- * A student's own username: letters, numbers, dots, underscores and emoji.
+ * A student's or teacher's own username: letters, numbers, dots, underscores
+ * and emoji.
  *
  * Length is counted in what a person sees as one character (a grapheme), so
  * "👩🏽‍💻" counts once although it is several code points. The students app
@@ -92,16 +93,16 @@ class StudentUsername
     }
 
     /**
-     * Whether another student already has exactly this username. The column's
+     * Whether another student (or teacher, with $model) already has exactly this username. The column's
      * collation can treat different emoji as equal (utf8mb4_unicode_ci weighs
      * every emoji the same), so the database only narrows the candidates and
      * the exact comparison happens here.
      */
-    public static function isTaken(string $username, ?string $ignoreStudentId = null): bool
+    public static function isTaken(string $username, ?string $ignoreId = null, string $model = Student::class): bool
     {
-        return Student::query()
+        return $model::query()
             ->whereRaw('LOWER(username) = ?', [$username])
-            ->when($ignoreStudentId, fn ($q) => $q->whereKeyNot($ignoreStudentId))
+            ->when($ignoreId, fn ($q) => $q->whereKeyNot($ignoreId))
             ->pluck('username')
             ->contains(fn ($other) => self::normalize((string) $other) === $username);
     }
