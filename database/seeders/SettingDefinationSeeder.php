@@ -334,6 +334,13 @@ class SettingDefinationSeeder extends Seeder
                 'default_value' => '[]',
                 'description' => 'Choose for each academic level whether the school administration, the teachers, or both enter its CA and exam scores. A level not set here is left to the school administration. Only applies when Who Enters Exam Scores is set to By level.',
             ],
+            [
+                'key' => 'exam.publish_before_full_evaluation',
+                'label' => 'Publish Results Before Every Candidate Is Evaluated',
+                'data_type' => 'boolean',
+                'default_value' => false,
+                'description' => 'When on, an exam\'s results can be published even if some or none of its candidates have been evaluated yet. Students who are evaluated see their results and are notified; a student not yet evaluated sees their result, and is notified, once their last mark is entered. When off, every candidate must be evaluated before the results can be published.',
+            ],
         ];
 
         $this->seedDefinitions('Exam Settings', $settingDefs);

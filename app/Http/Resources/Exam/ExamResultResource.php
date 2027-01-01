@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources\Exam;
 
+use App\Services\Exam\ExamResultPublishPolicy;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -38,6 +39,17 @@ class ExamResultResource extends JsonResource
 
         $isReadyToPublish = $totalCandidates > 0 && $evaluatedCount === $totalCandidates;
 
+        // The school's "Publish Results Before Every Candidate Is Evaluated", read once per request.
+        $beforeFullEvaluation = $request->attributes->get(ExamResultPublishPolicy::KEY);
+        if ($beforeFullEvaluation === null) {
+            $beforeFullEvaluation = app(ExamResultPublishPolicy::class)->allowsBeforeFullEvaluation($this->school_branch_id);
+            $request->attributes->set(ExamResultPublishPolicy::KEY, $beforeFullEvaluation);
+        }
+        $canPublish = ExamResultPublishPolicy::canPublish(
+            ['total' => $totalCandidates, 'not_evaluated' => $notEvaluatedCount],
+            $beforeFullEvaluation
+        );
+
         // Published or scheduled once a publication exists (one per exam);
         // otherwise whether every candidate has been evaluated.
         $publication = $this->relationLoaded('examResultPublication')
@@ -65,6 +77,9 @@ class ExamResultResource extends JsonResource
             'publication_status'        => $publicationStatus,
             'published_at'              => $publishedAt?->toIso8601String(),
             'is_ready_to_publish'       => $isReadyToPublish,
+            // Every candidate evaluated, or the school allows publishing before that.
+            'can_publish'               => $canPublish,
+            'publishes_before_full_evaluation' => $beforeFullEvaluation,
             'total_candidates'          => $totalCandidates,
             'evaluated_candidates'      => $evaluatedCount,
             'not_evaluated_candidates'  => $notEvaluatedCount,

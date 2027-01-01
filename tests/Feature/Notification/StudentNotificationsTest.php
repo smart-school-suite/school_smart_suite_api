@@ -181,8 +181,11 @@ class StudentNotificationsTest extends TestCase
     {
         DB::table('exam_types')->insert(['id' => 'type-1', 'exam_name' => 'First Semester Exam', 'semester_id' => 'sem', 'semester' => 'first', 'type' => 'exam', 'program_name' => 'p']);
         DB::table('exams')->insert(['id' => 'exam-1', 'school_branch_id' => 'branch-1', 'exam_type_id' => 'type-1', 'start_date' => '2027-01-10', 'school_year_id' => 'year-1']);
+        // Both candidates are evaluated (a mark in, none pending), so the results can be published.
         foreach (['stu-1', 'stu-2'] as $student) {
-            DB::table('exam_candidates')->insert(['id' => Str::uuid(), 'exam_id' => 'exam-1', 'student_id' => $student, 'school_branch_id' => 'branch-1']);
+            $candidate = (string) Str::uuid();
+            DB::table('exam_candidates')->insert(['id' => $candidate, 'exam_id' => 'exam-1', 'student_id' => $student, 'school_branch_id' => 'branch-1']);
+            DB::table('exam_scores')->insert(['id' => Str::uuid(), 'score' => 50, 'school_branch_id' => 'branch-1', 'candidate_id' => $candidate, 'course_id' => 'course-a', 'exam_id' => 'exam-1', 'grade_id' => 'grade-1']);
         }
         foreach (['course-a', 'course-b'] as $course) {
             DB::table('student_resits')->insert(['id' => Str::uuid(), 'student_id' => 'stu-2', 'exam_id' => 'exam-1', 'course_id' => $course, 'school_branch_id' => 'branch-1', 'fee' => 5000]);

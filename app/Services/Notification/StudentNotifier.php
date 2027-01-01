@@ -289,7 +289,9 @@ class StudentNotifier
                 ->groupBy('student_id')
                 ->pluck('total', 'student_id');
 
-            ExamCandidate::where('exam_id', $exam->id)->pluck('student_id')->unique()->chunk(500)
+            // Only candidates with a complete result: the others are told when
+            // their last mark is entered (examResultReady).
+            ExamCandidate::where('exam_id', $exam->id)->evaluated()->pluck('student_id')->unique()->chunk(500)
                 ->each(function ($ids) use ($exam, $name, $resits) {
                     $this->recipients($ids, $exam->school_branch_id)->each(
                         fn (Student $student) => $this->send($student, $exam->school_branch_id, new ExamResultsPublished(
@@ -299,6 +301,27 @@ class StudentNotifier
                         ))
                     );
                 });
+        });
+    }
+
+    /**
+     * A candidate evaluated after the exam's results were released (the
+     * school publishes before every candidate is evaluated): their result is
+     * there now.
+     */
+    public function examResultReady(ExamCandidate $candidate): void
+    {
+        $this->guard(__FUNCTION__, function () use ($candidate) {
+            $exam = Exam::with('examType')->find($candidate->exam_id);
+            if (! $exam) {
+                return;
+            }
+            $resits = Studentresit::where('exam_id', $exam->id)->where('student_id', $candidate->student_id)->count();
+            $this->send($candidate->student_id, $exam->school_branch_id, new ExamResultsPublished(
+                (string) $exam->id,
+                Formats::examName($exam->examType),
+                $resits,
+            ));
         });
     }
 
