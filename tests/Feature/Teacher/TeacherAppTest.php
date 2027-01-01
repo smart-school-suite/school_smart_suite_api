@@ -275,7 +275,12 @@ class TeacherAppTest extends TestCase
         // Not before their account is activated there.
         $this->assertSame(['SWE101', 'SWE103'], array_column($this->dataFor('course/teacher/courses')[0]['courses'], 'course_code'));
         $this->activateTeacher('tea-1', 'branch-2');
+        DB::enableQueryLog();
         $groups = $this->dataFor('course/teacher/courses');
+        // MySQL refuses a grouped count that also selects the students' own columns; SQLite doesn't.
+        $counts = collect(DB::getQueryLog())->pluck('query')->filter(fn ($sql) => str_contains($sql, 'from "students"') && str_contains($sql, 'group by'));
+        $this->assertNotEmpty($counts);
+        $this->assertSame([], $counts->filter(fn ($sql) => str_contains($sql, '"students".*'))->values()->all());
 
         $this->assertSame(['first semester', 'second semester'], array_column($groups, 'semester'));
         $this->assertSame([['SWE101', 2], ['SWE103', 3], ['BIO', 3]], array_map(fn ($c) => [$c['course_code'], $c['students_count']], $groups[0]['courses']));
