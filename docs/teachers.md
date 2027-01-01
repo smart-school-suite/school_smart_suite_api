@@ -51,6 +51,10 @@ The app names the branch in `X-School-Branch`. `TeacherBranchContext` checks it 
 memberships on every request; without it, the first branch where the teacher is active and
 activated is used. `GET /api/v1/auth/teacher/branches` lists the choices. Activation is per branch.
 
+`GET /api/v1/auth/teacher/schools` tells the teacher what each of their branches records about them:
+status, start date, the specialties and levels they may teach, qualifications and number of courses.
+A branch they left is not listed.
+
 | 403 code | Meaning |
 | --- | --- |
 | `BRANCH_ACCESS_DENIED` | The teacher doesn't work in that branch |

@@ -30,7 +30,7 @@ class TeacherAvatarController extends Controller
         return  ApiResponseService::success("Avatar Uploaded Successfully", $avatar, null, 200);
     }
 
-    public function removeAvatar(Request $request)
+    public function removeAvatar(Request $request): JsonResponse
     {
         $teacher = $this->resolveUser();
         $currentSchool = $request->attributes->get('currentSchool');
@@ -39,6 +39,8 @@ class TeacherAvatarController extends Controller
             $teacher,
             $currentSchool->id
         );
+
+        return ApiResponseService::success("Avatar Removed Successfully", null, null, 200);
     }
 
     protected function resolveUser(): ?object
