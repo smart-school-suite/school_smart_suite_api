@@ -33,7 +33,7 @@ class StudentExamResultTest extends TestCase
         DB::table('specialties')->insert(['id' => 'swe-2', 'specialty_name' => 'Software Engineering', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'branch-1', 'department_id' => 'd', 'level_id' => 'lvl-2']);
         DB::table('school_academic_years')->insert(['id' => 'sy-swe-2', 'start_date' => '2026-09-01', 'end_date' => '2027-07-31', 'specialty_id' => 'swe-2', 'system_academic_year_id' => 'sys-26', 'school_branch_id' => 'branch-1']);
         foreach (['stu-1', 'stu-2'] as $id) {
-            DB::table('students')->insert(['id' => $id, 'name' => $id, 'first_name' => $id, 'last_name' => 'L', 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-2', 'school_academic_year_id' => 'sy-swe-2', 'guardian_id' => 'g', 'student_batch_id' => 'batch-1', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+            static::insertStudents(['id' => $id, 'name' => $id, 'first_name' => $id, 'last_name' => 'L', 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-2', 'school_academic_year_id' => 'sy-swe-2', 'guardian_id' => 'g', 'student_batch_id' => 'batch-1', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         }
         DB::table('school_admins')->insert(['id' => 'admin-1', 'first_name' => 'Fon', 'last_name' => 'N', 'name' => 'Fon N', 'email' => 'fon@example.com', 'password' => 'x', 'username' => 'fon', 'school_branch_id' => 'branch-1']);
 

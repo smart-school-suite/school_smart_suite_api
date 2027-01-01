@@ -350,7 +350,7 @@ class StudentExamTimetable
             );
         }
 
-        return Student::where('school_branch_id', $currentSchool->id)->find($studentId)
+        return Student::inBranch($currentSchool->id)->find($studentId)
             ?? throw new AppException(
                 'Student Not Found',
                 404,

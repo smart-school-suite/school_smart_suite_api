@@ -121,7 +121,7 @@ class StudentAndAcademicImportsTest extends TestCase
         DB::table('parents')->insert(['id' => 'p-1', 'name' => 'Paul Biya', 'phone' => '677123456', 'address' => 'Yaounde', 'school_branch_id' => 'branch-1']);
         DB::table('stu_par_relationships')->insert(['id' => 'r-1', 'name' => 'Father']);
         DB::table('student_sources')->insert(['id' => 'src-1', 'name' => 'Social Media', 'description' => 'x']);
-        DB::table('students')->insert([
+        static::insertStudents([
             'id' => 's-0', 'name' => 'Existing Student', 'first_name' => 'Existing', 'last_name' => 'Student', 'email' => 'taken@example.com',
             'password' => 'x', 'username' => 'estudent', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'p-1',
             'student_batch_id' => 'b-1', 'relationship_id' => 'r-1', 'student_source_id' => 'src-1', 'gender_id' => 'g-m',
@@ -158,7 +158,7 @@ class StudentAndAcademicImportsTest extends TestCase
         DB::table('student_batches')->insert(['id' => 'b-1', 'name' => '2025/2026', 'description' => 'x', 'school_branch_id' => 'branch-1']);
         DB::table('parents')->insert(['id' => 'p-1', 'name' => 'Paul Biya', 'phone' => '677123456', 'address' => 'Yaounde', 'school_branch_id' => 'branch-1']);
         DB::table('stu_par_relationships')->insert(['id' => 'r-1', 'name' => 'Father']);
-        DB::table('students')->insert([
+        static::insertStudents([
             'id' => 's-0', 'name' => 'Existing Student', 'first_name' => 'Existing', 'last_name' => 'Student', 'email' => 'taken@example.com',
             'password' => 'x', 'username' => 'estudent', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'p-1',
             'student_batch_id' => 'b-1', 'relationship_id' => 'r-1', 'gender_id' => 'g-m', 'matricule' => 'UB25S001',

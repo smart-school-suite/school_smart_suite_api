@@ -57,7 +57,7 @@ class PromotionRecordDecisionTest extends TestCase
 
     private function record(string $id, string $specialty, array $overrides = []): void
     {
-        DB::table('students')->insert(['id' => "stu-$id", 'name' => "Student $id", 'first_name' => 'S', 'last_name' => $id, 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => $specialty, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => "stu-$id", 'name' => "Student $id", 'first_name' => 'S', 'last_name' => $id, 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => $specialty, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         DB::table('student_promotion_records')->insert($overrides + [
             'id' => $id, 'outcome' => 'pending_review', 'status' => 'pending', 'promotion_run_id' => 'run-done',
             'student_id' => "stu-$id", 'from_specialty_id' => $specialty, 'to_specialty_id' => null, 'school_branch_id' => 'branch-1',

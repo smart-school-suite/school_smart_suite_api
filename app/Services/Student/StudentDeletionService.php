@@ -31,7 +31,7 @@ class StudentDeletionService
      */
     public function check(array $studentIds, object $currentSchool): array
     {
-        $students = Student::where('school_branch_id', $currentSchool->id)
+        $students = Student::inBranch($currentSchool->id)
             ->whereIn('id', $studentIds)
             ->get(['id', 'name', 'first_name', 'last_name']);
 

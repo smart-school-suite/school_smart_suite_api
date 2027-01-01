@@ -59,7 +59,7 @@ class PromotionRunLogTest extends TestCase
     private function students(int $count): void
     {
         foreach (range(1, $count) as $i) {
-            DB::table('students')->insert(['id' => "stu-$i", 'name' => "Student $i", 'first_name' => 'S', 'last_name' => "$i", 'email' => "s$i@example.com", 'password' => 'x', 'username' => "s$i", 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+            static::insertStudents(['id' => "stu-$i", 'name' => "Student $i", 'first_name' => 'S', 'last_name' => "$i", 'email' => "s$i@example.com", 'password' => 'x', 'username' => "s$i", 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         }
     }
 

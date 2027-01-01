@@ -42,7 +42,7 @@ class StudentFeeGenerationTest extends TestCase
 
     private function student(string $id, string $specialtyId = 'swe-1', bool $droppedOut = false, string $branch = 'branch-1'): Student
     {
-        DB::table('students')->insert(['id' => $id, 'name' => $id, 'first_name' => $id, 'last_name' => $id, 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => $branch, 'specialty_id' => $specialtyId, 'dropout_status' => $droppedOut, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => $id, 'name' => $id, 'first_name' => $id, 'last_name' => $id, 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => $branch, 'specialty_id' => $specialtyId, 'dropout_status' => $droppedOut, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
 
         return Student::find($id);
     }

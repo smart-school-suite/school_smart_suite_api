@@ -23,14 +23,28 @@ use App\Models\Job\SystemJob;
 use App\Models\Promotion\StudentPromotionRecord;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use App\Models\Student\StudentEnrollment;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use App\Models\SchoolEvent\SchoolEventInvitee;
 use App\Models\SchoolEvent\SchoolEventLike;
 
 
 use App\Models\Election\Concerns\ParticipatesInElections;
 
-// Authenticatable like Schooladmin, so a student is a real auth user: Sanctum,
-// Auth::setUser/actingAs and authorization ($student->can()) work as for admins.
+/**
+ * Who a student is. Where they study is in student_enrollments: one row per
+ * period of study, in one branch, academic year and specialty. A transfer ends
+ * an enrolment and starts another; the student and their records stay as they
+ * are.
+ *
+ * `school_branch_id` is not a column of `students`: it is the branch of the
+ * enrolment the student was loaded for (inBranch(), enterEnrollment()), else of
+ * their current enrolment. Change it through the enrolments.
+ *
+ * Authenticatable like Schooladmin, so a student is a real auth user: Sanctum,
+ * Auth::setUser/actingAs and authorization ($student->can()) work as for admins.
+ */
 class Student extends Authenticatable
 {
     use HasFactory,  HasApiTokens, Notifiable, HasRoles, HasPermissions, Currency, HasUuids, ParticipatesInElections;
@@ -42,7 +56,6 @@ class Student extends Authenticatable
         'DOB',
         'gender_id',
         'phone',
-        'school_branch_id',
         'specialty_id',
         'school_academic_year_id',
         'guardian_id',
@@ -65,6 +78,17 @@ class Student extends Authenticatable
     public $keyType = 'string';
     public $table = 'students';
     public $incrementing = false;
+
+    protected static function booted(): void
+    {
+        // An admin correcting the specialty or academic year corrects the current enrolment with it.
+        // Moves (promotion, transfer) go through StudentEnrollmentService, which saves quietly.
+        static::updated(function (Student $student) {
+            if ($student->wasChanged(['specialty_id', 'school_academic_year_id'])) {
+                app(\App\Services\Student\StudentEnrollmentService::class)->syncCurrent($student);
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -211,10 +235,93 @@ class Student extends Authenticatable
         return $this->belongsTo(School::class);
     }
 
+    /** The branch of the enrolment the student was loaded for (see the class comment). */
     public function schoolbranches(): BelongsTo
     {
         return $this->belongsTo(Schoolbranches::class, 'school_branch_id');
     }
+
+    /** Every enrolment of the student, oldest first. */
+    public function enrollments(): HasMany
+    {
+        return $this->hasMany(StudentEnrollment::class)->orderBy('enrolled_at')->orderBy('created_at');
+    }
+
+    /** The enrolment the student studies under now (active or suspended), if any. */
+    public function currentEnrollment(): HasOne
+    {
+        return $this->hasOne(StudentEnrollment::class, 'current_student_id');
+    }
+
+    /**
+     * The branch the student was loaded for, else that of their current
+     * enrolment. Null for a student with no current enrolment.
+     */
+    protected function schoolBranchId(): Attribute
+    {
+        return Attribute::get(fn($value, array $attributes) => array_key_exists('school_branch_id', $attributes)
+            ? $attributes['school_branch_id']
+            : $this->currentEnrollment?->school_branch_id);
+    }
+
+    /**
+     * The students enrolled in a branch now (active or suspended), each with
+     * `school_branch_id`, `student_enrollment_id` and `enrollment_status` from
+     * that enrolment. Pass $statuses to include ended enrolments too; a
+     * student is then listed once per matching enrolment.
+     */
+    public function scopeInBranch(Builder $query, string $branchId, array $statuses = StudentEnrollment::CURRENT): Builder
+    {
+        $enrollment = StudentEnrollment::query()
+            ->where('school_branch_id', $branchId)
+            ->whereIn('enrollment_status', $statuses)
+            ->select(['student_id as enrolled_student_id', 'school_branch_id', 'id as student_enrollment_id', 'enrollment_status']);
+
+        if (empty($query->getQuery()->columns)) {
+            $query->select('students.*');
+        }
+
+        return $query
+            ->addSelect(['branch_enrollment.school_branch_id', 'branch_enrollment.student_enrollment_id', 'branch_enrollment.enrollment_status'])
+            ->joinSub($enrollment, 'branch_enrollment', 'branch_enrollment.enrolled_student_id', '=', 'students.id');
+    }
+
+    /**
+     * Like inBranch(), without adding columns or rows: for counts, subqueries
+     * and relation constraints (withCount, whereHas).
+     */
+    public function scopeEnrolledIn(Builder $query, string $branchId, array $statuses = StudentEnrollment::CURRENT): Builder
+    {
+        return $query->whereExists(fn($sub) => $sub->from('student_enrollments')
+            ->whereColumn('student_enrollments.student_id', $query->qualifyColumn('id'))
+            ->where('student_enrollments.school_branch_id', $branchId)
+            ->whereIn('student_enrollments.enrollment_status', $statuses));
+    }
+
+    /** Puts a loaded student in one of their enrolments, without marking the model as changed. */
+    public function enterEnrollment(StudentEnrollment $enrollment): static
+    {
+        $this->setAttribute('school_branch_id', $enrollment->school_branch_id);
+        $this->setAttribute('student_enrollment_id', $enrollment->id);
+        $this->setAttribute('enrollment_status', $enrollment->enrollment_status);
+        $this->syncOriginalAttributes(['school_branch_id', 'student_enrollment_id', 'enrollment_status']);
+
+        return $this->unsetRelation('schoolbranches');
+    }
+
+    /**
+     * Saves only real columns: the enrolment values set by inBranch() or
+     * enterEnrollment() are never written to `students`.
+     */
+    protected function performUpdate(\Illuminate\Database\Eloquent\Builder $query)
+    {
+        $this->syncOriginalAttributes(array_intersect(self::ENROLLMENT_ATTRIBUTES, array_keys($this->attributes)));
+
+        return parent::performUpdate($query);
+    }
+
+    /** What inBranch() and enterEnrollment() add to a student; not columns of `students`. */
+    public const ENROLLMENT_ATTRIBUTES = ['school_branch_id', 'student_enrollment_id', 'enrollment_status'];
 
     public function specialty(): BelongsTo
     {

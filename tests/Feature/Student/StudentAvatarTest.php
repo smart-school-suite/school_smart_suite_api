@@ -29,7 +29,7 @@ class StudentAvatarTest extends TestCase
         Storage::fake('r2', ['url' => 'https://cdn.example.com']);
 
         DB::table('school_branches')->insert(['id' => 'branch-1', 'name' => 'Main', 'abbreviation' => 'M', 'school_id' => 'school-1']);
-        DB::table('students')->insert([
+        static::insertStudents([
             'id' => 'stu-1', 'name' => 'Ada Lovelace', 'first_name' => 'Ada', 'last_name' => 'Lovelace',
             'email' => 'stu-1@example.com', 'password' => 'secret', 'username' => 'stu-1',
             'school_branch_id' => 'branch-1', 'specialty_id' => 'swe',

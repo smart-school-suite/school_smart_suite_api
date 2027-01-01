@@ -28,7 +28,7 @@ class SyncStudentFeesSeederTest extends TestCase
         $year('current-swe-2', 'swe-2', now()->subMonths(2)->toDateString(), now()->addMonths(9)->toDateString());
 
         foreach ([['new', 'swe-1', false], ['old', 'swe-1', false], ['promoted', 'swe-2', false], ['dropped', 'swe-1', true]] as [$id, $specialty, $dropped]) {
-            DB::table('students')->insert(['id' => $id, 'name' => $id, 'first_name' => $id, 'last_name' => $id, 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => $specialty, 'dropout_status' => $dropped, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+            static::insertStudents(['id' => $id, 'name' => $id, 'first_name' => $id, 'last_name' => $id, 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => $specialty, 'dropout_status' => $dropped, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         }
 
         // Pre-existing data: registration fees for all but "new"; an unlinked tuition

@@ -115,9 +115,7 @@ class AlumniService
             ]);
 
             $student = $graduationRecord->student;
-            $student->update([
-                'specialty_id' => $nextSpecialty->id
-            ]);
+            app(\App\Services\Student\StudentEnrollmentService::class)->progress($student, $nextSpecialty->id);
 
             $alumnus->delete();
 

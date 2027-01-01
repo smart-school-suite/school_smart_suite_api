@@ -15,11 +15,11 @@ public function getData(): array
                 'id', 'name', 'first_name', 'last_name', 'DOB', 'gender',
                 'phone_one', 'phone_two', 'email', 'level_id', 'specialty_id',
                 'department_id', 'guardian_id', 'student_batch_id',
-                'payment_format', 'school_branch_id'
+                'payment_format'
             ]);
 
         if (!empty($this->context['school_branch_id'])) {
-            $query->where('school_branch_id', $this->context['school_branch_id']);
+            $query->inBranch($this->context['school_branch_id']);
         }
 
         if (!empty($this->filters['level_ids'])) {

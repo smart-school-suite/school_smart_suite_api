@@ -40,7 +40,7 @@ class AutoCreationTargets
 
     private function hasEnrolledStudents(Specialty $specialty): bool
     {
-        return Student::where('school_branch_id', $specialty->school_branch_id)
+        return Student::inBranch($specialty->school_branch_id)
             ->where('specialty_id', $specialty->id)
             ->where(fn($query) => $query->whereNull('dropout_status')->orWhere('dropout_status', false))
             ->exists();

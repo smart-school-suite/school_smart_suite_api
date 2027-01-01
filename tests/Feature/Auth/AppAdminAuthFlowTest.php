@@ -196,7 +196,7 @@ class AppAdminAuthFlowTest extends TestCase
     {
         $user = ['first_name' => 'Fon', 'last_name' => 'User', 'name' => 'Fon User', 'password' => 'x', 'school_branch_id' => 'branch-1'];
         DB::table('school_admins')->insert($user + ['id' => 'school-admin-1', 'email' => 'fon@school.test', 'username' => 'fon']);
-        DB::table('students')->insert($user + [
+        static::insertStudents($user + [
             'id' => 'student-1', 'email' => 'stu@school.test', 'username' => 'stu', 'specialty_id' => 's', 'guardian_id' => 'g',
             'student_batch_id' => 'b', 'relationship_id' => 'r', 'student_source_id' => 's', 'gender_id' => 'g',
         ]);

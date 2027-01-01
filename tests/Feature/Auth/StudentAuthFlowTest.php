@@ -41,7 +41,7 @@ class StudentAuthFlowTest extends TestCase
 
     private function insertStudent(string $id, string $email, array $overrides = []): void
     {
-        DB::table('students')->insert(array_merge([
+        static::insertStudents(array_merge([
             'id' => $id,
             'name' => 'Jane Student',
             'first_name' => 'Jane',

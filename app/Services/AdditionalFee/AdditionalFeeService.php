@@ -16,7 +16,7 @@ class AdditionalFeeService
 {
     public function createStudentAdditionalFees(array $data, object $currentSchool, object $authAdmin)
     {
-        $student = Student::where("school_branch_id", $currentSchool->id)->find($data['student_id']);
+        $student = Student::inBranch($currentSchool->id)->find($data['student_id']);
         $additionalFee = new AdditionalFees();
         $additionalFeeId = Str::uuid();
         $additionalFee->id = $additionalFeeId;
@@ -353,7 +353,7 @@ class AdditionalFeeService
             $dueDates = app(AdditionalFeeDueDate::class);
 
             $studentIds = collect($studentList)->pluck('student_id')->unique()->filter();
-            $students = Student::where('school_branch_id', $currentSchool->id)
+            $students = Student::inBranch($currentSchool->id)
                 ->whereIn('id', $studentIds)
                 ->get()
                 ->keyBy('id');

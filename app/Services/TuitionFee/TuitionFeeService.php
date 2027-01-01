@@ -105,7 +105,7 @@ class TuitionFeeService
     }
     public function getFeeDebtors(object $currentSchool)
     {
-        $feeDebtors = Student::where('school_branch_id', $currentSchool->id)
+        $feeDebtors = Student::inBranch($currentSchool->id)
             ->where('total_fee_debt', '>', 0)
             ->with(['specialty.level'])
             ->get();

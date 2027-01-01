@@ -2,6 +2,8 @@
 
 namespace App\Services\TuitionFee;
 
+use App\Services\Student\StudentEnrollmentService;
+
 use App\Models\AcademicYear\SchoolAcademicYear;
 use App\Models\Student;
 use App\Models\TuitionFees;
@@ -68,8 +70,16 @@ class TuitionFeeGenerationService
     /** The latest academic year of the student's specialty that has not ended, if any. */
     public function applicableAcademicYear(Student $student): ?SchoolAcademicYear
     {
-        return SchoolAcademicYear::where('school_branch_id', $student->school_branch_id)
-            ->where('specialty_id', $student->specialty_id)
+        return $student->school_branch_id && $student->specialty_id
+            ? $this->applicableAcademicYearFor($student->school_branch_id, $student->specialty_id)
+            : null;
+    }
+
+    /** The latest academic year of a branch's specialty that has not ended, if any. */
+    public function applicableAcademicYearFor(string $schoolBranchId, string $specialtyId): ?SchoolAcademicYear
+    {
+        return SchoolAcademicYear::where('school_branch_id', $schoolBranchId)
+            ->where('specialty_id', $specialtyId)
             ->whereDate('end_date', '>=', now()->toDateString())
             ->orderByDesc('start_date')
             ->orderByDesc('created_at')
@@ -143,8 +153,16 @@ class TuitionFeeGenerationService
     {
         $academicYearId = $academicYear?->id;
 
-        if ($student->school_academic_year_id !== $academicYearId) {
-            $student->forceFill(['school_academic_year_id' => $academicYearId])->save();
+        if ($academicYearId === null) {
+            // No current year: the student and their enrolment keep the year they had on record.
+            if ($student->school_academic_year_id !== null) {
+                $student->forceFill(['school_academic_year_id' => null])->saveQuietly();
+            }
+            return;
+        }
+        if ($student->school_academic_year_id !== $academicYearId || $student->currentEnrollment?->school_academic_year_id !== $academicYearId) {
+            // A new academic year of the specialty is a new enrolment; the last one is completed.
+            app(StudentEnrollmentService::class)->progress($student, $student->specialty_id, $academicYearId);
         }
     }
 }

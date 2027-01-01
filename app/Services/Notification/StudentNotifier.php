@@ -452,13 +452,18 @@ class StudentNotifier
             $ids->chunk(500)->each(function ($chunk) use (&$models, $schoolBranchId) {
                 $models = $models->merge(
                     Student::query()
-                        ->when($schoolBranchId, fn ($q) => $q->where('school_branch_id', $schoolBranchId))
-                        ->whereIn('id', $chunk->values()->all())
+                        ->when($schoolBranchId, fn ($q) => $q->inBranch($schoolBranchId))
+                        ->whereIn('students.id', $chunk->values()->all())
                         ->get()
                 );
             });
         }
 
+        // Students passed in may have been loaded without their branch: load their current enrolments at once.
+        (new \Illuminate\Database\Eloquent\Collection($models->filter(fn (Student $s) => ! array_key_exists('school_branch_id', $s->getAttributes()))->all()))
+            ->loadMissing('currentEnrollment');
+
+        // Only students enrolled in the branch now: one who left gets no more of its news.
         return $models
             ->filter(fn (Student $s) => ! $schoolBranchId || $s->school_branch_id === $schoolBranchId)
             ->unique('id')
@@ -471,8 +476,9 @@ class StudentNotifier
         if (! $specialtyId) {
             return collect();
         }
-        return Student::where('specialty_id', $specialtyId)
-            ->when($branchId, fn ($q) => $q->where('school_branch_id', $branchId))
+        return Student::query()
+            ->when($branchId, fn ($q) => $q->inBranch($branchId))
+            ->where('specialty_id', $specialtyId)
             ->where('dropout_status', false)
             ->get();
     }

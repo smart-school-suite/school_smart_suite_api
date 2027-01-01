@@ -54,7 +54,7 @@ class ExamAutoCreationTest extends TestCase
             DB::table('school_academic_years')->insert(['id' => "sy-$id", 'start_date' => '2026-09-01', 'end_date' => '2027-07-31', 'specialty_id' => $id, 'system_academic_year_id' => 'sys', 'school_branch_id' => 'branch-1']);
             DB::table('school_semesters')->insert(['id' => "sem-$id", 'semester_id' => 'first', 'school_year_id' => "sy-$id", 'start_date' => '2026-09-01', 'end_date' => $end, 'school_branch_id' => 'branch-1']);
             if ($students) {
-                DB::table('students')->insert(['id' => "stu-$id", 'name' => $id, 'first_name' => $id, 'last_name' => 'L', 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => $id, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+                static::insertStudents(['id' => "stu-$id", 'name' => $id, 'first_name' => $id, 'last_name' => 'L', 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => $id, 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
             }
         }
 

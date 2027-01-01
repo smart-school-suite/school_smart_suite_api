@@ -33,7 +33,7 @@ class StudentCoursesTest extends TestCase
 
     private function student(string $id, string $specialty): void
     {
-        DB::table('students')->insert([
+        static::insertStudents([
             'id' => $id, 'name' => 'Ada Lovelace', 'first_name' => 'Ada', 'last_name' => 'Lovelace',
             'email' => "$id@example.com", 'password' => 'secret', 'username' => $id,
             'school_branch_id' => 'branch-1', 'specialty_id' => $specialty,

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Models\Student\StudentEnrollment;
+
 use App\Models\AcademicYear\SchoolAcademicYear;
 use App\Models\Asset\SchoolAdminAvatar;
 use App\Models\Asset\SchoolEventImage;
@@ -157,9 +159,18 @@ class Schoolbranches extends Model
         return $this->hasMany(Specialty::class);
     }
 
-    public function student(): HasMany
+    /** The students enrolled in the branch now (active or suspended). */
+    public function student(): BelongsToMany
     {
-        return $this->hasMany(Student::class, 'school_branch_id');
+        return $this->belongsToMany(Student::class, 'student_enrollments', 'school_branch_id', 'student_id')
+            ->wherePivotIn('enrollment_status', StudentEnrollment::CURRENT)
+            ->withPivot(['id', 'enrollment_status', 'enrolled_at']);
+    }
+
+    /** Every enrolment in the branch, current and ended. */
+    public function studentEnrollments(): HasMany
+    {
+        return $this->hasMany(StudentEnrollment::class, 'school_branch_id');
     }
 
     /** The teachers working in the branch now. */

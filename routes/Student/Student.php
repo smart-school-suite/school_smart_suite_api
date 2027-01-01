@@ -1,6 +1,7 @@
 <?php
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Student\StudentController;
+use App\Http\Controllers\Student\StudentEnrollmentController;
 use App\Http\Middleware\SchoolAdminAccountControl\CheckSchoolAdminAccountStatus;
 
 // Changing students (update, delete, activate, dropout, import) is a school
@@ -56,6 +57,18 @@ use App\Http\Middleware\SchoolAdminAccountControl\CheckSchoolAdminAccountStatus;
 
     Route::get('/students', [StudentController::class, 'getStudents'])
         ->name('students.index');
+
+    // Enrolment history: a school admin for a student of their branch, or the student for themselves.
+    Route::get('/{studentId}/enrollments', [StudentEnrollmentController::class, 'index'])
+        ->name('students.enrollments.index');
+
+    Route::get('/{studentId}/transfer-options', [StudentEnrollmentController::class, 'transferOptions'])
+        ->middleware(CheckSchoolAdminAccountStatus::class)
+        ->name('students.transfer.options');
+
+    Route::post('/{studentId}/transfer', [StudentEnrollmentController::class, 'transfer'])
+        ->middleware(CheckSchoolAdminAccountStatus::class)
+        ->name('students.transfer');
 
     Route::get('/{studentId}', [StudentController::class, 'getStudentDetails'])
         ->name('students.show');

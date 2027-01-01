@@ -362,7 +362,7 @@ class ExamCreationPolicy
                 ->whereIn('school_year_id', $yearIds)
                 ->get(['id', 'exam_type_id', 'school_year_id', 'start_date', 'end_date', 'max_score'])
                 ->keyBy(fn($exam) => $exam->school_year_id . '|' . $exam->exam_type_id),
-            'specialties_with_students' => Student::where('school_branch_id', $schoolBranchId)
+            'specialties_with_students' => Student::inBranch($schoolBranchId)
                 ->whereIn('specialty_id', $specialtyIds)
                 ->distinct()
                 ->pluck('specialty_id')

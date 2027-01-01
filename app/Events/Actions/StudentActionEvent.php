@@ -57,7 +57,7 @@ class StudentActionEvent implements ShouldBroadcast, ShouldQueue
 
     public function broadcastOn(): array
     {
-        $query = Student::where('school_branch_id', $this->schoolBranchId);
+        $query = Student::inBranch($this->schoolBranchId);
 
         if ($this->authUser && $this->authUser instanceof Student) {
             $query->where('id', '!=', $this->authUser->id);

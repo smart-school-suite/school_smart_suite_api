@@ -43,7 +43,7 @@ class StudentCreationOptionsService
             ])
             ->values();
 
-        $students = Student::where('school_branch_id', $branchId)->get(['email', 'matricule', 'name']);
+        $students = Student::inBranch($branchId)->get(['email', 'matricule', 'name']);
 
         return [
             'specialties' => $specialties,

@@ -21,12 +21,23 @@ class StudentSubscription
 
     public static function activeUsage(Student $student): ?ActivationCodeUsage
     {
-        return ActivationCodeUsage::where('actorable_type', Student::class)
-            ->where('actorable_id', $student->id)
+        return self::usages($student)
             ->where('activated_at', '<=', now())
             ->where('expires_at', '>', now())
             ->orderByDesc('expires_at')
             ->first();
+    }
+
+    /**
+     * The student's activations in the branch they are enrolled in: like a
+     * teacher's, an activation is bought for one branch, and one from a
+     * branch the student left opens nothing in their new one.
+     */
+    private static function usages(Student $student)
+    {
+        return ActivationCodeUsage::where('actorable_type', Student::class)
+            ->where('actorable_id', $student->id)
+            ->when($student->school_branch_id, fn ($query, $branchId) => $query->where('school_branch_id', $branchId));
     }
 
     public static function isActive(Student $student): bool
@@ -37,8 +48,7 @@ class StudentSubscription
     /** The most recent activation, active or not (null if the account was never activated). */
     public static function latestUsage(Student $student): ?ActivationCodeUsage
     {
-        return ActivationCodeUsage::where('actorable_type', Student::class)
-            ->where('actorable_id', $student->id)
+        return self::usages($student)
             ->orderByDesc('expires_at')
             ->first();
     }

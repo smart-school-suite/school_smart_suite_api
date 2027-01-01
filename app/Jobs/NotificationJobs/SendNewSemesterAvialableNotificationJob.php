@@ -37,7 +37,7 @@ class SendNewSemesterAvialableNotificationJob implements ShouldQueue
     }
 
     protected function getStudents($specialtyId, $schoolBranchId){
-        $students = Student::where("school_branch_id", $schoolBranchId)
+        $students = Student::inBranch($schoolBranchId)
                               ->where("specialty_id", $specialtyId)
                               ->get();
         return $students;

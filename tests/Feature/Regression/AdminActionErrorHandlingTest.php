@@ -33,7 +33,7 @@ class AdminActionErrorHandlingTest extends TestCase
 
     private function student(string $id, string $status = 'active'): void
     {
-        DB::table('students')->insert(['id' => $id, 'name' => "Student {$id}", 'first_name' => 'S', 'last_name' => $id, 'email' => "{$id}@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => 'sp', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's', 'status' => $status]);
+        static::insertStudents(['id' => $id, 'name' => "Student {$id}", 'first_name' => 'S', 'last_name' => $id, 'email' => "{$id}@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => 'sp', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's', 'status' => $status]);
     }
 
     public function test_a_missing_department_is_not_found_and_an_inactive_one_cannot_be_deactivated_again(): void

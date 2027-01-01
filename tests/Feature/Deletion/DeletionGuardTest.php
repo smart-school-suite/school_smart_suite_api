@@ -41,7 +41,7 @@ class DeletionGuardTest extends TestCase
 
     private function student(string $id, string $specialty = 'spec-1'): void
     {
-        DB::table('students')->insert([
+        static::insertStudents([
             'id' => $id, 'name' => 'Ade Ndi', 'first_name' => 'Ade', 'last_name' => 'Ndi', 'email' => "$id@example.com",
             'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => $specialty,
             'guardian_id' => 'g-1', 'student_batch_id' => 'b-1', 'relationship_id' => 'r-1', 'gender_id' => 'm',

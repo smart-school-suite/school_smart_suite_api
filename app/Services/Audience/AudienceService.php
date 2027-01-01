@@ -34,7 +34,7 @@ class AudienceService
             $query->where('school_branch_id', $currentSchool->id);
         })
             ->withCount(['students' => function ($query) use ($currentSchool) {
-                $query->where('students.school_branch_id', $currentSchool->id);
+                $query->enrolledIn($currentSchool->id);
             }])
             ->get()
             ->map(function ($level) {
@@ -50,7 +50,7 @@ class AudienceService
     {
         return Department::where("departments.school_branch_id", $currentSchool->id)
             ->withCount(['students' => function ($query) use ($currentSchool) {
-                $query->where('students.school_branch_id', $currentSchool->id);
+                $query->enrolledIn($currentSchool->id);
             }])
             ->get()
             ->map(function ($department) {
@@ -63,7 +63,7 @@ class AudienceService
     }
     public function getStudents(object $currentSchool)
     {
-        return Student::where("school_branch_id", $currentSchool->id)
+        return Student::inBranch($currentSchool->id)
             ->with(['specialty.level'])
             ->get()->map(fn($s) => [
                 'id' => $s->id,

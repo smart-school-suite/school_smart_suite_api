@@ -84,7 +84,7 @@ class ActivationCodePurchaseTest extends TestCase
         DB::table('system_academic_years')->insert(['id' => 'sys-1', 'name' => 'Now', 'year_start' => (int) now()->year, 'year_end' => (int) now()->year + 1]);
         DB::table('school_academic_years')->insert(['id' => 'year-x', 'specialty_id' => 'x', 'school_branch_id' => 'branch-1', 'system_academic_year_id' => 'sys-1', 'start_date' => now()->subMonth()->toDateString(), 'end_date' => now()->addMonths(6)->toDateString()]);
         foreach (['s-1', 's-2'] as $id) {
-            DB::table('students')->insert([
+            static::insertStudents([
                 'id' => $id, 'name' => "Student {$id}", 'first_name' => 'S', 'last_name' => $id, 'email' => "{$id}@x.com",
                 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => 'x', 'guardian_id' => 'p-1',
                 'student_batch_id' => 'b', 'relationship_id' => 'r', 'student_source_id' => 'src', 'gender_id' => 'g',

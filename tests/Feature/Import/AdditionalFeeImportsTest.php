@@ -33,7 +33,7 @@ class AdditionalFeeImportsTest extends TestCase
         DB::table('specialties')->insert(['id' => 'swe-1', 'specialty_name' => 'SWE', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'branch-1', 'department_id' => 'd', 'level_id' => 'lvl-1']);
         DB::table('additional_fee_categories')->insert(['id' => 'cat-1', 'title' => 'Laboratory', 'school_branch_id' => 'branch-1']);
         foreach ([['stu-1', 'Ada Lovelace', 'alovelace'], ['stu-2', 'Alan Turing', 'aturing'], ['stu-3', 'Alan Turing', 'aturing2']] as [$id, $name, $username]) {
-            DB::table('students')->insert(['id' => $id, 'name' => $name, 'first_name' => 'x', 'last_name' => 'y', 'email' => "{$username}@example.com", 'password' => 'x', 'username' => $username, 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+            static::insertStudents(['id' => $id, 'name' => $name, 'first_name' => 'x', 'last_name' => 'y', 'email' => "{$username}@example.com", 'password' => 'x', 'username' => $username, 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         }
 
         $admin = Schooladmin::find('admin-1');

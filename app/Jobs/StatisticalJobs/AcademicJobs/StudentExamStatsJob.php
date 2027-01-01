@@ -43,7 +43,8 @@ class StudentExamStatsJob implements ShouldQueue
      */
     public function handle()
     {
-        $schoolBranchId = $this->student->school_branch_id;
+        // The exam's branch: the statistics belong where the exam was written, wherever the student is now.
+        $schoolBranchId = $this->exam->school_branch_id;
         $schoolYear = $this->exam->school_year;
         $examTypeId = $this->exam->exam_type_id;
         $year = now()->year;

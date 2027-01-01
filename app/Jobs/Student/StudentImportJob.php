@@ -170,7 +170,7 @@ class StudentImportJob extends BaseImportJob
 
     protected function importRow(array $row, int $rowNumber): string
     {
-        $students = Student::where('school_branch_id', $this->schoolBranchId);
+        $students = Student::inBranch($this->schoolBranchId);
 
         if ((clone $students)->where('email', $row['email'])->exists()) {
             throw ImportRowException::alreadyExists('A student with this email already exists at this school.', 'email', $row['email']);

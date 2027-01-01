@@ -666,7 +666,7 @@ class JointCourseTimetableService
             ->unique('id')
             ->values();
 
-        $counts = Student::where('school_branch_id', $jointCourse->school_branch_id)
+        $counts = Student::inBranch($jointCourse->school_branch_id)
             ->whereIn('specialty_id', $specialties->pluck('id'))
             ->where('dropout_status', false)
             ->selectRaw('specialty_id, COUNT(*) as total')

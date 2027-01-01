@@ -52,5 +52,7 @@ class DatabaseSeeder extends Seeder
         $this->call(TimetableConstraintSeeder::class);
         // Reports teachers without a school branch; the migration already moved them.
         $this->call(TeacherSchoolBranchSeeder::class);
+        // Gives existing students their enrolment and reports those needing attention; never duplicates one.
+        $this->call(StudentEnrollmentSeeder::class);
     }
 }

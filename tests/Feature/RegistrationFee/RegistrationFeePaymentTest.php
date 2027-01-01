@@ -24,7 +24,7 @@ class RegistrationFeePaymentTest extends TestCase
         DB::table('system_academic_years')->insert(['id' => 'sys-1', 'name' => '2026-2027', 'year_start' => 2026, 'year_end' => 2027]);
         DB::table('school_academic_years')->insert(['id' => 'say-1', 'specialty_id' => 'swe-1', 'school_branch_id' => 'branch-1', 'system_academic_year_id' => 'sys-1', 'start_date' => '2026-09-01', 'end_date' => '2027-07-31']);
         foreach (['stu-1', 'stu-2'] as $id) {
-            DB::table('students')->insert(['id' => $id, 'name' => "Student {$id}", 'first_name' => 'S', 'last_name' => $id, 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+            static::insertStudents(['id' => $id, 'name' => "Student {$id}", 'first_name' => 'S', 'last_name' => $id, 'email' => "$id@example.com", 'password' => 'x', 'username' => $id, 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         }
         DB::table('registration_fees')->insert([
             ['id' => 'fee-1', 'title' => 'Registration Fees', 'amount' => 5000, 'status' => 'not paid', 'student_id' => 'stu-1', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'school_academic_year_id' => 'say-1', 'created_at' => now()],

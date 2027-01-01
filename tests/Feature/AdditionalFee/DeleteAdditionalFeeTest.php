@@ -22,7 +22,7 @@ class DeleteAdditionalFeeTest extends TestCase
         }
         DB::table('specialties')->insert(['id' => 'swe-1', 'specialty_name' => 'SWE', 'registration_fee' => 0, 'school_fee' => 0, 'status' => 'active', 'school_branch_id' => 'branch-1', 'department_id' => 'd', 'level_id' => 'lvl-1']);
         DB::table('additional_fee_categories')->insert(['id' => 'cat-1', 'title' => 'Lab', 'school_branch_id' => 'branch-1']);
-        DB::table('students')->insert(['id' => 'stu-1', 'name' => 'stu-1', 'first_name' => 'stu', 'last_name' => 'one', 'email' => 'stu-1@example.com', 'password' => 'x', 'username' => 'stu-1', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
+        static::insertStudents(['id' => 'stu-1', 'name' => 'stu-1', 'first_name' => 'stu', 'last_name' => 'one', 'email' => 'stu-1@example.com', 'password' => 'x', 'username' => 'stu-1', 'school_branch_id' => 'branch-1', 'specialty_id' => 'swe-1', 'guardian_id' => 'g', 'student_batch_id' => 'b', 'gender_id' => 'g', 'relationship_id' => 'r', 'student_source_id' => 's']);
         foreach (['fee-1' => 'branch-1', 'fee-2' => 'branch-1', 'fee-other' => 'branch-2'] as $id => $branch) {
             DB::table('additional_fees')->insert(['id' => $id, 'reason' => 'Lab', 'amount' => 10000, 'status' => 'unpaid', 'school_branch_id' => $branch, 'specialty_id' => 'swe-1', 'student_id' => 'stu-1', 'additionalfee_category_id' => 'cat-1', 'due_date' => now()->addMonth()->toDateString()]);
         }

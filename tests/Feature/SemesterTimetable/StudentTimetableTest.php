@@ -42,7 +42,7 @@ class StudentTimetableTest extends TestCase
         DB::table('school_academic_years')->insert(['id' => 'sy-1', 'system_academic_year_id' => 'sys-1', 'specialty_id' => 'swe', 'school_branch_id' => 'branch-1', 'start_date' => now()->subMonths(4)->toDateString(), 'end_date' => now()->addMonths(8)->toDateString()]);
         DB::table('courses')->insert(['id' => 'c-1', 'course_code' => 'SWE201', 'course_title' => 'Data Structures', 'credit' => 4, 'semester_id' => 'sem-1', 'school_branch_id' => 'branch-1', 'status' => 'active']);
 
-        DB::table('students')->insert([
+        static::insertStudents([
             'id' => 'stu-1', 'name' => 'Ada Lovelace', 'first_name' => 'Ada', 'last_name' => 'Lovelace',
             'email' => 'stu-1@example.com', 'password' => 'secret', 'username' => 'stu-1',
             'school_branch_id' => 'branch-1', 'specialty_id' => 'swe', 'school_academic_year_id' => 'sy-1',
