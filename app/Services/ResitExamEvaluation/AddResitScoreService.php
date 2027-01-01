@@ -5,6 +5,9 @@ namespace App\Services\ResitExamEvaluation;
 use App\Exceptions\AppException;
 use App\Models\ResitCandidates;
 use App\Models\ResitMarks;
+use App\Models\ResitResultPublication;
+use App\Services\Notification\StudentNotifier;
+use Illuminate\Support\Carbon;
 use App\Models\Studentresit;
 use App\Services\Resit\ResitEvaluationPolicy;
 use Illuminate\Support\Collection;
@@ -30,7 +33,7 @@ class AddResitScoreService
             );
         }
 
-        return DB::transaction(function () use ($payload, $scores, $candidateId, $currentSchool) {
+        $result = DB::transaction(function () use ($payload, $scores, $candidateId, $currentSchool) {
             $candidate = ResitCandidates::where("school_branch_id", $currentSchool->id)
                 ->with([
                     'resitExam.examType',
@@ -195,6 +198,30 @@ class AddResitScoreService
                 'total_processed' => count($processedScores),
             ];
         });
+
+        $this->notifyIfReleased($candidateId, $currentSchool->id);
+
+        return $result;
+    }
+
+    /**
+     * The candidate was just evaluated (resit scores are submitted once). If
+     * the resit results are already out (published before every candidate
+     * was evaluated), the student is told now; otherwise they are told when
+     * the results are published.
+     */
+    private function notifyIfReleased(string $candidateId, string $schoolBranchId): void
+    {
+        $candidate = ResitCandidates::where('school_branch_id', $schoolBranchId)->find($candidateId);
+        $publishedAt = $candidate
+            ? ResitResultPublication::where('school_branch_id', $schoolBranchId)
+                ->where('resit_exam_id', $candidate->resit_exam_id)
+                ->value('published_at')
+            : null;
+
+        if ($publishedAt && Carbon::parse($publishedAt)->lte(Carbon::now())) {
+            app(StudentNotifier::class)->resitResultReady($candidate);
+        }
     }
 
     private function validateScore(object $exam, float $score): void

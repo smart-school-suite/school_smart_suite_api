@@ -6,6 +6,7 @@ use App\Services\Notification\DueStudentNotifications;
 use App\Exceptions\AppException;
 use App\Models\ResitExam;
 use App\Models\ResitResultPublication;
+use App\Services\Exam\ExamResultPublishPolicy;
 use Carbon\Carbon;
 
 /**
@@ -34,7 +35,9 @@ class ResitResultService
     /**
      * Publishes a resit exam's results now ({ status: active }) or at
      * published_at ({ status: scheduled }). Every candidate must be
-     * evaluated first, and results already released stay released.
+     * evaluated first, unless the school turned on "Publish Resit Results
+     * Before Every Candidate Is Evaluated"; results already released stay
+     * released.
      */
     public function publishResitResult(object $currentSchool, object $authUser, array $payload): array
     {
@@ -50,13 +53,13 @@ class ResitResultService
                 null
             );
         }
-        if ($progress['not_evaluated'] > 0) {
+        if ($progress['not_evaluated'] > 0 && !app(ExamResultPublishPolicy::class)->allowsResitsBeforeFullEvaluation($exam->school_branch_id)) {
             $remaining = $progress['not_evaluated'] === 1 ? '1 candidate has' : "{$progress['not_evaluated']} candidates have";
             throw new AppException(
                 "Not every candidate has been evaluated.",
                 409,
                 "Not Ready To Publish",
-                "{$remaining} not been evaluated yet. Evaluate every candidate before publishing the results.",
+                "{$remaining} not been evaluated yet. Evaluate every candidate before publishing the results, or turn on Publish Resit Results Before Every Candidate Is Evaluated in the resit settings.",
                 null
             );
         }
