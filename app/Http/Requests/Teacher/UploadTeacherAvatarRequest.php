@@ -15,7 +15,7 @@ class UploadTeacherAvatarRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'picture' => 'required|image|mimes:jpeg,png,jpg,gif|max:2048'
+            'picture' => ['required', 'image', 'mimes:jpeg,png,webp', 'max:5120'],
         ];
     }
 }

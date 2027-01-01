@@ -51,6 +51,10 @@ Route::middleware(['auth:sanctum', IdentifyTenant::class])->group(function () {
         Route::get('/branches', [GetAuthTeacherController::class, 'getBranches'])
             ->name('teacher.branches');
 
+        // What each of those branches records about the teacher.
+        Route::get('/schools', [GetAuthTeacherController::class, 'getSchools'])
+            ->name('teacher.schools');
+
         // The teacher's account activation, shown in the app's settings.
         Route::get('/subscription', [TeacherSubscriptionController::class, 'show'])
             ->name('teacher.subscription');

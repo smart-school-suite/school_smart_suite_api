@@ -139,23 +139,23 @@ class TeacherAvatarService
                     ->lockForUpdate()
                     ->first();
 
-                $changes = TeacherAvatar::query()
-                    ->where('teacher_id', $lockedTeacher->id)
-                    ->whereNotNull('replaced_at')
-                    ->where('replaced_at', '>=', now()->subDays($periodDays))
-                    ->count();
-
-                if ($changes >= $maxChanges) {
-                    throw new AppException(
-                        "Profile picture change limit exceeded for teacher ID {$lockedTeacher->id}.",
-                        422,
-                        "Change Limit Reached",
-                        "You have reached the profile picture change limit. Please try again later.",
-                        null
-                    );
-                }
-
                 if ($currentPicture) {
+                    $changes = TeacherAvatar::query()
+                        ->where('teacher_id', $lockedTeacher->id)
+                        ->whereNotNull('replaced_at')
+                        ->where('replaced_at', '>=', now()->subDays($periodDays))
+                        ->count();
+
+                    if ($changes >= $maxChanges) {
+                        throw new AppException(
+                            "Profile picture change limit exceeded for teacher ID {$lockedTeacher->id}.",
+                            422,
+                            "Change Limit Reached",
+                            "You have reached the profile picture change limit. Please try again later.",
+                            null
+                        );
+                    }
+
                     $currentPicture->forceFill([
                         'is_current' => false,
                         'replaced_at' => now(),
