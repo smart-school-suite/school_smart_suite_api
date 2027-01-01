@@ -87,7 +87,7 @@ class ReportApiTest extends TestCase
 
     private function platformAdmin(bool $listed): Edumanageadmin
     {
-        $admin = Edumanageadmin::create(['name' => 'Root', 'email' => 'root@example.com', 'phone_number' => '1', 'password' => 'x']);
+        $admin = Edumanageadmin::create(['name' => 'Root', 'email' => uniqid('root') . '@example.com', 'phone_number' => '1', 'password' => 'x']);
         config(['analytics.access.platform_admin_ids' => $listed ? [$admin->id] : []]);
         $this->useTokenOf($admin);
 
