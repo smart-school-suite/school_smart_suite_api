@@ -44,16 +44,19 @@ class SystemAcademicYearSeederTest extends TestCase
         return SystemAcademicYear::orderBy('year_start')->pluck('year_start')->map(fn ($y) => (int) $y)->all();
     }
 
-    public function test_new_year_keeps_the_running_academic_year(): void
+    public function test_entering_a_new_year_creates_the_new_academic_year_and_deletes_nothing(): void
     {
-        Carbon::setTestNow('2027-01-01 00:05:00');
+        Carbon::setTestNow('2026-12-31 23:00:00');
+        $this->seed(SystemAcademicYearSeeder::class);
+        $this->assertSame([2025, 2026, 2027], $this->starts());
 
+        Carbon::setTestNow('2027-01-01 00:05:00');
         $this->seed(SystemAcademicYearSeeder::class);
 
-        // 2026-2027 runs until July 2027; only the next year is added, nothing is removed.
-        $this->assertSame([2025, 2026, 2027], $this->starts());
+        // 2028-2029 is new; 2026-2027 runs until July and stays, with the school year on it.
+        $this->assertSame([2025, 2026, 2027, 2028], $this->starts());
+        $this->assertDatabaseHas('system_academic_years', ['year_start' => 2028, 'year_end' => 2029, 'name' => '2028-2029']);
         $this->assertDatabaseHas('school_academic_years', ['id' => 'school-2026', 'system_academic_year_id' => 'y2026']);
-        $this->assertDatabaseHas('system_academic_years', ['year_start' => 2027, 'year_end' => 2028, 'name' => '2027-2028']);
     }
 
     public function test_running_it_again_adds_nothing(): void
@@ -63,7 +66,17 @@ class SystemAcademicYearSeederTest extends TestCase
         $this->seed(SystemAcademicYearSeeder::class);
         $this->seed(SystemAcademicYearSeeder::class);
 
-        $this->assertSame([2025, 2026, 2027], $this->starts());
+        $this->assertSame([2025, 2026, 2027, 2028], $this->starts());
+    }
+
+    public function test_the_running_academic_year_is_created_if_missing(): void
+    {
+        DB::table('system_academic_years')->where('id', 'y2026')->update(['year_start' => 2020, 'year_end' => 2021, 'name' => '2020-2021']);
+        Carbon::setTestNow('2027-01-01');
+
+        $this->seed(SystemAcademicYearSeeder::class);
+
+        $this->assertSame([2020, 2025, 2026, 2027, 2028], $this->starts());
     }
 
     public function test_august_starts_the_next_academic_year(): void
@@ -73,9 +86,6 @@ class SystemAcademicYearSeederTest extends TestCase
 
         Carbon::setTestNow('2027-08-01 00:00:00');
         $this->assertSame(2027, SystemAcademicYear::currentStartYear());
-
-        $this->seed(SystemAcademicYearSeeder::class);
-        $this->assertSame([2025, 2026, 2027, 2028], $this->starts());
     }
 
     public function test_monthly_job_follows_the_same_rule(): void
@@ -84,6 +94,6 @@ class SystemAcademicYearSeederTest extends TestCase
 
         (new CreateSystemAcademicYearJob())->handle();
 
-        $this->assertSame([2025, 2026, 2027], $this->starts());
+        $this->assertSame([2025, 2026, 2027, 2028], $this->starts());
     }
 }

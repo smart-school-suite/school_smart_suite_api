@@ -16,9 +16,9 @@ class CreateSystemAcademicYearJob implements ShouldQueue
     public $tries = 3;
     public $timeout = 120;
 
-    /** Adds the running academic year and the next one; the same rule as the seeder. */
+    /** Creates this year's and next year's academic years; the same rule as the seeder. */
     public function handle(): void
     {
-        SystemAcademicYear::ensureCurrentAndNext();
+        SystemAcademicYear::ensureYearsExist();
     }
 }

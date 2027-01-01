@@ -35,15 +35,20 @@ class SystemAcademicYear extends Model
     }
 
     /**
-     * Make sure the running academic year and the next one exist. Only adds:
-     * a past year is never removed, because school academic years, courses,
-     * elections, graduations and their data point to it.
+     * Creates the academic years the current date needs, and never removes
+     * one (school academic years, courses, elections, graduations and their
+     * data point to past years).
+     *
+     * Entering a new calendar year Y creates Y-(Y+1) and (Y+1)-(Y+2), as the
+     * seeder always has: on 1 January 2027, 2027-2028 and 2028-2029. The
+     * academic year still running (2026-2027 until July) is kept and, if
+     * missing, created too.
      */
-    public static function ensureCurrentAndNext(?CarbonInterface $date = null): void
+    public static function ensureYearsExist(?CarbonInterface $date = null): void
     {
-        $start = self::currentStartYear($date);
+        $date ??= now();
 
-        foreach ([$start, $start + 1] as $yearStart) {
+        foreach (range(self::currentStartYear($date), $date->year + 1) as $yearStart) {
             self::firstOrCreate(
                 ['year_start' => $yearStart, 'year_end' => $yearStart + 1],
                 ['name' => $yearStart . '-' . ($yearStart + 1)],
