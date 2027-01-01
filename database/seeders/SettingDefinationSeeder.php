@@ -33,6 +33,7 @@ class SettingDefinationSeeder extends Seeder
         $this->semesterSetting();
         $this->academicYearSetting();
         $this->notificationSetting();
+        $this->studentTransferSetting();
 
         app(AutoCreationSettingsUpgrade::class)->run();
         $this->removeUndefinedSettings();
@@ -63,6 +64,19 @@ class SettingDefinationSeeder extends Seeder
         $this->command?->info('Removed settings no longer defined: ' . $removed->implode(', '));
     }
 
+
+    public function studentTransferSetting(): void
+    {
+        $this->seedDefinitions('Student Transfer Settings', [
+            [
+                'key' => 'transfer.block_when_tuition_owed',
+                'label' => 'Block Transfers to Other Schools While Tuition Is Owed',
+                'data_type' => 'boolean',
+                'default_value' => true,
+                'description' => 'When on, a transfer request to another school cannot be sent for a student who still owes tuition fees at this school branch: the fees must be paid first. When off, the request can be sent and the debt stays recorded here. Transfers between the branches of this school are never blocked.',
+            ],
+        ]);
+    }
 
     public function notificationSetting(): void
     {

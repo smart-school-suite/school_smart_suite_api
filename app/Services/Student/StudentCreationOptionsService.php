@@ -2,6 +2,7 @@
 
 namespace App\Services\Student;
 
+use App\Models\AcademicYear\SchoolAcademicYear;
 use App\Models\Gender;
 use App\Models\Parents;
 use App\Models\Specialty;
@@ -31,7 +32,20 @@ class StudentCreationOptionsService
             ->with(['level:id,name,level', 'department:id,department_name'])
             ->withCount(['student as students_count' => fn ($query) => $query->where('dropout_status', false)])
             ->orderBy('specialty_name')
+            ->get();
+        // The academic year a new student of each specialty is enrolled and billed in
+        // (TuitionFeeGenerationService::applicableAcademicYearFor(), for all of them at once).
+        $years = SchoolAcademicYear::where('school_branch_id', $branchId)
+            ->whereIn('specialty_id', $specialties->pluck('id'))
+            ->whereDate('end_date', '>=', now()->toDateString())
+            ->with('systemAcademicYear:id,name')
+            ->orderByDesc('start_date')
+            ->orderByDesc('created_at')
             ->get()
+            ->unique('specialty_id')
+            ->keyBy('specialty_id');
+
+        $specialties = $specialties
             ->map(fn (Specialty $specialty) => [
                 'id' => $specialty->id,
                 'specialty_name' => $specialty->specialty_name,
@@ -40,6 +54,13 @@ class StudentCreationOptionsService
                 'department_name' => $specialty->department?->department_name,
                 'students_count' => (int) $specialty->students_count,
                 'label' => trim($specialty->specialty_name . ' · ' . ($specialty->level?->name ?? '')),
+                // Null when the specialty has no academic year yet: it is set once one is created.
+                'academic_year' => ($year = $years->get($specialty->id)) ? [
+                    'id' => $year->id,
+                    'name' => $year->systemAcademicYear?->name,
+                    'start_date' => substr((string) $year->start_date, 0, 10),
+                    'end_date' => substr((string) $year->end_date, 0, 10),
+                ] : null,
             ])
             ->values();
 

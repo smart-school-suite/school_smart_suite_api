@@ -24,6 +24,7 @@ use App\Models\Promotion\StudentPromotionRecord;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use App\Models\Student\StudentEnrollment;
+use App\Models\Student\StudentTransferRequest;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use App\Models\SchoolEvent\SchoolEventInvitee;
@@ -245,6 +246,12 @@ class Student extends Authenticatable
     public function enrollments(): HasMany
     {
         return $this->hasMany(StudentEnrollment::class)->orderBy('enrolled_at')->orderBy('created_at');
+    }
+
+    /** Requests to transfer the student to another branch, newest first. */
+    public function transferRequests(): HasMany
+    {
+        return $this->hasMany(StudentTransferRequest::class)->latest();
     }
 
     /** The enrolment the student studies under now (active or suspended), if any. */

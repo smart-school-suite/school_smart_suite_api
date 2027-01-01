@@ -66,6 +66,10 @@ class SettingCategorySeeder extends Seeder
             [
                 'name' => 'Notification Settings',
                 'key' => 'setting.category.notification'
+            ],
+            [
+                'name' => 'Student Transfer Settings',
+                'key' => 'setting.category.student_transfer'
             ]
         ];
 

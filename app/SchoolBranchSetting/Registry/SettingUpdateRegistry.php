@@ -37,6 +37,7 @@ use App\SchoolBranchSetting\Handlers\Resit\ResitLevelBillingHandler;
 use App\SchoolBranchSetting\Handlers\Resit\ResitLevelScheduleHandler;
 use App\SchoolBranchSetting\Handlers\Resit\ResitRequirePaymentHandler;
 use App\SchoolBranchSetting\Handlers\Resit\ResitScheduleHandler;
+use App\SchoolBranchSetting\Handlers\Transfer\BlockTransferWhenTuitionOwedHandler;
 use App\SchoolBranchSetting\Handlers\AutoCreation\AutoCreateEnabledHandler;
 use App\SchoolBranchSetting\Handlers\AutoCreation\AutoCreateLevelsHandler;
 use App\SchoolBranchSetting\Handlers\AutoCreation\AutoCreateScopeHandler;
@@ -140,6 +141,8 @@ class SettingUpdateRegistry
           //
           'election_tie_breaker.highest_gpa_winner' => ElectionVoteTieHighestGpaHandler::class,
           'election_tie_breaker.highest_admin_votes' => ElectionVoteTieAdministrativeVoteHandler::class,
+
+          'transfer.block_when_tuition_owed' => BlockTransferWhenTuitionOwedHandler::class,
 
       ];
   }
