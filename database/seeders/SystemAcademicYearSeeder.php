@@ -16,7 +16,9 @@ class SystemAcademicYearSeeder extends Seeder
             [$currentYear + 1, $currentYear + 2],
         ];
 
-        $validRanges = [];
+        // Only adds years, never deletes: past years are still referenced, and deleting one
+        // would cascade to every school's academic years. From January to July the current
+        // academic year is also the one that started last year.
         foreach ($ranges as [$start, $end]) {
             SystemAcademicYear::firstOrCreate(
                 [
@@ -27,11 +29,6 @@ class SystemAcademicYearSeeder extends Seeder
                     'name' => "{$start}-{$end}",
                 ]
             );
-
-            $validRanges[] = [$start, $end];
         }
-
-        SystemAcademicYear::whereNotIn('year_start', array_column($validRanges, 0))
-            ->delete();
     }
 }
